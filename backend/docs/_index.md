@@ -11,6 +11,7 @@
 | categories | modules/categories/spec.md | categories, product_subcategories | /api/v1/categories, /api/v1/subcategories |
 | inventory | modules/inventory/spec.md | inventory_movements | /api/v1/inventory |
 | purchases | modules/purchases/spec.md | purchases, purchase_items | /api/v1/purchases |
+| purchaseimports | modules/purchaseimports/spec.md | purchase_line_aliases, purchase_import_settings, purchase_invoice_audits, purchase_invoice_photos, purchase_invoice_orphan_files | /api/v1/purchase-imports, /api/v1/purchase-invoices |
 | services | modules/services/spec.md | services | /api/v1/services |
 | appointments | modules/appointments/spec.md | appointments | /api/v1/appointments |
 | sales | modules/sales/spec.md | sales, sale_items, sale_returns, sale_return_items | /api/v1/sales |

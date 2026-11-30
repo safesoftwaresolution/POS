@@ -34,7 +34,7 @@ Supuesto (no conversado): el proveedor se elige entre los existentes; crear prov
 | T2 | S1, S9, S11 | Sugerencia de proveedor y productos, equivalencias por proveedor (migración), aviso de factura repetida | inline | hecha (las equivalencias se guardan en T4) | commit de T2; 38 pruebas relacionadas, 0 fallos |
 | T3 | S14, S17, S18 | Almacenamiento privado en `storage` (bucket aparte, sin URL pública) | inline | hecha | commit de T3; PrivateStorageServiceImplTest 5 pruebas, 0 fallos |
 | T4 | S2, S3, S10, S12, S13, S15-S17 | Confirmación atómica, regla de IVA por tienda, registro de auditoría y descarga autenticada | inline | hecha | commit de T4 + fix `5e33c05` (stock perdido con un producto repetido, error previo en `registerPurchase`); backend 1409 pruebas, 0 fallos, 1 omitida; esquema migrado validado |
-| T5 | S1-S3, S7, S10-S12, S14 | Frontend: fotos, tabla de revisión, creación de productos, consulta de la foto | inline | pendiente | |
+| T5 | S1-S3, S7, S10-S12, S14 | Frontend: fotos, tabla de revisión, creación de productos, consulta de la foto | inline | hecha | `525beaa` y `79b0aaf`; frontend lint sin avisos, 236 pruebas, build OK; flujo recorrido en el navegador con lector y almacenamiento simulados |
 | T6 | todas | Docs (spec del módulo, esquema, seguridad, despliegue, roadmap) y verificación completa | inline | pendiente | |
 
 Diseño base:

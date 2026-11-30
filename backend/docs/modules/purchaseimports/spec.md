@@ -42,6 +42,9 @@ Auditoría (disponible aunque la lectura esté apagada): `GET /api/v1/purchase-i
 
 Con la función apagada no existe el endpoint.
 
+## Pantalla (Inventario)
+«Ingresar con foto» aparece solo con la función encendida. La revisión nunca preselecciona un parecido, bloquea la confirmación mientras falte algo y avisa si la factura está repetida. Las fotos se reducen en el navegador a 2000 px. «Facturas con foto» lista esas compras (`GET /api/v1/purchase-invoices`) y muestra las fotos descargadas con la sesión.
+
 ## Configuración
 | Variable | Por defecto | Uso |
 | --- | --- | --- |

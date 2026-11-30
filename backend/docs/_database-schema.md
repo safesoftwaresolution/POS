@@ -1,7 +1,7 @@
 <!-- doc-version: 1.8 | last-updated: 2026-11-06 -->
 # Esquema de Base de Datos — Vista Global
 
-Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V44`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
+Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V50`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
 el DDL columna a columna vive en las migraciones y, para los módulos con tablas propias complejas, en su `spec.md`.
 
 ## Diagrama Entidad-Relación
@@ -174,6 +174,12 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 | previous_value / new_value | VARCHAR(50) | Valor antes y después del cambio |
 | performed_by | VARCHAR(100) | Usuario autenticado que ejecutó la acción |
 | created_at | TIMESTAMP | |
+
+## Compras desde fotos de factura (módulo purchaseimports, V49–V50)
+- `purchase_line_aliases`: por local, proveedor y descripción normalizada, a qué producto corresponde la línea y cuántas unidades trae el empaque (única por los tres primeros campos; unidades ≥ 1).
+- `purchase_import_settings`: regla de costo por local (`cost_includes_tax`, por defecto `TRUE`).
+- `purchase_invoice_audits` (una por compra) y `purchase_invoice_photos`: quién confirmó, cuándo, lo leído, lo confirmado y por foto su clave privada y huella SHA-256. La aplicación no las actualiza ni borra.
+- `purchase_invoice_orphan_files`: archivos de una confirmación fallida pendientes de limpieza manual.
 
 ## Convenciones
 - Motor: PostgreSQL 16 (prod), H2 en modo PostgreSQL (dev, **en archivo** `./data/app_db`; tests, en memoria).

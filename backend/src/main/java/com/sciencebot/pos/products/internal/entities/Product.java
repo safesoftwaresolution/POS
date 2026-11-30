@@ -8,6 +8,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
+// Solo se escriben las columnas modificadas: el stock cambia con un UPDATE atómico y guardar otro campo desde una
+// instancia cargada antes no puede devolverlo a su valor anterior.
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "products", uniqueConstraints = {
         @UniqueConstraint(name = "UK_products_store_internal_code", columnNames = {"store_id", "internal_code"}),
         @UniqueConstraint(name = "UK_products_store_barcode", columnNames = {"store_id", "barcode"})

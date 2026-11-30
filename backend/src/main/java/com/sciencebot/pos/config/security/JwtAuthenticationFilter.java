@@ -2,6 +2,7 @@ package com.sciencebot.pos.config.security;
 
 import com.sciencebot.pos.businesses.BusinessFacade;
 import com.sciencebot.pos.config.tenant.TenantContext;
+import com.sciencebot.pos.subscriptions.SubscriptionFacade;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -17,6 +18,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 
@@ -32,11 +34,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** Lazy, to avoid a cycle with the users module that already provides {@code userDetailsService}. */
     private final ObjectProvider<BusinessFacade> businessFacadeProvider;
 
+    /** Lazy too: subscriptions depends on stores, and the filter is built very early. */
+    private final ObjectProvider<SubscriptionFacade> subscriptionFacadeProvider;
+
+    private static final String SUBSCRIPTION_READ_ONLY_BODY = "{\"error\":\"SubscriptionReadOnly\",\"message\":"
+            + "\"Tu suscripción venció. Puedes consultar tu información; para registrar operaciones renueva tu plan en Mi plan.\"}";
+    private static final String SUBSCRIPTION_CHECK_UNAVAILABLE_BODY = "{\"error\":\"SubscriptionCheckUnavailable\","
+            + "\"message\":\"No pudimos verificar tu suscripción. Intenta de nuevo.\"}";
+
+    /** Writes allowed while the subscription is read-only (under /api/v1), matched by whole segments. */
+    private static final java.util.List<String> READ_ONLY_ALLOWED_PREFIXES = java.util.List.of(
+            "/auth", "/subscriptions/me", "/notifications", "/support", "/users/me", "/stores/me");
+
     public JwtAuthenticationFilter(JwtService jwtService, UserDetailsService userDetailsService,
-                                   ObjectProvider<BusinessFacade> businessFacadeProvider) {
+                                   ObjectProvider<BusinessFacade> businessFacadeProvider,
+                                   ObjectProvider<SubscriptionFacade> subscriptionFacadeProvider) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.businessFacadeProvider = businessFacadeProvider;
+        this.subscriptionFacadeProvider = subscriptionFacadeProvider;
     }
 
     public void setCookieName(String cookieName) {
@@ -124,6 +140,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     + ",\"message\":\"Tu local no está activo. Revisa su estado para continuar.\"}");
                             return;
                         }
+
+                        // Suscripción vencida (solo lectura): el personal del local solo puede consultar. Se evalúa
+                        // para el local efectivo (storeId del JWT: la sucursal activa del dueño) y solo en escrituras.
+                        if (storeId != null && !"SUPER_ADMIN".equals(jwtService.extractRole(jwt))
+                                && rejectWhileReadOnly(request, userDetails, response, storeId)) {
+                            return;
+                        }
                     }
                 } catch (Exception e) {
                     // Ignored
@@ -149,6 +172,120 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             logger.warn("No se pudo verificar el acceso a la sucursal " + storeId + "; se niega.", e);
             return java.util.Optional.empty();
         }
+    }
+
+    /**
+     * The whole read-only decision (path evaluation, subscription check and response) fails closed: any error,
+     * including one from reading the path or writing the 403, answers 503 instead of reaching the general catch of
+     * {@code doFilterInternal}, which would let the request through. Returns true when the request must not continue.
+     */
+    private boolean rejectWhileReadOnly(HttpServletRequest request, UserDetails userDetails,
+                                        HttpServletResponse response, Long storeId) {
+        try {
+            if (isAllowedWhileReadOnly(request, authenticatedUserId(userDetails))) {
+                return false;
+            }
+            return rejectIfReadOnly(response, storeId);
+        } catch (Exception e) {
+            logger.warn("No se pudo evaluar la suscripción del local " + storeId + "; se niega.", e);
+            try {
+                writeJson(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, SUBSCRIPTION_CHECK_UNAVAILABLE_BODY);
+            } catch (Exception ignored) {
+                // The response is unusable; the request still must not continue.
+            }
+            return true;
+        }
+    }
+
+    /**
+     * Path within the application as the container decodes and dispatches it (percent-decoded, without the context
+     * path and without path parameters): {@code /%61pi/v1/sales} is {@code /api/v1/sales}. Decisions must use this,
+     * never the raw request URI.
+     */
+    private String dispatchedPath(HttpServletRequest request) {
+        return UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+    }
+
+    /**
+     * Writes the 403 (read-only) or the 503 (check failed) and returns true when the request must not continue.
+     * It has its own try/catch because the general catch of {@code doFilterInternal} swallows errors and would
+     * let the write through: here a failed check denies.
+     */
+    private boolean rejectIfReadOnly(HttpServletResponse response, Long storeId) throws IOException {
+        boolean readOnly;
+        try {
+            SubscriptionFacade facade = subscriptionFacadeProvider == null ? null : subscriptionFacadeProvider.getIfAvailable();
+            if (facade == null) {
+                throw new IllegalStateException("SubscriptionFacade is not available");
+            }
+            readOnly = facade.isReadOnly(storeId);
+        } catch (RuntimeException e) {
+            logger.warn("No se pudo verificar la suscripción del local " + storeId + "; se niega.", e);
+            writeJson(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, SUBSCRIPTION_CHECK_UNAVAILABLE_BODY);
+            return true;
+        }
+        if (readOnly) {
+            writeJson(response, HttpServletResponse.SC_FORBIDDEN, SUBSCRIPTION_READ_ONLY_BODY);
+            return true;
+        }
+        return false;
+    }
+
+    private void writeJson(HttpServletResponse response, int status, String body) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write(body);
+    }
+
+    /** Id of the authenticated user, or null when {@link PosUserDetails} does not carry it (which blocks). */
+    private Long authenticatedUserId(UserDetails userDetails) {
+        return userDetails instanceof PosUserDetails p ? p.getUserId() : null;
+    }
+
+    /**
+     * Whether a request of the staff of a store with an expired subscription may continue. Reads (GET, HEAD,
+     * OPTIONS) and anything outside {@code /api/} always may; a write only on the allow-list: auth, own plan,
+     * notifications, support, own profile, own store and the user's own password. Paths are matched by whole
+     * segments, so {@code /api/v1/stores/me-evil} is not {@code /api/v1/stores/me/**}.
+     *
+     * @param ownUserId id of the authenticated user; null when unknown, which blocks the password change
+     */
+    boolean isAllowedWhileReadOnly(HttpServletRequest request, Long ownUserId) {
+        String method = request.getMethod();
+        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
+            return true;
+        }
+        String path = dispatchedPath(request);
+        if (path == null || !path.startsWith("/api/")) {
+            return true;
+        }
+        String raw = request.getRequestURI();
+        if (raw == null || raw.contains("..") || raw.contains(";") || raw.contains("//")
+                || raw.toLowerCase(java.util.Locale.ROOT).contains("%2e")) {
+            return false;
+        }
+        String v1 = "/api/v1";
+        for (String allowed : READ_ONLY_ALLOWED_PREFIXES) {
+            if (isWithin(path, v1 + allowed)) {
+                return true;
+            }
+        }
+        if ("PATCH".equalsIgnoreCase(method) && ownUserId != null && path.startsWith(v1 + "/users/")
+                && path.endsWith("/password")) {
+            String id = path.substring((v1 + "/users/").length(), path.length() - "/password".length());
+            try {
+                return !id.isEmpty() && id.chars().allMatch(Character::isDigit) && Long.parseLong(id) == ownUserId;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /** True when {@code path} is {@code base} or lies under it, by whole segments. */
+    private static boolean isWithin(String path, String base) {
+        return path.equals(base) || path.startsWith(base + "/");
     }
 
     private boolean isAuthPath(HttpServletRequest request) {

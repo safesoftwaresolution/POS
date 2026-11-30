@@ -27,6 +27,8 @@ Reglas propuestas en la conversación y aceptadas con "Sí, empieza":
 
 - S19. "quiero poder activar la lectura de facturas por tienda pero desde el superadmintrador"
 
+- S20. "me gustaria que hicieras lo del tema de proveedores que se creen los provedores si no existen" (reemplaza el supuesto de abajo)
+
 Supuesto (no conversado): el proveedor se elige entre los existentes; crear proveedores desde la revisión queda fuera.
 
 ## Tasks
@@ -39,6 +41,7 @@ Supuesto (no conversado): el proveedor se elige entre los existentes; crear prov
 | T5 | S1-S3, S7, S10-S12, S14 | Frontend: fotos, tabla de revisión, creación de productos, consulta de la foto | inline | hecha | `525beaa` y `79b0aaf`; frontend lint sin avisos, 236 pruebas, build OK; flujo recorrido en el navegador con lector y almacenamiento simulados |
 | T6 | todas | Docs (spec del módulo, esquema, seguridad, despliegue, roadmap) y verificación completa | inline | hecha | docs + verificación independiente (5 bloqueos) y un lote de correcciones; backend 1416 pruebas, 0 fallos, 1 omitida; frontend 244 pruebas, lint sin avisos, build OK. Segunda ronda `d096800` (visibilidad por fila y descuentos iguales): 247 pruebas, lint sin avisos, build OK; sin nueva verificación independiente ni recorrido en el navegador |
 | T7 | S19 | Activación por local desde el back office (V52), aplicada en el backend; apagada por defecto. Rama `feat/invoice-reading-per-store` (desde `develop` @ `b0a5745`) | inline | hecha | backend 1450 pruebas, 0 fallos, 1 omitida; frontend 249 pruebas, lint sin avisos, build OK; activar y desactivar probado en el navegador como SUPER_ADMIN |
+| T8 | S20 | Crear el proveedor al confirmar si no existe | inline | hecha | commit de T8 |
 
 Diseño base:
 - Módulo nuevo `com.sciencebot.pos.purchaseimports` que solo usa Facades (`purchases`, `products`, `suppliers`, `categories`, `storage`). La compra se registra con `PurchaseFacade.registerPurchase`: no hay otra vía de mover stock.
@@ -54,6 +57,7 @@ En paralelo: la sesión "Revisar la privacidad de los documentos de tiendas" pue
 Pendiente: espejo en Engram (`odd/purchase-invoice-scan/tasks`); el servidor no conectó en esta sesión.
 
 ## Log
+- L8 (2026-11-30): "me gustaria que hicieras lo del tema de proveedores que se creen los provedores si no existen" + duda sobre empaques ("x100", "x50 und"), pendiente de decisión.
 - L7 (2026-11-30): Maven omite las clases de prueba anidadas en la batería completa; las pruebas de permisos de la auditoría no corrían allí. Separadas en clases normales.
 - L6 (2026-11-30): "quiero poder activar la lectura de facturas por tienda pero desde el superadmintrador" (añade S19, T7). Riesgo: 2 (permisos), 3 (contratos), 1 (V52 añade columna).
 - L5 (2026-11-30): la verificación independiente bloqueó por: eliminar tiendas fallaba con las tablas nuevas; el tiempo de espera de 90 s se ignoraba; un descuento de línea se perdía y uno general se restaba dos veces; se podía confirmar un producto invisible; una regla de costo vacía se guardaba como "sin IVA". Corregidos. Decisión provisional, pendiente del usuario: una tienda con fotos de auditoría no se puede eliminar (conserva S18).

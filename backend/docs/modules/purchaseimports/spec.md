@@ -14,6 +14,7 @@ Lee las fotos de una factura de proveedor y devuelve un borrador para revisar. A
 - **RN-PIM-007** — Proveedor: se sugiere por NIT (tolera el dígito de verificación) o por nombre igual, solo entre los activos. Un proveedor elegido debe ser del local.
 - **RN-PIM-008** — Producto: solo se preselecciona una equivalencia recordada (por local, proveedor y descripción sin tildes, mayúsculas ni signos) o un nombre exacto y único. Los parecidos (hasta 3) son candidatos que la persona elige. Una equivalencia a un producto inactivo se ignora.
 - **RN-PIM-009** — Se avisa si ya hay una compra del mismo proveedor con ese número de factura (sin distinguir espacios ni mayúsculas).
+- **RN-PIM-022** — Si el proveedor no existe, la revisión lo propone con el nombre y NIT leídos (`newSupplier` en lugar de `supplierId`). Se crea dentro de la misma transacción de la compra. Si ya hay uno, activo o no, con ese NIT (tolera el dígito de verificación) o ese nombre, se responde 409 y no se crea.
 - **RN-PIM-010** — Confirmar es todo o nada: productos nuevos, compra (única vía que sube stock, `PurchaseFacade`), equivalencias y auditoría van en una transacción. Las fotos se suben antes y fuera de ella.
 - **RN-PIM-011** — La lectura va firmada (`readingToken`, HMAC, 24 h, ligada al local). Las fotos confirmadas deben tener las mismas huellas SHA-256 y el mismo orden; leer no guarda nada.
 - **RN-PIM-012** — Producto nuevo: nace con stock 0 y costo calculado; código interno, nombre, categoría y precio de venta (no menor que el costo) los envía la persona. Su IVA es el de la línea.

@@ -622,3 +622,36 @@ pm run build\ en verde; en vivo: login/refresh solo con cookie, CORS rechaza \ht
   - (este registro) chore(harness): register and close FEAT-032 in the backlog and history
 - **Resultado:** Éxito (rama local, sin push, sin merge; el Leader los lleva al `develop` local).
 - **Notas:** `bash .ai/init.sh --skip-tests --frontend` en verde (ENTORNO SANO, lint 0 avisos) antes del primer commit; la suite Maven completa no se repitió (última corrida: 1316 tests en verde en copia aislada, del Implementer). Staging por rutas explícitas, verificado con `git diff --cached --name-only` antes de cada commit. Quedan fuera, sin stagear: `.claude/agents/implementer.md`, `.agents/`, `.codex/`, `.codegraph/` (no está en `.gitignore`), `AGENTS.md`, `.claude/agents/orchestrator.md`, `.claude/agents/researcher.md`.
+
+## [2026-11-30 09:00] [LEADER] — Delegación de tarea
+
+- **Tarea:** FEAT-034 — Hotfix: el bloqueo de local no activo decide sobre la ruta decodificada
+- **Delegado a:** Implementer
+- **Context Pack:**
+  1. backend/docs/_security.md (sección "Local no activo")
+  2. backend/src/main/java/com/sciencebot/pos/config/security/JwtAuthenticationFilter.java
+  3. backend/src/test/java/com/sciencebot/pos/config/security/JwtAuthenticationFilterTest.java
+  4. backend/src/test/java/com/sciencebot/pos/voicesales/VoiceCheckoutFlowTest.java (patrón: UserDetailsService simulado + JwtService real para un @SpringBootTest con MockMvc)
+- **Instrucciones:** RED primero (unitario con /%61pi/ y /ap%69/, y @SpringBootTest con post(URI.create(...))), luego GREEN: las tres comprobaciones de ruta del filtro usan la ruta decodificada vía un helper `dispatchedPath(request)`; mismas rutas exentas que hoy. Actualizar la sección "Local no activo" de _security.md. Rama fix/store-status-decoded-path desde develop (ee22cc4).
+
+## [2026-11-30] [IMPLEMENTER] — Implementación de FEAT-034
+- **Tarea:** FEAT-034 — el bloqueo de local no activo decide sobre la ruta decodificada
+- **Acción:** `JwtAuthenticationFilter` usa el helper `dispatchedPath(request)` (`UrlPathHelper.defaultInstance.getPathWithinApplication`) en `isStoreSetupPath`, `isOnboardingPath` e `isAuthPath`, sin `getContextPath()` ni `getRequestURI()` crudo; mismas rutas exentas y mismas condiciones de método. `/%61pi/v1/customers` ya no escapa del 403 `StoreNotActive`. `_security.md` v1.6 documenta que se compara la ruta decodificada.
+- **Archivos tocados:** backend/src/main/java/com/sciencebot/pos/config/security/JwtAuthenticationFilter.java; backend/src/test/java/com/sciencebot/pos/config/security/JwtAuthenticationFilterTest.java; backend/src/test/java/com/sciencebot/pos/config/security/StoreNotActiveEncodedPathTest.java (nuevo); backend/docs/_security.md; .ai/progress/history.md
+- **Tests creados:** `doFilterInternal_EncodedApiPathOfANonActiveStore_Gets403StoreNotActive` (3 URIs; RED en `/%61pi/` y `/ap%69/`: 200 en vez de 403); `StoreNotActiveEncodedPathTest` (MockMvc, RED: 201 en vez de 403, antes de la corrección); pines que pasan antes y después: ruta exenta codificada, `/v3/api-docs` exenta, ADMINISTRATOR sin local bloqueado fuera de onboarding y libre en `POST /api/v1/stores`.
+- **Validación:** ✅ ver reporte al Leader (suite completa en copia aislada)
+
+## [2026-11-30 09:11] [REVIEWER] — Aprobación de FEAT-034
+
+- **Tarea:** FEAT-034 — el bloqueo de local no activo decide sobre la ruta decodificada
+- **Decisión:** ✅ APROBADO
+- **Criterios cumplidos:** (1) `isStoreSetupPath`, `isOnboardingPath` e `isAuthPath` comparan `dispatchedPath(request)` (`UrlPathHelper.defaultInstance.getPathWithinApplication`); contra `develop` las rutas exentas y sus condiciones de método son las mismas (solo cambia la entrada: sin `getContextPath()`, que es vacío porque no hay `context-path`). (2) RED reproducido en una copia aislada con el filtro de `develop`: los casos `/%61pi/` y `/ap%69/` de `doFilterInternal_EncodedApiPathOfANonActiveStore_Gets403StoreNotActive` dan 200 en vez de 403 y `StoreNotActiveEncodedPathTest` da 201 en vez de 403; GREEN con el filtro nuevo. (3) Los tests existentes del filtro siguen en verde. (4) `_security.md` v1.6 ("Local no activo") dice que se compara la ruta decodificada. `TenantContext` y la máquina de estados no cambian; el diff no toca nada fuera de la superficie (más la contabilidad de `.ai/`).
+- **Revisión adversarial:** sonda con `StrictHttpFirewall` por defecto (no hay firewall ni `configurePathMatch` propios), `UrlPathHelper` y `PathPatternParser` de Spring 7.0.10: en toda URI que el firewall deja pasar (`/%61pi`, `/ap%69`, `/%41pi`, `/API`, `/api/v1/stores/m%65`, barra final, UTF-8 sobrelargo, `%20`), "el filtro la ve como `/api/`" coincide con "MVC la despacha a `/api/**`". Lo que podría desalinearlas (`;`, `%3B`, `%2F`, `%2e`, `%25`, `//`, `..`) lo rechaza el firewall antes del filtro.
+- **init.sh / init.ps1:** ✅ `bash .ai/init.sh --skip-tests` exit 0 (ENTORNO SANO, 0 errores, 1 advertencia por omitir tests). En la copia aislada (`src/` idéntico al worktree, verificado con `diff -r` antes y después de la prueba RED): `mvnw -o test -Dtest=JwtAuthenticationFilterTest,StoreNotActiveEncodedPathTest,SecurityConfigTest` → 39 tests (36 + 1 + 2), 0 fallos, BUILD SUCCESS. No se repitió la suite completa (el Implementer informa 1376 tests, 0 fallos).
+- **Notas (no bloqueantes):** los `setServletPath` de los tests nuevos no influyen en la decisión (`getPathWithinApplication` ignora el servlet path); no hay test codificado para `StoreOnboardingRequired` ni `StoreAccessDenied`, pero ambas listas ya fallaban cerrado con la URI cruda y ahora solo admiten las variantes codificadas de rutas ya exentas; si algún día se activa el matching sin distinguir mayúsculas o un firewall más permisivo, hay que revisar esta decisión.
+
+## [2026-11-30 09:45] [LEADER] — Cierre de FEAT-034 (hotfix: ruta decodificada en el bloqueo de local no activo)
+- **Resultado:** aprobado por el Reviewer sin bloqueantes. `JwtAuthenticationFilter` decide `isStoreSetupPath`, `isOnboardingPath` e `isAuthPath` sobre `dispatchedPath(request)` (`UrlPathHelper.defaultInstance.getPathWithinApplication`); el conjunto de rutas decodificadas exentas no cambió. `/%61pi/v1/customers` y `/ap%69/v1/customers` de un local no ACTIVE ahora reciben 403 `StoreNotActive`.
+- **Verificación:** RED reproducido por Implementer y Reviewer con el filtro de `develop` (unitario 200 en vez de 403; MockMvc 201 con el cliente escrito). GREEN: `JwtAuthenticationFilterTest` 36/36, `StoreNotActiveEncodedPathTest` 1/1, `SecurityConfigTest` 2/2; suite completa desde copia aislada 1376 tests, 0 fallos, 0 errores, 1 omitido. El Reviewer comprobó con las librerías reales que el firewall por defecto rechaza `;`, `%3B`, `%2F`, `%2e`, `%25`, `//` y `..`, y que para lo que deja pasar el filtro y Spring MVC coinciden.
+- **Avisos no bloqueantes:** las llamadas a `setServletPath` de los tests unitarios no influyen (el helper decodifica la URI); la decisión depende del firewall por defecto y del matching sensible a mayúsculas, revisar si se relajan. La rama `feat/store-subscriptions` tiene la misma falla en `isAllowedWhileReadOnly` y usa el mismo helper con el mismo cuerpo.
+- **Pendiente:** commit con OK humano explícito (sin push).

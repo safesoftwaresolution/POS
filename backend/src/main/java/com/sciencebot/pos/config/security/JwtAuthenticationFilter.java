@@ -17,6 +17,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 
@@ -152,7 +153,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private boolean isAuthPath(HttpServletRequest request) {
-        return request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/auth/");
+        return dispatchedPath(request).startsWith("/api/v1/auth/");
+    }
+
+    /**
+     * Decoded path within the application that Spring MVC actually dispatches (without the context
+     * path and without path parameters): {@code /%61pi/v1/sales} is {@code /api/v1/sales}. Decisions
+     * must use this, never the raw request URI.
+     */
+    private String dispatchedPath(HttpServletRequest request) {
+        return UrlPathHelper.defaultInstance.getPathWithinApplication(request);
     }
 
     /**
@@ -160,12 +170,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * autenticacion y el propio endpoint de registro/consulta del local.
      */
     private boolean isOnboardingPath(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        String path = dispatchedPath(request);
         String method = request.getMethod();
-        if (path.startsWith(request.getContextPath() + "/api/v1/auth/")) {
+        if (path.startsWith("/api/v1/auth/")) {
             return true;
         }
-        String storesPath = request.getContextPath() + "/api/v1/stores";
+        String storesPath = "/api/v1/stores";
         if (path.equals(storesPath) && "POST".equalsIgnoreCase(method)) {
             return true;
         }
@@ -178,8 +188,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * Lo que no es de la API (Swagger, estáticos) no se bloquea aquí.
      */
     private boolean isStoreSetupPath(HttpServletRequest request) {
-        String api = request.getContextPath() + "/api/";
-        String path = request.getRequestURI();
+        String api = "/api/";
+        String path = dispatchedPath(request);
         String method = request.getMethod();
         if (!path.startsWith(api) || isOnboardingPath(request)) {
             return true;

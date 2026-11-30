@@ -5,6 +5,7 @@ import com.sciencebot.pos.stores.internal.entities.StoreEntity;
 import com.sciencebot.pos.stores.internal.mappers.StoreMapper;
 import com.sciencebot.pos.stores.internal.repositories.StoreCategoryRepository;
 import com.sciencebot.pos.stores.internal.repositories.StoreDocumentRepository;
+import com.sciencebot.pos.stores.internal.repositories.StorePurgeDao;
 import com.sciencebot.pos.stores.internal.repositories.StoreRepository;
 import com.sciencebot.pos.stores.internal.services.StoreServiceImpl;
 import com.sciencebot.pos.notifications.NotificationFacade;
@@ -37,6 +38,7 @@ class StoreServiceImplTest {
     @Mock private StoreMapper storeMapper;
     @Mock private UserFacade userFacade;
     @Mock private StorageFacade storageFacade;
+    @Mock private com.sciencebot.pos.storage.PrivateStorageFacade privateStorage;
     @Mock private NotificationFacade notificationFacade;
     @Mock private com.sciencebot.pos.stores.internal.repositories.StoreStatusAuditRepository statusAuditRepository;
     @Mock private com.sciencebot.pos.stores.internal.repositories.StoreStatusAuditQueryDao statusAuditQueryDao;
@@ -400,7 +402,10 @@ class StoreServiceImplTest {
     void deleteStore_RejectedWithoutOperation_NeedsNoConfirmation_AuditsPurgesAndDeletesFiles() {
         when(storeRepository.findById(5L)).thenReturn(Optional.of(storeWithStatus("REJECTED")));
         when(storePurgeDao.findBusinessData(5L)).thenReturn(List.of());
-        when(storePurgeDao.findDocumentUrls(5L)).thenReturn(List.of("https://cdn.test/documentos/abc.pdf", "https://x/otro.png"));
+        when(storePurgeDao.findDocumentFiles(5L)).thenReturn(List.of(
+                new StorePurgeDao.DocumentFiles("https://cdn.test/documentos/abc.pdf", null),
+                new StorePurgeDao.DocumentFiles("https://x/otro.png", null),
+                new StorePurgeDao.DocumentFiles(null, "private/documentos/tienda-5/b.pdf")));
 
         storeService.deleteStore(5L, null);
 
@@ -415,6 +420,7 @@ class StoreServiceImplTest {
         verify(storePurgeDao).purge(5L);
         verify(storageFacade).deleteFile("documentos/abc.pdf");
         verify(storageFacade, times(1)).deleteFile(anyString());
+        verify(privateStorage).delete("private/documentos/tienda-5/b.pdf");
     }
 
     @Test
@@ -540,7 +546,7 @@ class StoreServiceImplTest {
 
         when(documentRepository.findById(10L)).thenReturn(Optional.of(doc));
         when(documentRepository.save(any())).thenReturn(doc);
-        when(storeMapper.toDocumentDto(any())).thenReturn(new StoreDocumentDto(10L, 1L, "RUT", "http://doc.pdf", "APPROVED", null, null, null));
+        when(storeMapper.toDocumentDto(any())).thenReturn(new StoreDocumentDto(10L, 1L, "RUT", "APPROVED", null, null, null));
 
         StoreDocumentDto result = storeService.reviewDocument(1L, 10L, new ReviewDocumentCommand("APPROVED", null));
         assertNotNull(result);
@@ -559,7 +565,7 @@ class StoreServiceImplTest {
 
         when(documentRepository.findById(11L)).thenReturn(Optional.of(doc));
         when(documentRepository.save(any())).thenReturn(doc);
-        when(storeMapper.toDocumentDto(any())).thenReturn(new StoreDocumentDto(11L, 1L, "RUT", "http://doc.pdf", "REJECTED", "Ilegible", null, null));
+        when(storeMapper.toDocumentDto(any())).thenReturn(new StoreDocumentDto(11L, 1L, "RUT", "REJECTED", "Ilegible", null, null));
 
         storeService.reviewDocument(1L, 11L, new ReviewDocumentCommand("REJECTED", "Ilegible"));
 
@@ -615,7 +621,7 @@ class StoreServiceImplTest {
         doc.setId(10L);
         doc.setStoreId(1L);
         when(documentRepository.findByStoreId(1L)).thenReturn(List.of(doc));
-        when(storeMapper.toDocumentDto(doc)).thenReturn(new StoreDocumentDto(10L, 1L, "RUT", "http://doc.pdf", "PENDING", null, null, null));
+        when(storeMapper.toDocumentDto(doc)).thenReturn(new StoreDocumentDto(10L, 1L, "RUT", "PENDING", null, null, null));
 
         List<StoreDocumentDto> result = storeService.getOwnDocuments("carlos");
 
@@ -624,24 +630,92 @@ class StoreServiceImplTest {
     }
 
     @Test
-    void uploadOwnDocument_Success_CreatesPendingDocument() {
-        UserDto owner = new UserDto(5L, "Carlos", "carlos", "carlos@test.com", "ADMINISTRATOR", true, 1L, true);
-        when(userFacade.findByUsername("carlos")).thenReturn(Optional.of(owner));
-        MockMultipartFile file = new MockMultipartFile("file", "rut.pdf", "application/pdf", "contenido".getBytes());
-        when(storageFacade.uploadFile(eq(file), eq("documentos")))
-                .thenReturn(new StorageUploadResult("documentos/uuid.pdf", "https://cdn.test/rut.pdf", "rut.pdf", 9L, "application/pdf"));
+    void uploadOwnDocument_StoresThePrivateKeyAndNoPublicUrl() {
+        when(userFacade.findByUsername("carlos")).thenReturn(Optional.of(
+                new UserDto(7L, "Carlos", "carlos", "carlos@test.com", "ADMINISTRATOR", true, 1L, true)));
+        MockMultipartFile file = new MockMultipartFile("file", "rut.pdf", "application/pdf", new byte[] {1, 2});
+        when(privateStorage.store(any(), eq("application/pdf"), eq("documentos/tienda-1")))
+                .thenReturn("private/documentos/tienda-1/a.pdf");
         when(documentRepository.save(any(StoreDocumentEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(storeMapper.toDocumentDto(any())).thenAnswer(inv -> {
-            StoreDocumentEntity e = inv.getArgument(0);
-            return new StoreDocumentDto(1L, e.getStoreId(), e.getDocumentType(), e.getDocumentUrl(), e.getStatus(), null, null, null);
-        });
 
-        StoreDocumentDto result = storeService.uploadOwnDocument("carlos", "rut", file);
+        storeService.uploadOwnDocument("carlos", "rut", file);
 
-        assertNotNull(result);
-        assertEquals("RUT", result.documentType());
-        assertEquals("PENDING", result.status());
-        assertEquals("https://cdn.test/rut.pdf", result.documentUrl());
+        var saved = org.mockito.ArgumentCaptor.forClass(StoreDocumentEntity.class);
+        verify(documentRepository).save(saved.capture());
+        assertEquals("private/documentos/tienda-1/a.pdf", saved.getValue().getDocumentKey());
+        assertNull(saved.getValue().getDocumentUrl());
+        assertEquals("RUT", saved.getValue().getDocumentType());
+        assertEquals("PENDING", saved.getValue().getStatus());
+        verifyNoInteractions(storageFacade);
+    }
+
+    @Test
+    void uploadOwnDocument_ExtensionThatDoesNotMatchTheDeclaredType_IsRejected() {
+        when(userFacade.findByUsername("carlos")).thenReturn(Optional.of(
+                new UserDto(7L, "Carlos", "carlos", "carlos@test.com", "ADMINISTRATOR", true, 1L, true)));
+
+        for (String name : new String[] {"page.html", "evil.exe", "photo.png", "sin-extension", null}) {
+            MockMultipartFile file = new MockMultipartFile("file", name, "application/pdf", new byte[] {1});
+            assertThrows(IllegalArgumentException.class, () -> storeService.uploadOwnDocument("carlos", "RUT", file));
+        }
+
+        verifyNoInteractions(privateStorage, storageFacade, documentRepository);
+    }
+
+    @Test
+    void deleteStore_ALegacyDocumentNotYetLinked_AlsoRemovesAnyPrivateCopy() {
+        when(storeRepository.findById(5L)).thenReturn(Optional.of(storeWithStatus("REJECTED")));
+        when(storePurgeDao.findBusinessData(5L)).thenReturn(List.of());
+        when(privateStorage.isAvailable()).thenReturn(true);
+        when(storePurgeDao.findDocumentFiles(5L)).thenReturn(List.of(
+                new StorePurgeDao.DocumentFiles("https://cdn.test/documentos/abc.pdf", null),
+                new StorePurgeDao.DocumentFiles("https://cdn.test/stores/5/documents/old.pdf", null)));
+
+        storeService.deleteStore(5L, null);
+
+        verify(storageFacade).deleteFile("documentos/abc.pdf");
+        verify(privateStorage).delete("private/documentos/abc.pdf");
+        verify(storageFacade).deleteFile("stores/5/documents/old.pdf");
+        verify(privateStorage).delete("private/stores/5/documents/old.pdf");
+    }
+
+    private void documentOfStore(Long storeId, String key) {
+        StoreDocumentEntity doc = new StoreDocumentEntity();
+        doc.setId(10L);
+        doc.setStoreId(storeId);
+        doc.setDocumentType("ID_CARD");
+        doc.setDocumentKey(key);
+        when(documentRepository.findById(10L)).thenReturn(Optional.of(doc));
+    }
+
+    @Test
+    void getDocumentFile_ReturnsThePrivateBytesWithATypeAndAServerBuiltName() {
+        documentOfStore(1L, "private/documentos/tienda-1/a.pdf");
+        when(privateStorage.load("private/documentos/tienda-1/a.pdf")).thenReturn(new byte[] {4, 2});
+
+        StoreDocumentFile result = storeService.getDocumentFile(1L, 10L);
+
+        assertArrayEquals(new byte[] {4, 2}, result.content());
+        assertEquals("application/pdf", result.contentType());
+        assertEquals("id_card-10.pdf", result.filename());
+    }
+
+    @Test
+    void getDocumentFile_OfAnotherStore_IsNotFoundAndReadsNothing() {
+        documentOfStore(2L, "private/documentos/tienda-2/a.pdf");
+
+        assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.getDocumentFile(1L, 10L));
+
+        verifyNoInteractions(privateStorage, storageFacade);
+    }
+
+    @Test
+    void getDocumentFile_NotYetMovedToPrivateStorage_IsAConflict() {
+        documentOfStore(1L, null);
+
+        assertThrows(IllegalStateException.class, () -> storeService.getDocumentFile(1L, 10L));
+
+        verifyNoInteractions(privateStorage, storageFacade);
     }
 
     @Test
@@ -651,7 +725,7 @@ class StoreServiceImplTest {
         MockMultipartFile file = new MockMultipartFile("file", "doc.pdf", "application/pdf", "x".getBytes());
 
         assertThrows(IllegalArgumentException.class, () -> storeService.uploadOwnDocument("carlos", "NOT_A_TYPE", file));
-        verify(storageFacade, never()).uploadFile(any(), any());
+        verifyNoInteractions(privateStorage, storageFacade);
     }
 
     @Test

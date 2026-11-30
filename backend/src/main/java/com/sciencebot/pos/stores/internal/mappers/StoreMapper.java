@@ -66,7 +66,6 @@ public class StoreMapper {
                 entity.getId(),
                 entity.getStoreId(),
                 entity.getDocumentType(),
-                entity.getDocumentUrl(),
                 entity.getStatus(),
                 entity.getRejectionReason(),
                 entity.getUploadedAt(),

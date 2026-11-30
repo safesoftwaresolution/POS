@@ -43,10 +43,15 @@ public class StorePurgeDao {
         return withData;
     }
 
-    /** Claves/URLs de los documentos KYC del local, para borrar también los archivos del bucket. */
-    public List<String> findDocumentUrls(Long storeId) {
-        return jdbcClient.sql("SELECT document_url FROM store_documents WHERE store_id = :storeId")
-                .param("storeId", storeId).query(String.class).list();
+    /** Where a KYC document lives: a legacy public URL, a private key, or both once relocated. */
+    public record DocumentFiles(String url, String key) {}
+
+    /** Archivos de los documentos KYC del local, para borrarlos también de los buckets. */
+    public List<DocumentFiles> findDocumentFiles(Long storeId) {
+        return jdbcClient.sql("SELECT document_url, document_key FROM store_documents WHERE store_id = :storeId")
+                .param("storeId", storeId)
+                .query((rs, row) -> new DocumentFiles(rs.getString("document_url"), rs.getString("document_key")))
+                .list();
     }
 
     /** Nombre del negocio del que este local es la sucursal principal, si lo es (el negocio depende de ella). */

@@ -6,7 +6,11 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -153,6 +157,22 @@ public class StoreController {
     @Operation(summary = "Listar documentos enviados por un local")
     public ResponseEntity<List<StoreDocumentDto>> getDocuments(@PathVariable Long storeId) {
         return ResponseEntity.ok(storeFacade.getDocuments(storeId));
+    }
+
+    @GetMapping("/api/v1/backoffice/stores/{storeId}/documents/{docId}/file")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Descargar el archivo de un documento del local",
+            description = "Se lee del almacenamiento privado. 404 si el documento no es del local; 409 si aun no se "
+                    + "ha trasladado o el almacenamiento privado no esta disponible.")
+    public ResponseEntity<byte[]> getDocumentFile(@PathVariable Long storeId, @PathVariable Long docId) {
+        StoreDocumentFile file = storeFacade.getDocumentFile(storeId, docId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(file.filename()).build().toString())
+                .body(file.content());
     }
 
     @PatchMapping("/api/v1/backoffice/stores/{storeId}/documents/{docId}")

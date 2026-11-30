@@ -48,6 +48,9 @@ class TenantScopedRepositoriesTest {
             // Job de plataforma (OrphanProductImageCleaner): necesita saber qué fotos usa CUALQUIER local para
             // no borrar de R2 la foto de otro. Solo devuelve URLs, no se expone por ningún endpoint.
             "ProductRepository.findAllImageUrls",
+            // Job de plataforma (StoreDocumentRelocationJob): traslada al almacenamiento privado los documentos
+            // KYC de TODOS los locales. Actualiza por id una fila que el propio job leyo; no se expone por endpoint.
+            "StoreDocumentRepository.linkPrivateKey",
             // invoice_seq es una secuencia global a proposito: el numero FACT-%06d es unico en toda la plataforma.
             // Un rango es de un local, pero con NIT compartido las sucursales emiten contra el rango de la principal y
             // sus asignaciones quedan a nombre de cada sucursal; las guardas del rango (en uso, el consecutivo no

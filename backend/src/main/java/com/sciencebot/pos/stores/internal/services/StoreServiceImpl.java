@@ -20,8 +20,8 @@ import com.sciencebot.pos.notifications.CreateNotificationCommand;
 import com.sciencebot.pos.notifications.NotificationFacade;
 import com.sciencebot.pos.settings.SettingsDto;
 import com.sciencebot.pos.settings.SettingsFacade;
+import com.sciencebot.pos.storage.PrivateStorageFacade;
 import com.sciencebot.pos.storage.StorageFacade;
-import com.sciencebot.pos.storage.StorageUploadResult;
 import com.sciencebot.pos.users.UserDto;
 import com.sciencebot.pos.users.UserFacade;
 import jakarta.persistence.EntityNotFoundException;
@@ -32,10 +32,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.Locale;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -47,7 +51,6 @@ public class StoreServiceImpl implements StoreFacade {
 
     private static final Set<String> VALID_STATUSES = Set.of("ACTIVE", "INACTIVE", "PENDING_VERIFICATION", "SUSPENDED", "REJECTED");
     private static final Logger log = LoggerFactory.getLogger(StoreServiceImpl.class);
-    private static final String DOCUMENTS_FOLDER = "documentos";
     private static final Set<String> VALID_DOCUMENT_TYPES = Set.of("RUT", "COMMERCE_CHAMBER", "ID_CARD", "BANK_CERTIFICATE", "OTHER");
 
     private final StoreRepository storeRepository;
@@ -56,6 +59,7 @@ public class StoreServiceImpl implements StoreFacade {
     private final StoreMapper storeMapper;
     private final UserFacade userFacade;
     private final StorageFacade storageFacade;
+    private final PrivateStorageFacade privateStorage;
     private final NotificationFacade notificationFacade;
     private final StoreStatusAuditRepository statusAuditRepository;
     private final StoreStatusAuditQueryDao statusAuditQueryDao;
@@ -71,6 +75,7 @@ public class StoreServiceImpl implements StoreFacade {
                             StoreMapper storeMapper,
                             UserFacade userFacade,
                             StorageFacade storageFacade,
+                            PrivateStorageFacade privateStorage,
                             NotificationFacade notificationFacade,
                             StoreStatusAuditRepository statusAuditRepository,
                             StoreStatusAuditQueryDao statusAuditQueryDao,
@@ -85,6 +90,7 @@ public class StoreServiceImpl implements StoreFacade {
         this.storeMapper = storeMapper;
         this.userFacade = userFacade;
         this.storageFacade = storageFacade;
+        this.privateStorage = privateStorage;
         this.notificationFacade = notificationFacade;
         this.statusAuditRepository = statusAuditRepository;
         this.statusAuditQueryDao = statusAuditQueryDao;
@@ -363,13 +369,14 @@ public class StoreServiceImpl implements StoreFacade {
             throw new IllegalArgumentException("Debes adjuntar un archivo.");
         }
 
-        // "documentos" es el nombre exacto de la carpeta creada en el bucket de Cloudflare R2.
-        StorageUploadResult uploaded = storageFacade.uploadFile(file, DOCUMENTS_FOLDER);
+        // Documentos de identidad y bancarios: van al almacenamiento privado, nunca a una URL pública.
+        String key = privateStorage.store(readBytes(file), StoreDocumentFiles.contentTypeOf(file),
+                StoreDocumentFiles.FOLDER + "/tienda-" + storeId);
 
         StoreDocumentEntity doc = new StoreDocumentEntity();
         doc.setStoreId(storeId);
         doc.setDocumentType(type);
-        doc.setDocumentUrl(uploaded.url());
+        doc.setDocumentKey(key);
         doc.setStatus("PENDING");
         return storeMapper.toDocumentDto(documentRepository.save(doc));
     }
@@ -448,7 +455,7 @@ public class StoreServiceImpl implements StoreFacade {
             throw new IllegalArgumentException("Para eliminar este local escribe su nombre exacto: " + store.getName());
         }
 
-        List<String> documentUrls = storePurgeDao.findDocumentUrls(id);
+        List<StorePurgeDao.DocumentFiles> documentFiles = storePurgeDao.findDocumentFiles(id);
         String reason = "Eliminado definitivamente"
                 + (store.getRejectionReason() != null ? " (motivo del rechazo: " + store.getRejectionReason() + ")" : "")
                 + (withData.isEmpty() ? "" : " con datos de operacion: " + String.join(", ", withData));
@@ -456,20 +463,31 @@ public class StoreServiceImpl implements StoreFacade {
         storePurgeDao.purge(id);
 
         // Los archivos se borran solo si la transaccion confirma, para no perderlos si el borrado falla.
-        runAfterCommit(() -> deleteDocumentFiles(documentUrls));
+        runAfterCommit(() -> deleteDocumentFiles(id, documentFiles));
     }
 
-    private void deleteDocumentFiles(List<String> documentUrls) {
-        for (String url : documentUrls) {
-            int idx = url == null ? -1 : url.indexOf(DOCUMENTS_FOLDER + "/");
-            if (idx < 0) {
-                continue;
+    private void deleteDocumentFiles(Long storeId, List<StorePurgeDao.DocumentFiles> files) {
+        for (StorePurgeDao.DocumentFiles file : files) {
+            if (file.key() != null) {
+                deleteQuietly(storeId, () -> privateStorage.delete(file.key()));
             }
-            try {
-                storageFacade.deleteFile(url.substring(idx));
-            } catch (RuntimeException e) {
-                log.warn("No se pudo borrar el archivo {} del bucket tras eliminar el local", url, e);
-            }
+            StoreDocumentFiles.publicKeyOf(file.url()).ifPresent(publicKey -> {
+                deleteQuietly(storeId, () -> storageFacade.deleteFile(publicKey));
+                // A copy can exist without a linked row (failed verification or relocation in progress).
+                if (file.key() == null && privateStorage.isAvailable()) {
+                    deleteQuietly(storeId, () -> privateStorage.delete("private/" + publicKey));
+                }
+            });
+        }
+    }
+
+    /** The key or URL of a document is never logged: a legacy one is still a working public link. */
+    private void deleteQuietly(Long storeId, Runnable deletion) {
+        try {
+            deletion.run();
+        } catch (RuntimeException e) {
+            log.warn("No se pudo borrar un documento del local {} tras eliminarlo: {}", storeId,
+                    e.getClass().getName());
         }
     }
 
@@ -584,6 +602,29 @@ public class StoreServiceImpl implements StoreFacade {
         }
         return documentRepository.findByStoreId(storeId).stream()
                 .map(storeMapper::toDocumentDto).toList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED) // no database transaction while reading from storage
+    public StoreDocumentFile getDocumentFile(Long storeId, Long docId) {
+        StoreDocumentEntity doc = documentRepository.findById(docId)
+                .filter(found -> found.getStoreId().equals(storeId))
+                .orElseThrow(() -> new EntityNotFoundException("Documento no encontrado con ID: " + docId));
+        String key = doc.getDocumentKey();
+        if (key == null) {
+            throw new IllegalStateException("Este documento todavía no se ha trasladado al almacenamiento privado.");
+        }
+        String filename = doc.getDocumentType().toLowerCase(Locale.ROOT) + "-" + docId
+                + StoreDocumentFiles.extensionOf(key);
+        return new StoreDocumentFile(privateStorage.load(key), StoreDocumentFiles.contentTypeOfKey(key), filename);
+    }
+
+    private static byte[] readBytes(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new IllegalStateException("No se pudo leer el archivo adjunto.");
+        }
     }
 
     @Override

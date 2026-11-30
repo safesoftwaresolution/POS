@@ -58,6 +58,8 @@ public interface StoreFacade {
     Page<StoreStatusAuditDto> getStatusAudit(String newStatus, String q, Pageable pageable);
     List<StoreDocumentDto> getDocuments(Long storeId);
     StoreDocumentDto reviewDocument(Long storeId, Long docId, ReviewDocumentCommand command);
+    /** File of a document of that store. The caller must have authorized the reader. */
+    StoreDocumentFile getDocumentFile(Long storeId, Long docId);
     /** Templates the given store runs with: its category's plus its extras (RETAIL when it has none). */
     java.util.Set<StoreTemplate> getTemplatesForStore(Long storeId);
     /** Replaces the extra templates of a store (SUPER_ADMIN); an empty list removes them. */

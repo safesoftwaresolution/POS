@@ -161,7 +161,8 @@ class NativeSqlDaosTest {
         StorePurgeDao dao = new StorePurgeDao(jdbc);
         assertTrue(dao.findBusinessData(victim).isEmpty(), "una tienda sin operaciones no tiene datos de negocio");
         assertEquals(0L, dao.countValidatedInvoices(victim));
-        assertEquals(List.of("https://cdn.test/documentos/" + victimUser + ".pdf"), dao.findDocumentUrls(victim));
+        assertEquals(List.of(new com.sciencebot.pos.stores.internal.repositories.StorePurgeDao.DocumentFiles(
+                "https://cdn.test/documentos/" + victimUser + ".pdf", null)), dao.findDocumentFiles(victim));
 
         dao.purge(victim);
 

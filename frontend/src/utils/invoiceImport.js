@@ -36,6 +36,37 @@ function pendingDiscount({ quantity, unitPrice, lineTotal, discount }) {
   return stillToSubtract(discount, close(lineTotal, gross - discount), close(lineTotal, gross));
 }
 
+// "X 50 UND", "X8UND", "/12UND": un número seguido de una palabra de unidades.
+const COUNTED_PACK = /(\d{1,4})\s*(?:UNIDADES|UNIDAD|UNDS|UNID|UND|UN)(?![A-Z])/g;
+// "X12" o "X 100" sin palabra: solo si no es un peso, un volumen, una medida ni un decimal.
+const BARE_PACK = /(?<![A-Z])X\s*(\d{1,4})(?!\d|\s*[.,]\d|\s*(?:GRS?|G|KG|MG|ML|CC|CL|LTS?|L|OZ|LBS?|CM|MM|MTS?|M|W|V)(?![A-Z]))/g;
+
+/**
+ * Cuántas unidades dice la descripción que trae un empaque, o null. Es solo una pista: "12UND" puede ser la
+ * presentación de una caja que se compró suelta, así que nunca se aplica sin que la persona elija.
+ */
+export function detectPackSize(description) {
+  const text = (description || '').toUpperCase();
+  const matches = [...text.matchAll(COUNTED_PACK)];
+  const found = matches.length > 0 ? matches : [...text.matchAll(BARE_PACK)];
+  const size = Number(found.at(-1)?.[1]);
+  return size > 1 ? size : null;
+}
+
+/** Las dos formas de ingresar una línea con empaque: suelta o multiplicada. Vacío si no menciona empaque. */
+export function packOptions(row) {
+  if (!row.packSize) return [];
+  const quantity = isWholePositive(row.quantity) ? Number(row.quantity) : null;
+  const value = isAmount(row.amount) ? Number(row.amount) - (Number(row.discount) || 0) : null;
+  return [1, row.packSize].map((units) => {
+    const totalUnits = quantity === null ? null : quantity * units;
+    return { units, totalUnits, unitValue: totalUnits === null || value === null ? null : value / totalUnits };
+  });
+}
+
+/** Sin una elección recordada, una línea que menciona un empaque queda sin unidades hasta que la persona elija. */
+const undecidedUnits = (packSize) => (packSize ? '' : '1');
+
 export function buildRows(draft, stamp = Date.now()) {
   return (draft?.lines || []).map((line, index) => ({
     description: line.description,
@@ -47,7 +78,9 @@ export function buildRows(draft, stamp = Date.now()) {
     touched: false,
     quantity: asText(line.quantity),
     unit: line.unit || '',
-    unitsPerPackage: '1',
+    packSize: detectPackSize(line.description),
+    unitsPerPackage: undecidedUnits(detectPackSize(line.description)),
+    unitsChosen: false,
     amount: asText(line.lineTotal),
     discount: pendingDiscount(line),
     readDiscount: line.discount || null,
@@ -64,6 +97,14 @@ export const clearSuggestions = (rows) => applyMatch(rows, {
   lines: rows.map((row) => ({ productId: null, unitsPerPackage: 1, candidates: row.candidates })),
 });
 
+/** Lo que la persona eligió manda; después, lo recordado del proveedor. Un nombre igual no decide el empaque. */
+function suggestedUnits(row, suggestion) {
+  if (row.unitsChosen) return row.unitsPerPackage;
+  return suggestion.source === 'REMEMBERED'
+    ? String(suggestion.unitsPerPackage || 1)
+    : undecidedUnits(row.packSize);
+}
+
 /** Aplica las sugerencias sin pisar las filas que la persona ya decidió. */
 export function applyMatch(rows, match) {
   return rows.map((row, index) => {
@@ -76,7 +117,7 @@ export function applyMatch(rows, match) {
       productId,
       mode: productId ? 'existing' : '',
       source: suggestion.source ?? null,
-      unitsPerPackage: String(suggestion.unitsPerPackage || 1),
+      unitsPerPackage: suggestedUnits(row, suggestion),
       candidates: suggestion.candidates || [],
     };
   });
@@ -117,7 +158,10 @@ function lineProblem(header, row, isShown) {
     }
   }
   if (!isWholePositive(row.quantity)) return 'la cantidad debe ser un número entero. Conviértela o excluye la línea.';
-  if (!isWholePositive(row.unitsPerPackage)) return 'las unidades por empaque deben ser un número entero.';
+  if (row.packSize && row.unitsPerPackage === '') {
+    return `elige cómo entra el empaque: 1 o ${row.packSize} unidades.`;
+  }
+  if (!isWholePositive(row.unitsPerPackage))return 'las unidades por empaque deben ser un número entero.';
   if (!isAmount(row.amount)) return 'escribe el valor de la línea.';
   if (row.readDiscount && row.discount === '') {
     return 'la factura muestra un descuento: escribe cuánto falta restar (0 si el valor ya lo tiene restado).';

@@ -304,6 +304,7 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
               product={productFor(row)}
               categories={categories}
               alerts={draft.alerts.filter((a) => a.line === index)}
+              adjustsAmounts={header.amountsIncludeTax !== costIncludesTax || Number(header.invoiceDiscount) > 0}
               onChange={(next) => setRows((current) => current.map((r, i) => (i === index ? next : r)))}
             />
           ))}

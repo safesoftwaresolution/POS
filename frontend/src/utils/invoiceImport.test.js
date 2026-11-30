@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand, productForRow,
-  clearSuggestions, NEW_SUPPLIER,
+  clearSuggestions, NEW_SUPPLIER, detectPackSize, packOptions,
 } from './invoiceImport';
 
 const draftLine = (extra = {}) => ({
-  description: 'GASEOSA X12', quantity: 2, unitPrice: 10000, lineTotal: 20000, taxRate: 19, discount: null, ...extra,
+  description: 'GASEOSA COLA', quantity: 2, unitPrice: 10000, lineTotal: 20000, taxRate: 19, discount: null, ...extra,
 });
 
 const ready = (extra = {}) => ({
@@ -192,6 +192,85 @@ describe('clearSuggestions', () => {
     const [suggested, decided] = clearSuggestions(rows);
     expect(suggested).toMatchObject({ productId: null, mode: '', unitsPerPackage: '1', source: null });
     expect(decided).toMatchObject({ productId: 5, unitsPerPackage: '50' });
+  });
+});
+
+describe('detectPackSize', () => {
+  it.each([
+    ['CHOCOLATINA JET X 50 UND NUTRESA', 50],
+    ['SUPER COCO TURRON X 100 UND', 100],
+    ['ALQUERIA AVENA PRO CUBANA DISPLEY X8UND', 8],
+    ['CHICHARRON/28G/12UND EMANUEL', 12],
+    ['MANI/MOTO/CJA/12UND', 12],
+    ['GALLETA TOSH MIEL X 9 UND NUTRESA', 9],
+    ['GASEOSA COLA 400 X12', 12],
+    ['Chocolatina x100', 100],
+  ])('finds the package size in %s', (description, size) => {
+    expect(detectPackSize(description)).toBe(size);
+  });
+
+  it.each([
+    'POPETAS FAMILIAR 165GR M&M',
+    'ROSQUITAS YUQUILLAS X 35GR',
+    'GASEOSA X 400 ML',
+    'ACEITE X 1.5L',
+    'ARROZ X 5 KG',
+    'AGUA X1',
+    'HUEVO UNIDAD',
+    '',
+  ])('does not take a weight, a volume or a single unit as a package: %s', (description) => {
+    expect(detectPackSize(description)).toBeNull();
+  });
+});
+
+describe('choosing how a package enters the stock', () => {
+  const chocolatina = (extra = {}) => draftLine({
+    description: 'CHOCOLATINA JET X 50 UND', quantity: 1, unitPrice: 41000, lineTotal: 41000, ...extra,
+  });
+  const row = (extra = {}) => ({ ...buildRows({ lines: [chocolatina()] })[0], mode: 'existing', productId: 5, ...extra });
+  const suggestion = (extra) => ({ lines: [{ productId: 5, unitsPerPackage: 1, candidates: [], ...extra }] });
+
+  it('is left to the person: nothing is multiplied and the review cannot be confirmed', () => {
+    expect(row()).toMatchObject({ packSize: 50, unitsPerPackage: '' });
+    expect(reviewProblem(header, [row()])).toMatch(/Línea 1.*empaque/);
+    expect(reviewProblem(header, [row({ unitsPerPackage: '50' })])).toBeNull();
+    expect(reviewProblem(header, [row({ unitsPerPackage: '1' })])).toBeNull();
+  });
+
+  it('offers both readings with the units and the value of each one', () => {
+    expect(packOptions(row())).toEqual([
+      { units: 1, totalUnits: 1, unitValue: 41000 },
+      { units: 50, totalUnits: 50, unitValue: 820 },
+    ]);
+    expect(packOptions(row({ quantity: '2', amount: '82000', discount: '2000' }))[1])
+      .toEqual({ units: 50, totalUnits: 100, unitValue: 800 });
+    expect(packOptions(row({ quantity: '', amount: '' }))[1])
+      .toEqual({ units: 50, totalUnits: null, unitValue: null });
+    expect(packOptions(buildRows({ lines: [draftLine({ description: 'PANELA' })] })[0])).toEqual([]);
+  });
+
+  it('uses what was remembered for the supplier', () => {
+    const [remembered] = applyMatch(buildRows({ lines: [chocolatina()] }),
+      suggestion({ source: 'REMEMBERED', unitsPerPackage: 50 }));
+    expect(remembered.unitsPerPackage).toBe('50');
+  });
+
+  it('is not decided by a product that only has the same name', () => {
+    const [named] = applyMatch(buildRows({ lines: [chocolatina()] }), suggestion({ source: 'EXACT_NAME' }));
+    expect(named).toMatchObject({ productId: 5, unitsPerPackage: '' });
+  });
+
+  it('keeps the choice when suggestions arrive later, and still suggests the product', () => {
+    const chosen = { ...buildRows({ lines: [chocolatina()] })[0], unitsPerPackage: '50', unitsChosen: true };
+    const [result] = applyMatch([chosen], suggestion({ source: 'EXACT_NAME' }));
+    expect(result).toMatchObject({ productId: 5, unitsPerPackage: '50' });
+    expect(clearSuggestions([result])[0]).toMatchObject({ productId: null, unitsPerPackage: '50' });
+  });
+
+  it('forgets a remembered choice when the supplier changes', () => {
+    const [remembered] = applyMatch(buildRows({ lines: [chocolatina()] }),
+      suggestion({ source: 'REMEMBERED', unitsPerPackage: 50 }));
+    expect(clearSuggestions([remembered])[0].unitsPerPackage).toBe('');
   });
 });
 

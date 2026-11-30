@@ -4,6 +4,7 @@ Lee las fotos de una factura de proveedor y devuelve un borrador para revisar. A
 
 ## Reglas
 - **RN-PIM-001** — Solo `ADMINISTRATOR`, siempre con un local activo.
+- **RN-PIM-021** — Doble condición: el interruptor del servidor (`PURCHASE_IMPORTS_ENABLED`) y la activación del local, que solo cambia el `SUPER_ADMIN` (apagada por defecto, `V52`). Sin activación, leer, emparejar, confirmar y la regla de costo responden 403; la auditoría ya guardada se sigue consultando. El `SUPER_ADMIN` puede activar locales con el interruptor apagado.
 - **RN-PIM-002** — Leer no escribe nada: ni compra, ni inventario, ni foto.
 - **RN-PIM-003** — De 1 a 4 fotos JPG, PNG o WebP; 5 MB cada una y 9 MB en total. El tipo se detecta por el contenido.
 - **RN-PIM-004** — La respuesta del modelo es texto no confiable: se limpia, se acota (200 líneas) y lo que no se lea con certeza queda en `null`. Un número enviado como texto no se interpreta.
@@ -46,6 +47,8 @@ Auditoría (disponible aunque la lectura esté apagada): `GET /api/v1/purchase-i
 | 503 | El proveedor no está configurado, falló o respondió algo ilegible |
 
 Con la función apagada no existe el endpoint.
+
+`GET`/`PUT /api/v1/backoffice/stores/{storeId}/invoice-reading` (`SUPER_ADMIN`; `{ "enabled": true }`) responde `{ enabled, serverEnabled }`; local inexistente 404 y `enabled` ausente 400. En el back office es el botón «Lectura de facturas con IA» de cada local. El cambio solo queda en el log.
 
 ## Pantalla (Inventario)
 «Ingresar con foto» aparece solo con la función encendida. La revisión nunca preselecciona un parecido, bloquea la confirmación mientras falte algo y avisa si la factura está repetida. Las fotos se reducen en el navegador a 2000 px. «Facturas con foto» lista esas compras (`GET /api/v1/purchase-invoices`) y muestra las fotos descargadas con la sesión.

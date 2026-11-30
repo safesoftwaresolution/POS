@@ -177,7 +177,7 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 
 ## Compras desde fotos de factura (módulo purchaseimports, V49–V50)
 - `purchase_line_aliases`: por local, proveedor y descripción normalizada, a qué producto corresponde la línea y cuántas unidades trae el empaque (única por los tres primeros campos; unidades ≥ 1).
-- `purchase_import_settings`: regla de costo por local (`cost_includes_tax`, por defecto `TRUE`).
+- `purchase_import_settings`: regla de costo por local (`cost_includes_tax`, por defecto `TRUE`) y activación de la lectura (`reading_enabled`, por defecto `FALSE`, `V52`).
 - `purchase_invoice_audits` (una por compra) y `purchase_invoice_photos`: quién confirmó, cuándo, lo leído, lo confirmado y por foto su clave privada y huella SHA-256. La aplicación no las actualiza ni borra.
 - `purchase_invoice_orphan_files`: archivos de una confirmación fallida pendientes de limpieza manual.
 

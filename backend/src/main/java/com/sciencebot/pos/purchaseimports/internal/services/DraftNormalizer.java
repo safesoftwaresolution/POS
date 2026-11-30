@@ -57,7 +57,7 @@ final class DraftNormalizer {
                 invoiceNumber, first(parts, part -> date(part.path("issueDate"))), subtotal, tax, discount, total,
                 first(parts, part -> part.path("pricesIncludeTax").isBoolean()
                         ? part.path("pricesIncludeTax").asBoolean() : null),
-                List.copyOf(lines), List.copyOf(alerts), List.copyOf(photoHashes));
+                List.copyOf(lines), List.copyOf(alerts), List.copyOf(photoHashes), null);
     }
 
     private static boolean isNotAnInvoice(JsonNode part) {

@@ -1,6 +1,9 @@
 package com.sciencebot.pos.purchaseimports.internal.controllers;
 
 import com.sciencebot.pos.purchaseimports.InvoiceDraftDto;
+import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand;
+import com.sciencebot.pos.purchaseimports.PurchaseImportSettingsDto;
+import com.sciencebot.pos.purchases.PurchaseDto;
 import com.sciencebot.pos.purchaseimports.InvoiceMatchDto;
 import com.sciencebot.pos.purchaseimports.MatchInvoiceCommand;
 import com.sciencebot.pos.purchaseimports.InvoicePhoto;
@@ -40,12 +43,43 @@ class PurchaseImportController {
             description = "Hasta 4 fotos (JPG, PNG o WebP; 5 MB cada una y 9 MB en total) en el campo `photos`. "
                     + "Devuelve un borrador para revisar: no guarda nada ni cambia el inventario.")
     ResponseEntity<InvoiceDraftDto> read(@RequestParam("photos") List<MultipartFile> photos) throws IOException {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(imports.read(contents(photos)));
+    }
+
+    @PostMapping(value = "/confirm", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Registrar la factura revisada",
+            description = "Partes: `invoice` (JSON ConfirmInvoiceCommand) y `photos` (las mismas fotos leídas, en "
+                    + "el mismo orden). Crea los productos nuevos, registra la compra, sube el stock y guarda la "
+                    + "auditoría; todo o nada. Requiere el header `Idempotency-Key`.")
+    ResponseEntity<PurchaseDto> confirm(@RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestPart("invoice") ConfirmInvoiceCommand invoice,
+            @RequestPart("photos") List<MultipartFile> photos) throws IOException {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(imports.confirm(invoice, contents(photos), idempotencyKey));
+    }
+
+    @GetMapping("/settings")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Regla de costo de la tienda")
+    PurchaseImportSettingsDto settings() {
+        return imports.getSettings();
+    }
+
+    @PutMapping("/settings")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Cambiar la regla de costo", description = "Solo afecta las compras nuevas.")
+    PurchaseImportSettingsDto saveSettings(@RequestBody PurchaseImportSettingsDto settings) {
+        return imports.saveSettings(settings);
+    }
+
+    private static List<InvoicePhoto> contents(List<MultipartFile> photos) throws IOException {
         var contents = new ArrayList<InvoicePhoto>();
         // One more than allowed is enough for the service to reject the request without reading the rest.
         for (MultipartFile photo : photos.stream().limit(5).toList()) {
             contents.add(new InvoicePhoto(photo.getBytes()));
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(imports.read(contents));
+        return contents;
     }
 
     @PostMapping("/match")

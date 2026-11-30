@@ -44,7 +44,7 @@ class PurchaseImportControllerSecurityTest {
     @WithMockUser(roles = "ADMINISTRATOR")
     void administrator_getsAnUncachedDraft() throws Exception {
         when(imports.read(any())).thenReturn(new InvoiceDraftDto("Central", null, "A1", null, null, null, null,
-                null, null, List.of(), List.of(), List.of("abc")));
+                null, null, List.of(), List.of(), List.of("abc"), "token"));
 
         mockMvc.perform(multipart("/api/v1/purchase-imports/read").file(photo()))
                 .andExpect(status().isOk())

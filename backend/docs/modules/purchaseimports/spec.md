@@ -13,18 +13,31 @@ Lee las fotos de una factura de proveedor y devuelve un borrador para revisar. A
 - **RN-PIM-007** — Proveedor: se sugiere por NIT (tolera el dígito de verificación) o por nombre igual, solo entre los activos. Un proveedor elegido debe ser del local.
 - **RN-PIM-008** — Producto: solo se preselecciona una equivalencia recordada (por local, proveedor y descripción sin tildes, mayúsculas ni signos) o un nombre exacto y único. Los parecidos (hasta 3) son candidatos que la persona elige. Una equivalencia a un producto inactivo se ignora.
 - **RN-PIM-009** — Se avisa si ya hay una compra del mismo proveedor con ese número de factura (sin distinguir espacios ni mayúsculas).
+- **RN-PIM-010** — Confirmar es todo o nada: productos nuevos, compra (única vía que sube stock, `PurchaseFacade`), equivalencias y auditoría van en una transacción. Las fotos se suben antes y fuera de ella.
+- **RN-PIM-011** — La lectura va firmada (`readingToken`, HMAC, 24 h, ligada al local). Las fotos confirmadas deben tener las mismas huellas SHA-256 y el mismo orden; leer no guarda nada.
+- **RN-PIM-012** — Producto nuevo: nace con stock 0 y costo calculado; código interno, nombre, categoría y precio de venta (no menor que el costo) los envía la persona. Su IVA es el de la línea.
+- **RN-PIM-013** — Cantidades y unidades por empaque deben ser enteras: una fracción se rechaza, no se trunca. Una línea excluida no entra al inventario.
+- **RN-PIM-014** — Costo unitario = (valor de la línea − su descuento − su parte del descuento general) llevado a la regla del local (con o sin IVA) ÷ (cantidad × unidades por empaque), redondeado a 2 decimales. El descuento general se reparte en proporción, también sobre las líneas excluidas. Por el redondeo, el total de la compra puede diferir en centavos de la factura.
+- **RN-PIM-015** — La regla de costo es por local (por defecto incluye IVA) y solo afecta compras nuevas. Si cambió entre la revisión y la confirmación, se responde 409.
+- **RN-PIM-016** — Auditoría: quién, cuándo, regla aplicada, lo leído, lo confirmado y por foto su huella. La aplicación no la modifica ni la borra. Las fotos van al almacenamiento privado y se verifican contra su huella al descargarlas.
+- **RN-PIM-017** — Si la confirmación falla, se borran las fotos subidas, solo después de comprobar que ninguna compra guardada las usa. Lo que no se pueda borrar o comprobar queda en `purchase_invoice_orphan_files` (limpieza manual).
 
-Las equivalencias (`purchase_line_aliases`, migración `V49`) se guardan al confirmar la compra.
+Tablas: `purchase_line_aliases` (`V49`); `purchase_import_settings`, `purchase_invoice_audits`, `purchase_invoice_photos` y `purchase_invoice_orphan_files` (`V50`).
 
 ## API
 `POST /api/v1/purchase-imports/read` (`multipart/form-data`, campo `photos` repetido). Responde `InvoiceDraftDto` con `Cache-Control: no-store`: proveedor, número, fecha, totales, líneas, alertas y la huella SHA-256 de cada foto.
 
 `POST /api/v1/purchase-imports/match` (JSON `MatchInvoiceCommand`) devuelve `InvoiceMatchDto`: proveedor, compra duplicada y, por línea, producto preseleccionado, unidades por empaque y candidatos. No guarda nada.
+`POST /api/v1/purchase-imports/confirm` (`multipart/form-data`: parte `invoice` JSON `ConfirmInvoiceCommand` y las partes `photos`; header `Idempotency-Key`) responde 201 con la compra. `GET`/`PUT /api/v1/purchase-imports/settings` leen y cambian la regla de costo.
+
+Auditoría (disponible aunque la lectura esté apagada): `GET /api/v1/purchase-invoices/{purchaseId}` y `GET /api/v1/purchase-invoices/{purchaseId}/photos/{position}`.
 
 | Estado | Causa |
 | --- | --- |
 | 400 | Fotos inválidas o el documento no es una factura |
 | 403 | Rol distinto de `ADMINISTRATOR` |
+| 404 | La compra no tiene fotos o es de otro local |
+| 409 | Factura ya registrada, regla de costo cambiada, clave de idempotencia usada o almacenamiento privado no disponible |
 | 503 | El proveedor no está configurado, falló o respondió algo ilegible |
 
 Con la función apagada no existe el endpoint.

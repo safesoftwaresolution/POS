@@ -21,7 +21,9 @@ public record InvoiceDraftDto(
         List<Line> lines,
         List<Alert> alerts,
         @Schema(description = "Huella SHA-256 de cada foto analizada, en el orden en que se enviaron")
-        List<String> photoHashes
+        List<String> photoHashes,
+        @Schema(description = "Firma de esta lectura; se devuelve al confirmar")
+        String readingToken
 ) {
     public record Line(
             String description,
@@ -34,6 +36,11 @@ public record InvoiceDraftDto(
             @Schema(description = "False si la cantidad falta o tiene decimales: debe corregirse o excluirse")
             boolean wholeQuantity
     ) {}
+
+    public InvoiceDraftDto withReadingToken(String token) {
+        return new InvoiceDraftDto(supplierName, supplierTaxId, invoiceNumber, issueDate, subtotal, tax, discount,
+                total, pricesIncludeTax, lines, alerts, photoHashes, token);
+    }
 
     /** @param line zero-based index in {@code lines}, or null when the alert is about the whole document */
     public record Alert(String field, Integer line, String message) {}

@@ -52,6 +52,7 @@ class StoreServiceImplTest {
     @Mock private com.sciencebot.pos.stores.internal.repositories.PlanRepository planRepository;
     @Mock private com.sciencebot.pos.stores.internal.services.StoreApprovalMailer approvalMailer;
     @Mock private com.sciencebot.pos.settings.SettingsFacade settingsFacade;
+    @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
     @InjectMocks private StoreServiceImpl storeService;
 
     @AfterEach
@@ -162,6 +163,48 @@ class StoreServiceImplTest {
         storeService.changeStatus(1L, "SUSPENDED");
 
         verifyNoInteractions(approvalMailer);
+    }
+
+    @Test
+    void changeStatus_ApprovingAPendingStore_PublishesStoreApprovedEvent() {
+        storeInStatus("PENDING_VERIFICATION");
+
+        storeService.changeStatus(1L, "ACTIVE");
+
+        verify(eventPublisher).publishEvent(new StoreApprovedEvent(1L, "Arqueo"));
+    }
+
+    @Test
+    void changeStatus_ApprovingARejectedStoreDirectly_PublishesStoreApprovedEventButSendsNoApprovalEmail() {
+        storeInStatus("REJECTED");
+
+        storeService.changeStatus(1L, "ACTIVE");
+
+        verify(eventPublisher).publishEvent(new StoreApprovedEvent(1L, "Arqueo"));
+        verifyNoInteractions(approvalMailer);
+    }
+
+    @Test
+    void changeStatus_AnyOtherTransition_PublishesNoStoreApprovedEvent() {
+        storeInStatus("SUSPENDED");
+        storeService.changeStatus(1L, "ACTIVE");
+
+        storeInStatus("INACTIVE");
+        storeService.changeStatus(1L, "ACTIVE");
+
+        storeInStatus("ACTIVE");
+        storeService.changeStatus(1L, "ACTIVE");
+
+        storeInStatus("PENDING_VERIFICATION");
+        storeService.changeStatus(1L, "PENDING_VERIFICATION");
+
+        storeInStatus("PENDING_VERIFICATION");
+        storeService.changeStatus(1L, "REJECTED");
+
+        storeInStatus("ACTIVE");
+        storeService.changeStatus(1L, "SUSPENDED");
+
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

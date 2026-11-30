@@ -26,6 +26,9 @@ erDiagram
     STORES ||--o{ ELECTRONIC_CREDIT_NOTES : emite
     STORES ||--o{ ELECTRONIC_DEBIT_NOTES : emite
     STORES ||--o{ PRODUCT_SUBCATEGORIES : define
+    STORES ||--|| STORE_SUBSCRIPTIONS : suscribe
+    STORES ||--o{ SUBSCRIPTION_EVENTS : historial
+    STORES ||--o{ PLAN_REQUESTS : solicita
     USERS ||--o{ PURCHASES : registra
     USERS ||--o{ SALES : registra
     USERS ||--o{ INVENTORY_MOVEMENTS : audita
@@ -85,6 +88,9 @@ erDiagram
 | billing | `electronic_debit_notes` | V19, V38 (`provider_document_id`), V40 (`attempts`, `processing_started_at`) | `reference_code` único global; V40: reserva (lease) de la emisión |
 | billing | `billing_numbering_range` | V38 | Rangos de numeración locales (Alegra): único `(store_id, environment, document, prefix, resolution_number)` |
 | billing | `billing_document_number` | V38 | Libro de números asignados: único por referencia y por `(range_id, number)` |
+| subscriptions | `store_subscriptions` | V50 | PK/FK = `store_id` (una por local); `kind` TRIAL/PAID/COURTESY; `current_period_end` nulo = cortesía sin vencimiento; `last_notified_*` para el job de avisos (T4) |
+| subscriptions | `subscription_events` | V50 | Historial de solo inserción (`event_type`, `detail`, `performed_by`) |
+| subscriptions | `plan_requests` | V50 | Solicitudes de plan del local; `amount` fijado al solicitar; índices `(status, created_at)` y `(store_id, status)` |
 
 `backoffice` y `storage` no tienen tablas propias (`backoffice` opera sobre `users` y `stores`; `storage` guarda en Cloudflare R2).
 
@@ -158,6 +164,17 @@ Historial inmutable de asignaciones de usuarios a locales hechas por el SUPER_AD
 
 ## Columna `billing_store_id` en los documentos de facturación (módulo billing, V47)
 `V47__Billing_Document_Billing_Store.sql` agrega `billing_store_id BIGINT NULL` a `electronic_invoices`, `electronic_credit_notes` y `electronic_debit_notes`: el local de cuya empresa y numeración salió el documento cuando no es el suyo (negocio con NIT compartido, ver `modules/businesses/spec.md`). `NULL` = el propio local, que es lo que tienen todos los documentos existentes. Se fija al reservar la emisión y no cambia. Sin FK a propósito (dato histórico del documento).
+
+## Tablas `store_subscriptions`, `subscription_events` y `plan_requests` (módulo subscriptions, V50)
+`V50__Store_Subscriptions.sql`. Sin `CHECK` (los valores se validan en la aplicación). Fechas `TIMESTAMP` (`LocalDateTime`). El estado efectivo (`TRIALING`, `ACTIVE`, `PAST_DUE`, `READ_ONLY`) **no se guarda**: se calcula al leer. El plan vigente sigue siendo `stores.plan_code`.
+
+| Tabla | Columnas |
+|---|---|
+| `store_subscriptions` | `store_id` BIGINT PK y FK → `stores(id)`; `kind` VARCHAR(10) (`TRIAL`, `PAID`, `COURTESY`); `current_period_start` TIMESTAMP; `current_period_end` TIMESTAMP nulo (cortesía sin fin); `last_notified_state` VARCHAR(20) y `last_notified_period_end` TIMESTAMP nulos (job de avisos); `created_at`, `updated_at` |
+| `subscription_events` | `id` BIGSERIAL PK; `store_id` FK; `event_type` VARCHAR(30) (`BACKFILLED`, `TRIAL_STARTED`, `PLAN_REQUESTED`, `REQUEST_CANCELED`, `REQUEST_APPROVED`, `REQUEST_REJECTED`, `PERIOD_SET`); `detail` VARCHAR(500); `performed_by` VARCHAR(100); `created_at`. Índice `IDX_subscription_events_store (store_id, created_at)` |
+| `plan_requests` | `id` BIGSERIAL PK; `store_id` FK; `plan_code` FK → `plans(code)`; `billing_cycle` (`MONTHLY`, `YEARLY`); `amount` DECIMAL(12,2); `status` (`PENDING`, `APPROVED`, `REJECTED`, `CANCELED`); `requested_by`, `created_at`, `reviewed_by`, `reviewed_at`, `payment_reference` VARCHAR(200), `rejection_reason` VARCHAR(500). Índices `IDX_plan_requests_status_created (status, created_at)` y `IDX_plan_requests_store_status (store_id, status)` |
+
+Relleno de la migración (S9): una fila `COURTESY` sin fin y un evento `BACKFILLED` por cada local `ACTIVE`, `SUSPENDED` o `INACTIVE`; los `PENDING_VERIFICATION` y `REJECTED` no reciben nada (la prueba se abre al aprobarlos). `StorePurgeDao.purge` borra las tres tablas del local antes de borrar el local.
 
 ## Tabla `password_reset_tokens` (módulo auth)
 Tokens de recuperación de contraseña (`V19__Password_Reset_Tokens.sql`), mismo esquema que `email_verification_tokens`: `token_hash` (SHA-256, único), `user_id` (FK `users`), `expires_at`, `used_at`, `created_at`. Índice `IDX_prt_user(user_id)`.
@@ -233,7 +250,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V50`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V51`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.

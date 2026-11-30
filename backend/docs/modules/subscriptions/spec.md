@@ -1,0 +1,132 @@
+<!-- spec-version: 1.3 | last-updated: 2026-11-28 -->
+# Módulo: Suscripciones (Subscriptions)
+
+Cada local (sucursal) tiene una sola suscripción propia. Un local nuevo arranca con una prueba; si el período vence sin pago tiene unos días de gracia y después queda en solo lectura. El plan vigente sigue siendo `stores.plan_code` y solo lo cambia `StoreFacade.changePlan`. Este spec cubre lo entregado en las tareas T1, T2 y T4 de FEAT-033 (`odd/tasks/store-subscriptions.md`); lo demás está en "Pendiente".
+
+## Dependencias
+- **Requiere**: `stores` (`StoreFacade.getById` para el nombre y el plan del local, `StoreFacade.listPlans` para el nombre y los precios del plan solicitado, `StoreFacade.changePlan` al aprobar), `notifications` (`NotificationFacade.createNotification` al aprobar o rechazar) y `config.tenant.TenantContext` (el local de la sesión).
+- **Requerido por**: `stores` no lo conoce: publica `StoreApprovedEvent` y este módulo lo escucha. El filtro de seguridad (T3) usará `SubscriptionFacade.isReadOnly`.
+- **Datos propios**: `store_subscriptions`, `subscription_events`, `plan_requests` (V50).
+
+## Reglas de Negocio
+
+### RN-SUB-001 — Una suscripción por local
+La clave de `store_subscriptions` es el `store_id`: un local no puede tener dos. Los límites del plan (`BASIC`, `STANDARD`, `PRO`) no cambian al empezar la prueba.
+
+### RN-SUB-002 — Prueba al aprobar
+`StoreServiceImpl.changeStatus` publica `StoreApprovedEvent(storeId, storeName)` cuando la transición es `PENDING_VERIFICATION` → `ACTIVE` o `REJECTED` → `ACTIVE` directo (otra forma de aprobar; el correo de aprobación sigue siendo solo para la primera) y en ninguna otra. El módulo lo escucha con un `@EventListener` **síncrono**, dentro de la transacción de la aprobación: si falla, la aprobación se revierte. Crea una suscripción `TRIAL` que empieza en el instante de la aprobación y dura exactamente `subscriptions.trial-days` días (por defecto 8): el fin se calcula desde ese mismo instante, con una sola lectura del reloj, más un evento `TRIAL_STARTED`. Si el local ya tiene suscripción (por ejemplo una cortesía) no hace nada. Reactivar un local suspendido o aprobar dos veces no abre otra prueba.
+
+### RN-SUB-003 — Estado efectivo (no se guarda)
+Se calcula en cada lectura con un `java.time.Clock` inyectable (`Clock.systemDefaultZone()` por defecto; los tests usan `Clock.fixed`), sin ningún job que lo escriba. Sea `fin` = `current_period_end` y `gracia` = `subscriptions.grace-days` (por defecto 3):
+
+| Condición | Estado |
+|---|---|
+| sin fin (cortesía) | `ACTIVE` |
+| ahora < fin y `kind = TRIAL` | `TRIALING` |
+| ahora < fin y `kind` ≠ `TRIAL` | `ACTIVE` |
+| fin ≤ ahora < fin + gracia | `PAST_DUE` (todo funciona, con avisos) |
+| ahora ≥ fin + gracia | `READ_ONLY` |
+
+`graceEndsAt` = fin + gracia; es nulo cuando no hay fin. Los días de prueba y de gracia no pueden ser negativos (el arranque falla).
+
+### RN-SUB-004 — Locales sin suscripción
+Un local sin fila (por ejemplo uno `PENDING_VERIFICATION` o `REJECTED`) no está restringido: `isReadOnly` devuelve `false` y deja un aviso (WARN) en el log. `GET /subscriptions/me` responde 404.
+
+### RN-SUB-005 — Locales que ya existen (V50)
+La migración crea una suscripción `COURTESY` sin fin, y un evento `BACKFILLED`, para cada local `ACTIVE`, `SUSPENDED` o `INACTIVE`. Los `PENDING_VERIFICATION` y `REJECTED` no reciben nada: la prueba se abre cuando se aprueben.
+
+### RN-SUB-006 — Historial
+Todo cambio de una suscripción escribe una fila en `subscription_events` (solo inserción) en la misma transacción: `BACKFILLED`, `TRIAL_STARTED`, `PLAN_REQUESTED`, `REQUEST_CANCELED`, `REQUEST_APPROVED`, `REQUEST_REJECTED`, `PERIOD_SET`, con actor (`performed_by`: el usuario autenticado, o `system`) y detalle. Los de T1 son `BACKFILLED` y `TRIAL_STARTED`; los de T2 se describen en RN-SUB-008 a RN-SUB-012. El detalle se recorta a 500 caracteres.
+
+### RN-SUB-007 — Purga del local
+`StorePurgeDao.purge` borra `plan_requests`, `subscription_events` y `store_subscriptions` del local antes de borrar el local.
+
+### RN-SUB-008 — Solicitar un plan
+`POST /subscriptions/me/requests` con `{ "planCode", "billingCycle": "MONTHLY"|"YEARLY" }`, solo `ADMINISTRATOR`, para el local de `TenantContext` (sin local: 404, nunca un local por defecto; local sin suscripción: 404). El plan debe existir (400 "Plan inválido") y tener precio para el ciclo (400 "Este plan aún no tiene precio para ese período"); el monto se copia a la solicitud y no cambia aunque el precio cambie después. Un local tiene como máximo una solicitud `PENDING` (409). Cuerpo ausente, ciclo desconocido o campos vacíos: 400. Escribe `PLAN_REQUESTED`.
+
+### RN-SUB-009 — Cancelar
+`DELETE /subscriptions/me/requests/{id}` (204): la solicitud pasa a `CANCELED` con `reviewed_by` = quien cancela y `reviewed_at` = ahora. La solicitud se busca por id **y** local: una de otro local o inexistente es 404; si ya no está `PENDING`, 409. Escribe `REQUEST_CANCELED`.
+
+### RN-SUB-010 — Aprobar
+`POST /backoffice/plan-requests/{id}/approve` con `{ "paymentReference" }` (obligatoria, sin espacios sobrantes, máx. 200). Todo en **una** transacción: `StoreFacade.changePlan(storeId, planCode)`; la suscripción pasa a `PAID` con un período nuevo; la solicitud pasa a `APPROVED` con revisor, hora y referencia; se escribe `REQUEST_APPROVED` (plan, ciclo, monto, fin del período y referencia) y se crea la notificación `PLAN_REQUEST_APPROVED` al local (`linkPath` `/plan`). Se reinician `last_notified_state` y `last_notified_period_end` para que el job de avisos vuelva a avisar en el período nuevo.
+
+Aritmética del período, con **una sola lectura** del reloj (`ahora`): `inicio` = fin del período vigente si todavía es posterior a `ahora` (pagar antes no pierde días, también durante la prueba); si no, `ahora` (vencido, o cortesía sin fin). `fin` = `inicio` + 1 mes calendario (`MONTHLY`) o + 1 año calendario (`YEARLY`); `plusMonths`/`plusYears` ajustan al último día válido (31 de enero + 1 mes = 28 de febrero; 29 de febrero de 2028 + 1 año = 28 de febrero de 2029). Una renovación encadenada parte del fin ya ajustado, no del día original.
+
+### RN-SUB-011 — Rechazar
+`POST /backoffice/plan-requests/{id}/reject` con `{ "reason" }` (obligatorio, máx. 500): la solicitud pasa a `REJECTED` con revisor, hora y motivo; escribe `REQUEST_REJECTED` y notifica `PLAN_REQUEST_REJECTED` al local con el motivo (`linkPath` `/plan`; el mensaje se recorta a 500 caracteres). No cambia el plan ni el período. Aprobar o rechazar algo que no está `PENDING`: 409; id desconocido: 404.
+
+### RN-SUB-012 — Fijar el período a mano
+`PUT /backoffice/stores/{storeId}/subscription` con `{ "currentPeriodEnd": "2027-01-31" | null, "reason" }` (motivo obligatorio, máx. 500). Con fecha: `PAID`, inicio = ahora, fin = esa fecha a las 23:59:59. Con `null`: `COURTESY` sin fin (inicio = ahora). Reinicia `last_notified_*`. No cambia el plan ni toca la solicitud pendiente. Si el local existe y no tiene suscripción, la crea; un local desconocido es 404. Escribe `PERIOD_SET` con el estado anterior, el nuevo y el motivo. `GET` en la misma ruta devuelve la suscripción (404 si no tiene).
+
+### RN-SUB-013 — Bloqueo por local (concurrencia)
+Crear, cancelar, aprobar, rechazar y fijar el período toman primero el bloqueo de escritura de la fila `store_subscriptions` del local (`StoreSubscriptionRepository.findByIdForUpdate`, `PESSIMISTIC_WRITE`), antes de leer o cambiar otra cosa, y recién entonces leen la solicitud: así dos operaciones sobre el mismo local corren una detrás de otra y la segunda ve el estado ya confirmado. Para aprobar y rechazar, el local se obtiene con una consulta escalar (`findStoreIdById`, no carga la entidad) para no trabajar con una copia leída antes del bloqueo. Resultado: dos aprobaciones simultáneas de la misma solicitud, una aprobación y un rechazo, o dos creaciones del mismo local dan exactamente un éxito y un 409; solo se abre un período. Lo prueba `PlanRequestConcurrencyTest` con hilos reales contra la base. No se reimplementa con `SELECT … FOR UPDATE` sobre una entidad ya cargada en la transacción (Hibernate devolvería la instancia vieja). Crear la suscripción que falta con `PUT` no tiene fila que bloquear: dos `PUT` simultáneos sobre un local sin fila dejan uno con 409 por la clave primaria.
+
+### RN-SUB-014 — Tiempo
+Toda marca de tiempo (`created_at`, `reviewed_at`, inicio y fin del período, `created_at` del evento) sale de `SubscriptionPolicy.now()` (el `Clock` inyectado), nunca de `LocalDateTime.now()` ni del `@PrePersist` de las entidades (que solo es un respaldo).
+
+## Contrato público (`SubscriptionFacade`)
+
+| Método | Descripción |
+|---|---|
+| `Optional<StoreSubscriptionDto> findForStore(Long storeId)` | Suscripción del local con su estado efectivo y su solicitud pendiente |
+| `StoreSubscriptionDto getMine()` | La del local de `TenantContext`; `EntityNotFoundException` (404) sin local en contexto o sin suscripción |
+| `boolean isReadOnly(Long storeId)` | `true` solo si el estado efectivo es `READ_ONLY`; una sola lectura por clave primaria, sin cargas perezosas (pensado para el filtro, en cada petición no GET) |
+| `PlanRequestDto requestPlan(CreatePlanRequestCommand)` | RN-SUB-008 |
+| `void cancelRequest(Long requestId)` | RN-SUB-009 |
+| `Page<PlanRequestDto> listRequests(PlanRequestStatus status, Pageable)` | Más recientes primero (`createdAt`, `id` descendente); `status` nulo = todos |
+| `PlanRequestDto approveRequest(Long, ApprovePlanRequestCommand)` | RN-SUB-010 |
+| `PlanRequestDto rejectRequest(Long, RejectPlanRequestCommand)` | RN-SUB-011 |
+| `StoreSubscriptionDto setPeriod(Long storeId, SetSubscriptionPeriodCommand)` | RN-SUB-012 |
+
+DTOs, comandos y enums públicos en la raíz del módulo: `StoreSubscriptionDto`, `PlanRequestDto`, `PlanRequestPageDto`, `CreatePlanRequestCommand`, `ApprovePlanRequestCommand`, `RejectPlanRequestCommand`, `SetSubscriptionPeriodCommand`, `SubscriptionStatus`, `SubscriptionKind`, `BillingCycle`, `PlanRequestStatus`. Fechas `LocalDateTime` ISO sin zona.
+
+## API Endpoints
+
+| Método y ruta | Permisos | Descripción |
+|---|---|---|
+| `GET /api/v1/subscriptions/me` | Cualquier usuario autenticado del local | `StoreSubscriptionDto`: `storeId`, `status`, `kind`, `planCode`, `currentPeriodStart`, `currentPeriodEnd` (nulo en cortesía), `graceEndsAt` (nulo en cortesía), `pendingRequest` (`PlanRequestDto` de la solicitud `PENDING` del local, o `null`). 404 si no hay local o suscripción |
+| `POST /api/v1/subscriptions/me/requests` | `ADMINISTRATOR` | Cuerpo `{ planCode, billingCycle }` → 201 `PlanRequestDto`; 400 plan/ciclo inválido o sin precio; 404 sin local o sin suscripción; 409 ya hay una pendiente |
+| `DELETE /api/v1/subscriptions/me/requests/{id}` | `ADMINISTRATOR` | 204; 404 si no es del local; 409 si no está pendiente |
+| `GET /api/v1/backoffice/plan-requests?status=&page=&size=` | `SUPER_ADMIN` | `PlanRequestPageDto` (`content`, `totalElements`, `totalPages`, `number`, `size` en la raíz); `status` = `PENDING`/`APPROVED`/`REJECTED`/`CANCELED`/`ALL` (ausente = `ALL`; otro valor: 400); `size` máximo 100; más recientes primero |
+| `POST /api/v1/backoffice/plan-requests/{id}/approve` | `SUPER_ADMIN` | Cuerpo `{ paymentReference }` → 200 `PlanRequestDto`; 400 referencia vacía o > 200; 404; 409 no pendiente |
+| `POST /api/v1/backoffice/plan-requests/{id}/reject` | `SUPER_ADMIN` | Cuerpo `{ reason }` → 200 `PlanRequestDto`; 400 motivo vacío o > 500; 404; 409 no pendiente |
+| `GET /api/v1/backoffice/stores/{storeId}/subscription` | `SUPER_ADMIN` | `StoreSubscriptionDto`; 404 si el local no tiene suscripción |
+| `PUT /api/v1/backoffice/stores/{storeId}/subscription` | `SUPER_ADMIN` | Cuerpo `{ currentPeriodEnd: "2027-01-31" o null, reason }` → 200 `StoreSubscriptionDto`; 400 motivo vacío o fecha inválida; 404 local desconocido |
+
+`PlanRequestDto`: `id`, `storeId`, `storeName`, `planCode`, `planName`, `billingCycle`, `amount`, `status`, `requestedBy`, `createdAt`, `reviewedBy`, `reviewedAt`, `paymentReference`, `rejectionReason`. `storeName` y `planName` los resuelve `StoreFacade` (el nombre del plan es el código si el plan ya no está en el catálogo). La lista se devuelve con los campos de paginación en la raíz (`PlanRequestPageDto`) porque la aplicación serializa un `Page` de Spring anidándolos bajo `page` (`VIA_DTO`) y la pantalla del back office lee `totalPages`/`totalElements` de la raíz.
+
+La consulta `PlanRequestRepository.findByStatus` es multi-local a propósito (bandeja del `SUPER_ADMIN`) y está en `PLATFORM_WIDE` de `TenantScopedRepositoriesTest`; las consultas del local (crear, cancelar, `me`) siempre filtran por `store_id`.
+
+## Modelo de Datos
+Ver `_database-schema.md` ("Tablas `store_subscriptions`, `subscription_events` y `plan_requests`"). Entidades `StoreSubscription`, `SubscriptionEvent`, `PlanRequest` en `internal/entities`; mapeo en `internal/mappers` (`StoreSubscriptionMapper`, `PlanRequestMapper`); la regla de tiempo vive en `SubscriptionPolicy` (`Clock`, días de prueba y de gracia).
+
+## Configuración
+
+| Propiedad | Variable de entorno | Por defecto |
+|---|---|---|
+| `subscriptions.trial-days` | `SUBSCRIPTIONS_TRIAL_DAYS` | 8 |
+| `subscriptions.grace-days` | `SUBSCRIPTIONS_GRACE_DAYS` | 3 |
+| `subscriptions.reminders.enabled` | `SUBSCRIPTIONS_REMINDERS_ENABLED` | `true` (en el perfil `test` es `false`) |
+| `subscriptions.reminders.cron` | `SUBSCRIPTIONS_REMINDERS_CRON` | `0 0 8 * * *` (todos los días a las 08:00, hora del servidor) |
+
+## Permisos
+`GET /subscriptions/me`: `isAuthenticated()`. Solicitar y cancelar un plan: `hasRole('ADMINISTRATOR')`. Todo `/api/v1/backoffice/**` de este módulo: `hasRole('SUPER_ADMIN')`.
+
+## Avisos diarios (job)
+`SubscriptionReminderJob` (`internal/services`, `@Scheduled` con `subscriptions.reminders.cron`; no se crea con `subscriptions.reminders.enabled=false`) avisa **dentro de la app** (sin correos; el `SUPER_ADMIN` no recibe avisos) con `NotificationFacade.createNotification` y `linkPath` `/plan`. Cada pasada: (1) una consulta multi-local (`StoreSubscriptionRepository.findStoreIdsEndingBefore`, en `PLATFORM_WIDE` de `TenantScopedRepositoriesTest`) trae los locales con `current_period_end` no nulo y a 2 días o menos de vencer o ya vencido (deja fuera los que ya recibieron `READ_ONLY` de ese período); (2) cada local se procesa en **su propia transacción** (`SubscriptionReminders.remind`): toma primero el bloqueo de la fila (`findByIdForUpdate`), relee y decide con **una sola lectura del reloj**; un fallo se registra y no detiene a los demás. Un fallo de la consulta no se propaga (se registra).
+
+Estado a avisar (solo el más alto, como máximo un aviso por local y pasada): `READ_ONLY` si el estado efectivo es `READ_ONLY`; si no `PAST_DUE` si es `PAST_DUE`; si no `ENDING_SOON` si es `TRIALING`/`ACTIVE` y `fin − ahora ≤ 2 días`; si no, nada. Un local ya en `READ_ONLY` tras pasadas perdidas recibe solo el de `READ_ONLY`. La cortesía sin fin nunca se avisa.
+
+Una vez por período: solo se envía si `(last_notified_state, last_notified_period_end)` difiere de `(estado, fin actual)`; después se escriben esas dos columnas y ninguna otra (aprobar un plan o fijar el período las deja en `null`, así el período nuevo avisa de nuevo; el bloqueo previo evita pisar ese cambio con una copia vieja).
+
+| Tipo | Título | Mensaje (fechas `dd/MM/yyyy`) |
+|---|---|---|
+| `SUBSCRIPTION_ENDING_SOON` (prueba) | Tu período de prueba termina pronto | Tu prueba vence el {fin}. Solicita un plan en Mi plan para seguir operando. |
+| `SUBSCRIPTION_ENDING_SOON` (pagado) | Tu plan vence pronto | Tu plan vence el {fin}. Renuévalo en Mi plan. |
+| `SUBSCRIPTION_PAST_DUE` | Tu plan venció | Tienes hasta el {fin de la gracia} para renovarlo antes de que el local quede en solo lectura. |
+| `SUBSCRIPTION_READ_ONLY` | Tu local está en solo lectura | Puedes consultar tu información, pero no registrar operaciones. Renueva tu plan en Mi plan. |
+
+Con varias instancias no hace falta un bloqueo distribuido: el bloqueo de la fila y las dos columnas impiden el aviso doble. Los tests llaman a `runOnce()` con un `Clock` fijo.
+
+## Pendiente (T3)
+- **T3 — Solo lectura**: bloqueo de las escrituras en `JwtAuthenticationFilter` con `SubscriptionFacade.isReadOnly` (403 `SubscriptionReadOnly`, lista permitida, fallo cerrado 503) y `_security.md`.

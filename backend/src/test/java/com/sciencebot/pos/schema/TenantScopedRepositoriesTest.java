@@ -34,6 +34,12 @@ class TenantScopedRepositoriesTest {
             // Job de plataforma (InvoiceRetryJob): reintenta facturas de CUALQUIER local; fija el local de cada una
             // antes de emitir y omite los locales sin facturación activa.
             "ElectronicInvoiceRepository.findDueForRetry",
+            // Bandeja del back office (SUPER_ADMIN): lista las solicitudes de plan de TODOS los locales por estado.
+            // Solo la usa GET /backoffice/plan-requests; las consultas del local (crear, cancelar, "me") filtran por storeId.
+            "PlanRequestRepository.findByStatus",
+            // Job diario de avisos de suscripcion (SubscriptionReminderJob): busca los locales de TODA la plataforma cuyo
+            // periodo termina pronto o ya termino; despues bloquea y procesa cada local por separado con su storeId.
+            "StoreSubscriptionRepository.findStoreIdsEndingBefore",
             // Clave unica global (reference_code, idempotency_key, numero de ticket/nota): el servicio compara
             // el storeId de lo encontrado con el del contexto y responde "en uso"/"no existe" si no coincide.
             "ElectronicCreditNoteRepository.findByReferenceCodeForUpdate",

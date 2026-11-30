@@ -1,0 +1,68 @@
+package com.sciencebot.pos.subscriptions;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.util.Optional;
+
+/** Public entry point of the subscriptions module. */
+public interface SubscriptionFacade {
+
+    /** Subscription of a store with its effective status and its pending plan request, if any. */
+    Optional<StoreSubscriptionDto> findForStore(Long storeId);
+
+    /**
+     * Subscription of the store in context ({@code TenantContext}).
+     *
+     * @throws jakarta.persistence.EntityNotFoundException when there is no store in context or it has no subscription
+     */
+    StoreSubscriptionDto getMine();
+
+    /**
+     * True only when the effective status is {@link SubscriptionStatus#READ_ONLY}. A store without a subscription
+     * row is not restricted (a warning is logged). One primary-key lookup: safe to call on every request.
+     */
+    boolean isReadOnly(Long storeId);
+
+    /**
+     * Store side: the store in context asks for a plan. The plan must have a price for the cycle (it is copied into
+     * the request) and the store may have only one PENDING request.
+     *
+     * @throws IllegalArgumentException unknown plan or no price for the cycle (400)
+     * @throws IllegalStateException the store already has a pending request (409)
+     * @throws jakarta.persistence.EntityNotFoundException no store in context or no subscription (404)
+     */
+    PlanRequestDto requestPlan(CreatePlanRequestCommand command);
+
+    /**
+     * Store side: cancels a PENDING request of the store in context.
+     *
+     * @throws jakarta.persistence.EntityNotFoundException the request does not exist or belongs to another store
+     * @throws IllegalStateException the request is no longer pending
+     */
+    void cancelRequest(Long requestId);
+
+    /** Back office: plan requests, newest first; a null status lists every status. */
+    Page<PlanRequestDto> listRequests(PlanRequestStatus status, Pageable pageable);
+
+    /**
+     * Back office: approves a PENDING request. In one transaction it changes the store plan, opens the paid period
+     * (from the end of the running period if it has not ended, otherwise from now), records the event and notifies
+     * the store.
+     *
+     * @throws jakarta.persistence.EntityNotFoundException unknown request
+     * @throws IllegalStateException the request is not pending
+     */
+    PlanRequestDto approveRequest(Long requestId, ApprovePlanRequestCommand command);
+
+    /** Back office: rejects a PENDING request with a reason and notifies the store. */
+    PlanRequestDto rejectRequest(Long requestId, RejectPlanRequestCommand command);
+
+    /**
+     * Back office: sets the period of a store by hand. A date leaves it PAID until 23:59:59 of that day; null leaves
+     * it as a COURTESY with no end. The plan does not change. Creates the subscription when the store has none.
+     *
+     * @throws jakarta.persistence.EntityNotFoundException unknown store
+     */
+    StoreSubscriptionDto setPeriod(Long storeId, SetSubscriptionPeriodCommand command);
+}

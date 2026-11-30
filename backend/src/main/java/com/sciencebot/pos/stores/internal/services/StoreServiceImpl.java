@@ -33,6 +33,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -67,6 +68,7 @@ public class StoreServiceImpl implements StoreFacade {
     private final PlanRepository planRepository;
     private final StoreApprovalMailer approvalMailer;
     private final SettingsFacade settingsFacade;
+    private final ApplicationEventPublisher eventPublisher;
 
     public StoreServiceImpl(StoreRepository storeRepository,
                             StoreCategoryRepository categoryRepository,
@@ -82,7 +84,8 @@ public class StoreServiceImpl implements StoreFacade {
                             StoreUserAuditRepository storeUserAuditRepository,
                             PlanRepository planRepository,
                             StoreApprovalMailer approvalMailer,
-                            SettingsFacade settingsFacade) {
+                            SettingsFacade settingsFacade,
+                            ApplicationEventPublisher eventPublisher) {
         this.storeRepository = storeRepository;
         this.categoryRepository = categoryRepository;
         this.documentRepository = documentRepository;
@@ -98,6 +101,7 @@ public class StoreServiceImpl implements StoreFacade {
         this.planRepository = planRepository;
         this.approvalMailer = approvalMailer;
         this.settingsFacade = settingsFacade;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -228,7 +232,15 @@ public class StoreServiceImpl implements StoreFacade {
         StoreEntity saved = storeRepository.save(entity);
         if (!saved.getStatus().equals(previousStatus)) {
             recordStatusChange(saved, previousStatus, saved.getStatus(), null);
-            if ("PENDING_VERIFICATION".equals(previousStatus) && "ACTIVE".equals(saved.getStatus())) {
+            boolean toActive = "ACTIVE".equals(saved.getStatus());
+            boolean fromPending = "PENDING_VERIFICATION".equals(previousStatus);
+            // Approving is PENDING_VERIFICATION -> ACTIVE, or REJECTED -> ACTIVE directly (also an approval).
+            // Synchronous listeners share this transaction (the subscription trial opens here).
+            if (toActive && (fromPending || "REJECTED".equals(previousStatus))) {
+                eventPublisher.publishEvent(new StoreApprovedEvent(saved.getId(), saved.getName()));
+            }
+            // The approval mail is unchanged: only for a pending store, and it waits for commit.
+            if (toActive && fromPending) {
                 notifyStoreApproved(saved);
             }
         }

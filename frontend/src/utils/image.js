@@ -27,17 +27,22 @@ async function decode(file) {
   }
 }
 
+/** Una factura tiene letra pequeña: se conserva más resolución que en una foto de producto. */
+export async function prepareInvoicePhoto(file) {
+  return prepareImageForUpload(file, { maxSide: 2000, name: 'factura.jpg' });
+}
+
 /**
  * Reduce una foto (típicamente de la cámara del celular, varios MB y a veces HEIC) a un JPEG
  * de máx. 1280 px. Si no se puede procesar devuelve el archivo original: la subida nunca se
  * bloquea por la compresión.
  */
-export async function prepareImageForUpload(file) {
+export async function prepareImageForUpload(file, { maxSide = MAX_SIDE, name = 'producto.jpg' } = {}) {
   if (!file || file.type === 'image/gif') return file;
   if (file.size < SKIP_BELOW_BYTES && PASSTHROUGH_TYPES.includes(file.type)) return file;
   try {
     const bitmap = await decode(file);
-    const { width, height } = fitWithin(bitmap.width, bitmap.height);
+    const { width, height } = fitWithin(bitmap.width, bitmap.height, maxSide);
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -45,7 +50,7 @@ export async function prepareImageForUpload(file) {
     bitmap.close?.();
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
     if (!blob) return file;
-    return new File([blob], 'producto.jpg', { type: 'image/jpeg' });
+    return new File([blob], name, { type: 'image/jpeg' });
   } catch {
     return file;
   }

@@ -6,6 +6,10 @@ import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -32,6 +36,13 @@ class PrivateStorageServiceImplTest {
         assertThat(request.getValue().bucket()).isEqualTo("secret-docs");
         assertThat(request.getValue().key()).isEqualTo(key)
                 .matches("private/purchase-invoices/store-7/[0-9a-f-]{36}\\.jpg");
+    }
+
+    @Test
+    void storesPdfAndGifDocuments() {
+        assertThat(service("secret-docs").store(new byte[] {1}, "application/pdf", "documentos/tienda-7"))
+                .startsWith("private/documentos/tienda-7/").endsWith(".pdf");
+        assertThat(service("secret-docs").store(new byte[] {1}, "image/gif", "documentos/tienda-7")).endsWith(".gif");
     }
 
     @Test
@@ -73,6 +84,54 @@ class PrivateStorageServiceImplTest {
             assertThatThrownBy(() -> service.load(key)).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> service.delete(key)).isInstanceOf(IllegalArgumentException.class);
         }
+    }
+
+    @Test
+    void importsAPublicObjectAndChecksTheCopySize() {
+        sizes(5L, 5L);
+
+        assertThat(service("secret-docs").importPublicFile("documentos/a.pdf")).isEqualTo("private/documentos/a.pdf");
+
+        var copy = ArgumentCaptor.forClass(CopyObjectRequest.class);
+        verify(s3).copyObject(copy.capture());
+        assertThat(copy.getValue().sourceBucket()).isEqualTo("public-bucket");
+        assertThat(copy.getValue().sourceKey()).isEqualTo("documentos/a.pdf");
+        assertThat(copy.getValue().destinationBucket()).isEqualTo("secret-docs");
+        assertThat(copy.getValue().destinationKey()).isEqualTo("private/documentos/a.pdf");
+    }
+
+    @Test
+    void aCopyWithAnotherSizeOrMissingIsNotAccepted() {
+        sizes(5L, 4L);
+        assertThatThrownBy(() -> service("secret-docs").importPublicFile("documentos/a.pdf"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(service("secret-docs").hasCopyOfPublicFile("documentos/a.pdf")).isFalse();
+
+        when(s3.headObject(any(HeadObjectRequest.class))).thenAnswer(call -> {
+            HeadObjectRequest head = call.getArgument(0);
+            if (head.bucket().equals("secret-docs")) {
+                throw NoSuchKeyException.builder().build();
+            }
+            return HeadObjectResponse.builder().contentLength(5L).build();
+        });
+        assertThat(service("secret-docs").hasCopyOfPublicFile("documentos/a.pdf")).isFalse();
+    }
+
+    @Test
+    void importsOnlyPlainPublicKeys() {
+        for (String key : new String[] {null, "", "private/a.pdf", "documentos/../x.pdf"}) {
+            assertThatThrownBy(() -> service("secret-docs").importPublicFile(key))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        verifyNoInteractions(s3);
+    }
+
+    private void sizes(long publicSize, long privateSize) {
+        when(s3.headObject(any(HeadObjectRequest.class))).thenAnswer(call -> {
+            HeadObjectRequest head = call.getArgument(0);
+            return HeadObjectResponse.builder()
+                    .contentLength(head.bucket().equals("public-bucket") ? publicSize : privateSize).build();
+        });
     }
 
     @Test

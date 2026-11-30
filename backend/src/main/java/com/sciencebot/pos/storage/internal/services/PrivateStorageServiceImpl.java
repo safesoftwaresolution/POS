@@ -7,8 +7,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.util.Map;
@@ -21,7 +24,8 @@ class PrivateStorageServiceImpl implements PrivateStorageFacade {
     private static final Logger log = LoggerFactory.getLogger(PrivateStorageServiceImpl.class);
     private static final String ROOT = "private/";
     private static final Map<String, String> EXTENSIONS = Map.of(
-            "image/jpeg", ".jpg", "image/png", ".png", "image/webp", ".webp");
+            "image/jpeg", ".jpg", "image/png", ".png", "image/webp", ".webp", "image/gif", ".gif",
+            "application/pdf", ".pdf");
 
     private final S3Client s3Client;
     private final R2StorageProperties properties;
@@ -41,7 +45,7 @@ class PrivateStorageServiceImpl implements PrivateStorageFacade {
         requireAvailable();
         String extension = contentType == null ? null : EXTENSIONS.get(contentType);
         if (data == null || data.length == 0 || extension == null) {
-            throw new IllegalArgumentException("Solo se pueden guardar imágenes JPG, PNG o WebP");
+            throw new IllegalArgumentException("Tipo de archivo no permitido. Formatos válidos: jpg, png, webp, gif, pdf");
         }
         if (folder == null || !folder.matches("[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")) {
             throw new IllegalArgumentException("Carpeta de destino inválida");
@@ -75,6 +79,47 @@ class PrivateStorageServiceImpl implements PrivateStorageFacade {
                 .bucket(properties.getPrivateBucketName())
                 .key(key)
                 .build()));
+    }
+
+    @Override
+    public String importPublicFile(String publicKey) {
+        requireAvailable();
+        requirePublicKey(publicKey);
+        call("copiar", () -> s3Client.copyObject(CopyObjectRequest.builder()
+                .sourceBucket(properties.getBucketName())
+                .sourceKey(publicKey)
+                .destinationBucket(properties.getPrivateBucketName())
+                .destinationKey(ROOT + publicKey)
+                .build()));
+        if (!hasCopyOfPublicFile(publicKey)) {
+            throw new IllegalStateException("La copia en el almacenamiento privado no coincide con el original");
+        }
+        return ROOT + publicKey;
+    }
+
+    @Override
+    public boolean hasCopyOfPublicFile(String publicKey) {
+        requireAvailable();
+        requirePublicKey(publicKey);
+        return call("verificar", () -> {
+            Long original = size(properties.getBucketName(), publicKey);
+            return original != null && original.equals(size(properties.getPrivateBucketName(), ROOT + publicKey));
+        });
+    }
+
+    /** Size of the object, or null when it does not exist. */
+    private Long size(String bucket, String key) {
+        try {
+            return s3Client.headObject(HeadObjectRequest.builder().bucket(bucket).key(key).build()).contentLength();
+        } catch (NoSuchKeyException missing) {
+            return null;
+        }
+    }
+
+    private static void requirePublicKey(String key) {
+        if (key == null || key.isBlank() || key.startsWith(ROOT) || key.contains("..")) {
+            throw new IllegalArgumentException("Clave de archivo inválida");
+        }
     }
 
     private void requireAvailable() {

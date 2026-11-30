@@ -68,6 +68,8 @@ it('requires a payment reference before approving, then approves and reloads', a
   fireEvent.click(await screen.findByText('Aprobar'));
   const confirmButton = await screen.findByText('Confirmar aprobación');
   expect(confirmButton.closest('button').disabled).toBe(true);
+  // the backend accepts at most 200 characters for the payment reference
+  expect(screen.getByLabelText('Referencia del pago').maxLength).toBe(200);
   fireEvent.change(screen.getByLabelText('Referencia del pago'), { target: { value: '   ' } });
   expect(confirmButton.closest('button').disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('Referencia del pago'), { target: { value: ' TRANSF-1 ' } });

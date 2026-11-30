@@ -15,6 +15,7 @@ import com.sciencebot.pos.subscriptions.RejectPlanRequestCommand;
 import com.sciencebot.pos.subscriptions.SetSubscriptionPeriodCommand;
 import com.sciencebot.pos.subscriptions.StoreSubscriptionDto;
 import com.sciencebot.pos.subscriptions.SubscriptionKind;
+import com.sciencebot.pos.subscriptions.SubscriptionStatus;
 import com.sciencebot.pos.subscriptions.internal.entities.PlanRequest;
 import com.sciencebot.pos.subscriptions.internal.entities.StoreSubscription;
 import com.sciencebot.pos.subscriptions.internal.entities.SubscriptionEvent;
@@ -48,6 +49,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -386,6 +388,8 @@ class PlanRequestServiceTest {
         assertEquals("PLAN_REQUEST_APPROVED", note.getValue().type());
         assertEquals("/plan", note.getValue().linkPath());
         assertTrue(note.getValue().message().contains("Pro"));
+        assertTrue(note.getValue().message().contains("hasta el 01/01/2027."), note.getValue().message());
+        assertFalse(note.getValue().message().contains("2027-01-01"), "the date is day/month/year, not ISO");
 
         InOrder order = inOrder(subscriptions, planRequests);
         order.verify(planRequests).findStoreIdById(REQUEST);
@@ -482,6 +486,31 @@ class PlanRequestServiceTest {
         assertEquals(NOW, event.getCreatedAt());
         assertTrue(event.getDetail().contains("COURTESY") && event.getDetail().contains("PAID")
                 && event.getDetail().contains("Acuerdo comercial"), event.getDetail());
+    }
+
+    @Test
+    void setPeriod_withADateInThePast_keepsTheStartNotAfterTheEnd_andIsStillReadOnly() {
+        StoreSubscription current = subscription(SubscriptionKind.PAID, NOW.plusDays(9));
+        when(subscriptions.findByIdForUpdate(STORE)).thenReturn(Optional.of(current));
+
+        StoreSubscriptionDto dto = service.setPeriod(STORE,
+                new SetSubscriptionPeriodCommand(LocalDate.of(2026, 11, 20), "Corrección"));
+
+        LocalDateTime end = LocalDateTime.of(2026, 11, 20, 23, 59, 59);
+        assertEquals(end, current.getCurrentPeriodEnd());
+        assertEquals(end, current.getCurrentPeriodStart(), "an end before now makes the end the start");
+        assertFalse(current.getCurrentPeriodStart().isAfter(current.getCurrentPeriodEnd()));
+        assertEquals(SubscriptionStatus.READ_ONLY, dto.status());
+    }
+
+    @Test
+    void setPeriod_withADateToday_orLater_startsNow() {
+        StoreSubscription current = subscription(SubscriptionKind.PAID, NOW.plusDays(9));
+        when(subscriptions.findByIdForUpdate(STORE)).thenReturn(Optional.of(current));
+
+        service.setPeriod(STORE, new SetSubscriptionPeriodCommand(NOW.toLocalDate(), "Hoy"));
+
+        assertEquals(NOW, current.getCurrentPeriodStart());
     }
 
     @Test

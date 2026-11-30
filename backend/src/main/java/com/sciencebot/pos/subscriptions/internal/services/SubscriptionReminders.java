@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 /**
  * Reminder decision for ONE store, run in its own transaction by {@link SubscriptionReminderJob}. It takes the row
@@ -28,7 +27,6 @@ class SubscriptionReminders {
 
     static final int ENDING_SOON_DAYS = 2;
     private static final String PLAN_PAGE = "/plan";
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final StoreSubscriptionRepository subscriptions;
     private final SubscriptionPolicy policy;
@@ -80,7 +78,7 @@ class SubscriptionReminders {
     }
 
     private CreateNotificationCommand notificationFor(Long storeId, StoreSubscription subscription, ReminderState state) {
-        String endDate = subscription.getCurrentPeriodEnd().format(DATE);
+        String endDate = SubscriptionPolicy.formatDate(subscription.getCurrentPeriodEnd());
         return switch (state) {
             case ENDING_SOON -> subscription.getKind() == SubscriptionKind.TRIAL
                     ? new CreateNotificationCommand(storeId, "SUBSCRIPTION_ENDING_SOON",
@@ -91,7 +89,7 @@ class SubscriptionReminders {
                     "Tu plan vence el " + endDate + ". Renuévalo en Mi plan.", PLAN_PAGE);
             case PAST_DUE -> new CreateNotificationCommand(storeId, "SUBSCRIPTION_PAST_DUE",
                     "Tu plan venció",
-                    "Tienes hasta el " + policy.graceEndsAt(subscription).format(DATE)
+                    "Tienes hasta el " + SubscriptionPolicy.formatDate(policy.graceEndsAt(subscription))
                             + " para renovarlo antes de que el local quede en solo lectura.", PLAN_PAGE);
             case READ_ONLY -> new CreateNotificationCommand(storeId, "SUBSCRIPTION_READ_ONLY",
                     "Tu local está en solo lectura",

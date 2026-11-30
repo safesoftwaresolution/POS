@@ -1,11 +1,11 @@
-<!-- spec-version: 1.3 | last-updated: 2026-11-28 -->
+<!-- spec-version: 1.4 | last-updated: 2026-11-30 -->
 # Módulo: Suscripciones (Subscriptions)
 
-Cada local (sucursal) tiene una sola suscripción propia. Un local nuevo arranca con una prueba; si el período vence sin pago tiene unos días de gracia y después queda en solo lectura. El plan vigente sigue siendo `stores.plan_code` y solo lo cambia `StoreFacade.changePlan`. Este spec cubre lo entregado en las tareas T1, T2 y T4 de FEAT-033 (`odd/tasks/store-subscriptions.md`); lo demás está en "Pendiente".
+Cada local (sucursal) tiene una sola suscripción propia. Un local nuevo arranca con una prueba; si el período vence sin pago tiene unos días de gracia y después queda en solo lectura. El plan vigente sigue siendo `stores.plan_code` y solo lo cambia `StoreFacade.changePlan`. Este spec cubre lo entregado en las tareas T1 a T4 de FEAT-033 (`odd/tasks/store-subscriptions.md`).
 
 ## Dependencias
 - **Requiere**: `stores` (`StoreFacade.getById` para el nombre y el plan del local, `StoreFacade.listPlans` para el nombre y los precios del plan solicitado, `StoreFacade.changePlan` al aprobar), `notifications` (`NotificationFacade.createNotification` al aprobar o rechazar) y `config.tenant.TenantContext` (el local de la sesión).
-- **Requerido por**: `stores` no lo conoce: publica `StoreApprovedEvent` y este módulo lo escucha. El filtro de seguridad (T3) usará `SubscriptionFacade.isReadOnly`.
+- **Requerido por**: `stores` no lo conoce: publica `StoreApprovedEvent` y este módulo lo escucha. El filtro de seguridad (`JwtAuthenticationFilter`, T3) usa `SubscriptionFacade.isReadOnly`.
 - **Datos propios**: `store_subscriptions`, `subscription_events`, `plan_requests` (V50).
 
 ## Reglas de Negocio
@@ -128,5 +128,5 @@ Una vez por período: solo se envía si `(last_notified_state, last_notified_per
 
 Con varias instancias no hace falta un bloqueo distribuido: el bloqueo de la fila y las dos columnas impiden el aviso doble. Los tests llaman a `runOnce()` con un `Clock` fijo.
 
-## Pendiente (T3)
-- **T3 — Solo lectura**: bloqueo de las escrituras en `JwtAuthenticationFilter` con `SubscriptionFacade.isReadOnly` (403 `SubscriptionReadOnly`, lista permitida, fallo cerrado 503) y `_security.md`.
+## Solo lectura (T3)
+Cuando el estado efectivo del local es `READ_ONLY`, `JwtAuthenticationFilter` consulta `SubscriptionFacade.isReadOnly(storeId)` y responde `403` con `{"error":"SubscriptionReadOnly", ...}` a toda petición que no sea `GET`/`HEAD`/`OPTIONS` fuera de la lista permitida; el `SUPER_ADMIN` nunca se bloquea y, si la comprobación falla, el filtro responde `503` (`SubscriptionCheckUnavailable`) en lugar de dejar pasar. La lista permitida, los rechazos y los detalles están en `backend/docs/_security.md`.

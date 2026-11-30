@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 /**
  * Time rules of a subscription: the effective status is computed from the period end on every read with an
@@ -16,6 +17,8 @@ import java.time.LocalDateTime;
  */
 @Component
 class SubscriptionPolicy {
+
+    private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final Clock clock;
     private final int trialDays;
@@ -34,6 +37,11 @@ class SubscriptionPolicy {
         this.clock = clock;
         this.trialDays = trialDays;
         this.graceDays = graceDays;
+    }
+
+    /** Day/month/year, the one date format of every subscription notification text. */
+    static String formatDate(LocalDateTime date) {
+        return date.format(DISPLAY_DATE);
     }
 
     LocalDateTime now() {

@@ -251,7 +251,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         notificationFacade.createNotification(new CreateNotificationCommand(storeId, "PLAN_REQUEST_APPROVED",
                 "Plan aprobado",
                 abbreviate("Tu solicitud del plan " + planName + " fue aprobada. Tu plan está activo hasta el "
-                        + end.toLocalDate() + ".", MAX_NOTIFICATION_MESSAGE),
+                        + SubscriptionPolicy.formatDate(end) + ".", MAX_NOTIFICATION_MESSAGE),
                 PLAN_PAGE));
         return toRequestDto(request, planName);
     }
@@ -309,7 +309,8 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         LocalDateTime end = command.currentPeriodEnd() == null ? null
                 : command.currentPeriodEnd().atTime(LocalTime.of(23, 59, 59));
         subscription.setKind(end == null ? SubscriptionKind.COURTESY : SubscriptionKind.PAID);
-        subscription.setCurrentPeriodStart(now);
+        // an end in the past keeps start <= end: the period then starts (and ends) at that end
+        subscription.setCurrentPeriodStart(end != null && end.isBefore(now) ? end : now);
         subscription.setCurrentPeriodEnd(end);
         subscription.setLastNotifiedState(null);
         subscription.setLastNotifiedPeriodEnd(null);

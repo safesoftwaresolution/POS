@@ -22,7 +22,7 @@ const FILTERS = [
 const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 };
 
 /** Modal asking for one required text (payment reference or reason); the backend error stays inside. */
-function ReviewModal({ title, subtitle, label, confirmText, danger = false, onClose, onSubmit }) {
+function ReviewModal({ title, subtitle, label, confirmText, maxLength = 255, danger = false, onClose, onSubmit }) {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -55,7 +55,7 @@ function ReviewModal({ title, subtitle, label, confirmText, danger = false, onCl
         </>
       )}
     >
-      <Input label={label} value={value} onChange={(e) => setValue(e.target.value)} maxLength={255} autoFocus />
+      <Input label={label} value={value} onChange={(e) => setValue(e.target.value)} maxLength={maxLength} autoFocus />
       {error && <p className="text-xs font-semibold text-red-500">{error}</p>}
     </Modal>
   );
@@ -182,6 +182,7 @@ export default function PlanRequestsBento() {
           title={`Aprobar solicitud de ${reviewing.request.storeName}`}
           subtitle={`${reviewing.request.planName} ${billingCycleLabel(reviewing.request.billingCycle).toLowerCase()} por ${money(reviewing.request.amount)}`}
           label="Referencia del pago"
+          maxLength={200}
           confirmText="Confirmar aprobación"
           onClose={() => setReviewing(null)}
           onSubmit={submitReview}

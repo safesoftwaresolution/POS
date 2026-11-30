@@ -43,7 +43,7 @@ public final class OutboundHttp {
             }
         };
         factory.setConnectTimeout(CONNECT_TIMEOUT);
-        factory.setReadTimeout(READ_TIMEOUT);
+        factory.setReadTimeout(readTimeout);
         return RestClient.builder().requestFactory(factory).build();
     }
 

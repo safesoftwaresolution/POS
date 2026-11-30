@@ -2,11 +2,12 @@ import React from 'react';
 import ProductPicker from '../ProductPicker';
 import { Badge, Button, Input, Select } from '../../ui';
 import { cx } from '../../ui/cx';
+import { money } from '../../../utils/format';
 
 const SOURCE_LABELS = { REMEMBERED: 'Recordado de este proveedor', EXACT_NAME: 'Nombre idéntico' };
 
 /** Una línea leída: qué producto es, cuántas unidades entran y cuánto costó. */
-export default function InvoiceLineCard({ index, row, product, products, categories, alerts, onChange }) {
+export default function InvoiceLineCard({ index, row, product, categories, alerts, onChange }) {
   // Cualquier decisión de la persona marca la fila: una nueva sugerencia ya no la pisa.
   const decide = (patch) => onChange({ ...row, ...patch, touched: true });
   const edit = (patch) => onChange({ ...row, ...patch });
@@ -50,7 +51,6 @@ export default function InvoiceLineCard({ index, row, product, products, categor
                       key={candidate.productId}
                       variant="soft"
                       size="sm"
-                      disabled={!products.some((p) => p.id === candidate.productId)}
                       onClick={() => decide({ productId: candidate.productId, mode: 'existing', source: null, picked: null })}
                     >
                       {candidate.name}
@@ -86,7 +86,7 @@ export default function InvoiceLineCard({ index, row, product, products, categor
             <Input label="Cantidad" type="number" min="1" step="any" value={row.quantity} onChange={(e) => edit({ quantity: e.target.value })} />
             <Input label="Unid. por empaque" type="number" min="1" step="1" value={row.unitsPerPackage} onChange={(e) => decide({ unitsPerPackage: e.target.value })} />
             <Input label="Valor de la línea" type="number" min="0" step="any" value={row.amount} onChange={(e) => edit({ amount: e.target.value })} />
-            <Input label="Descuento por restar" type="number" min="0" step="any" value={row.discount} onChange={(e) => edit({ discount: e.target.value })} />
+            <Input label="Descuento por restar" type="number" min="0" step="any" hint={row.readDiscount ? `En la factura: ${money(row.readDiscount)}` : undefined} value={row.discount} onChange={(e) => edit({ discount: e.target.value })} />
             <Input label="IVA %" type="number" min="0" max="100" step="any" value={row.taxRate} onChange={(e) => edit({ taxRate: e.target.value })} />
           </div>
           {Number.isInteger(units) && units > 0 && (

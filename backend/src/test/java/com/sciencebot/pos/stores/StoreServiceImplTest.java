@@ -464,6 +464,18 @@ class StoreServiceImplTest {
     }
 
     @Test
+    void deleteStore_WithInvoicePhotoEvidence_IsRefusedAndNothingIsPurged() {
+        when(storeRepository.findById(5L)).thenReturn(Optional.of(storeWithStatus("REJECTED")));
+        when(storePurgeDao.countPurchaseInvoiceEvidence(5L)).thenReturn(1L);
+
+        var error = assertThrows(IllegalArgumentException.class, () -> storeService.deleteStore(5L, "Tienda Rechazada"));
+
+        assertTrue(error.getMessage().contains("auditoría"));
+        verify(storePurgeDao, never()).purge(anyLong());
+        verify(storageFacade, never()).deleteFile(anyString());
+    }
+
+    @Test
     void deleteStore_TheMainStoreOfABusiness_IsRefusedWithAClearMessage() {
         when(storeRepository.findById(5L)).thenReturn(Optional.of(storeWithStatus("REJECTED")));
         when(storePurgeDao.findBusinessNameByMainStore(5L)).thenReturn(Optional.of("Mi Negocio"));

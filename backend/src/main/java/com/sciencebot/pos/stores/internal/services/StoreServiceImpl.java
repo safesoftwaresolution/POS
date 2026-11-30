@@ -448,6 +448,10 @@ public class StoreServiceImpl implements StoreFacade {
             throw new IllegalArgumentException("El local tiene facturas electronicas validadas ante la DIAN, que son "
                     + "documentos fiscales y deben conservarse. Suspende o inactiva el local en lugar de eliminarlo.");
         }
+        if (storePurgeDao.countPurchaseInvoiceEvidence(id) > 0) {
+            throw new IllegalArgumentException("El local tiene compras con fotos de factura guardadas como auditoría, "
+                    + "que deben conservarse. Suspende o inactiva el local en lugar de eliminarlo.");
+        }
         List<String> withData = storePurgeDao.findBusinessData(id);
         boolean needsConfirmation = !"REJECTED".equals(store.getStatus()) || !withData.isEmpty();
         String storeName = store.getName() == null ? "" : store.getName().trim();

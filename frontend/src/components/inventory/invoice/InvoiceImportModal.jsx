@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { Camera } from 'lucide-react';
 import { Modal, Button, Input, Select } from '../../ui';
 import InvoiceLineCard from './InvoiceLineCard';
 import {
@@ -67,10 +68,13 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
     }
   };
 
-  const choosePhotos = (event) => {
-    const files = Array.from(event.target.files || []);
-    event.target.value = '';
-    if (files.length === 0) return;
+  const addPhotos = (list) => {
+    const files = Array.from(list || []).filter((file) => file.type.startsWith('image/'));
+    if (busy) return;
+    if (files.length === 0) {
+      if (list?.length) setError('Solo se pueden cargar imágenes.');
+      return;
+    }
     if (photos.length + files.length > MAX_PHOTOS) {
       setError(`Una factura admite hasta ${MAX_PHOTOS} fotos.`);
       return;
@@ -79,6 +83,17 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
       const prepared = await Promise.all(files.map(prepareInvoicePhoto));
       setPhotos((current) => [...current, ...prepared]);
     }, 'No se pudo preparar la foto.');
+  };
+
+  const choosePhotos = (event) => {
+    addPhotos(event.target.files && Array.from(event.target.files));
+    // Permite volver a elegir el mismo archivo después de quitarlo.
+    event.target.value = '';
+  };
+
+  const dropPhotos = (event) => {
+    event.preventDefault();
+    addPhotos(Array.from(event.dataTransfer.files));
   };
 
   const read = () => run(async () => {
@@ -158,7 +173,18 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
 
       {!draft && (
         <div className="space-y-3">
-          <input type="file" accept="image/*" multiple onChange={choosePhotos} disabled={busy} aria-label="Fotos de la factura" className="text-xs text-ink" />
+          <label
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={dropPhotos}
+            className="flex flex-col items-center gap-2 px-4 py-8 rounded-2xl border-2 border-dashed border-line-strong hover:border-brand focus-within:border-brand bg-page cursor-pointer text-center transition-colors"
+          >
+            <Camera className="w-7 h-7 text-brand" />
+            <span className="px-4 py-2 rounded-xl bg-brand text-white text-xs font-bold">
+              {busy ? 'Procesando...' : 'Seleccionar fotos'}
+            </span>
+            <span className="text-[11px] font-semibold text-ink-soft">o arrástralas hasta aquí</span>
+            <input type="file" accept="image/*" multiple onChange={choosePhotos} disabled={busy} aria-label="Fotos de la factura" className="sr-only" />
+          </label>
           <p className="text-[11px] text-ink-muted">
             Hasta {MAX_PHOTOS} fotos de la misma factura, de arriba hacia abajo. La imagen se envía a un proveedor de IA
             para leerla y, si confirmas la compra, se guarda como respaldo.

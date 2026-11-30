@@ -9,7 +9,7 @@ import { getCategoriesApi } from '../../../services/categoriesApi';
 import { newIdempotencyKey } from '../../../services/http';
 import { prepareInvoicePhoto } from '../../../utils/image';
 import {
-  buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand,
+  buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand, productForRow,
 } from '../../../utils/invoiceImport';
 import useLoad from '../../../hooks/useLoad';
 import asList from '../../../utils/asList';
@@ -108,10 +108,9 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
 
   const fullHeader = header && { ...header, costIncludesTax };
   const findProduct = (id) => products.find((p) => p.id === id) || fetchedProducts[id] || null;
-  const productFor = (row) => (row.productId ? row.picked || findProduct(row.productId) : null);
-  // Solo se confirma lo que se está viendo: cada línea debe poder mostrar su producto.
-  const isVisible = (id) => Boolean(findProduct(id) || rows.some((row) => row.picked?.id === id));
-  const problem = fullHeader ? reviewProblem(fullHeader, rows, isVisible) : null;
+  const productFor = (row) => productForRow(row, findProduct);
+  // Solo se confirma lo que se está viendo: la misma consulta que pinta cada línea decide si está completa.
+  const problem = fullHeader ? reviewProblem(fullHeader, rows, (row) => productFor(row) !== null) : null;
 
   const confirm = () => run(async () => {
     const command = buildCommand(draft.readingToken, fullHeader, rows);

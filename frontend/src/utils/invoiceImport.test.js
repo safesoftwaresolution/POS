@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand,
+  buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand, productForRow,
 } from './invoiceImport';
 
 const draftLine = (extra = {}) => ({
@@ -92,6 +92,12 @@ describe('suggestedInvoiceDiscount', () => {
     expect(suggestedInvoiceDiscount(draft({ lines }))).toBe('0');
   });
 
+  it('does not take equal amounts as a repetition when the total says otherwise', () => {
+    const lines = [draftLine({ quantity: 1, unitPrice: 10000, lineTotal: 10000, discount: 1000 })];
+    expect(suggestedInvoiceDiscount(draft({ lines, pricesIncludeTax: true, total: 8000 }))).toBe('1000');
+    expect(suggestedInvoiceDiscount(draft({ lines, total: null }))).toBe('');
+  });
+
   it('leaves it empty when it cannot tell, and the review asks for it', () => {
     for (const extra of [{ total: null }, { tax: null }, { pricesIncludeTax: null }, { total: 5000 }]) {
       expect(suggestedInvoiceDiscount(draft(extra))).toBe('');
@@ -133,7 +139,21 @@ describe('reviewProblem', () => {
 
   it('does not let a product that is not on screen be received', () => {
     expect(reviewProblem(header, [ready()], () => false)).toMatch(/Línea 1.*producto/);
-    expect(reviewProblem(header, [ready()], (id) => id === 5)).toBeNull();
+    expect(reviewProblem(header, [ready()], (row) => row.productId === 5)).toBeNull();
+  });
+
+  it('judges visibility row by row: a product picked in one line does not show it in another', () => {
+    const suggested = ready({ productId: 230 });
+    const picked = ready({ productId: 230, picked: { id: 230, name: 'Elegido' } });
+    const isShown = (row) => productForRow(row, () => null) !== null;
+
+    expect(reviewProblem(header, [suggested, picked], isShown)).toMatch(/Línea 1.*producto/);
+    expect(reviewProblem(header, [picked], isShown)).toBeNull();
+  });
+
+  it('ignores an earlier pick that is not the product of the row', () => {
+    const row = ready({ productId: 6, picked: { id: 5, name: 'Anterior' } });
+    expect(productForRow(row, (id) => ({ id, name: 'Actual' }))).toMatchObject({ id: 6 });
   });
 
   it('needs at least one line to receive', () => {

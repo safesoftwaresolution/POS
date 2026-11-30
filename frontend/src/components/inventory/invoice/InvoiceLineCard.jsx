@@ -50,7 +50,8 @@ export default function InvoiceLineCard({ index, row, product, categories, alert
                     <Button
                       key={candidate.productId}
                       variant="soft"
-                      size="sm"                      onClick={() => decide({ productId: candidate.productId, mode: 'existing', source: null, picked: null })}
+                      size="sm"
+                      onClick={() => decide({ productId: candidate.productId, mode: 'existing', source: null, picked: null })}
                     >
                       {candidate.name}
                     </Button>

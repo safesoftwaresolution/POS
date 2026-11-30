@@ -83,10 +83,8 @@ export function suggestedInvoiceDiscount(draft) {
   if (!draft?.discount || lines.some((l) => l.lineTotal == null)) return '';
   const pending = lines.map((l) => (l.discount ? pendingDiscount(l) : '0'));
   if (pending.includes('')) return '';
-  const lineDiscounts = lines.reduce((total, l) => total + (l.discount || 0), 0);
-  // Muchas facturas repiten en el encabezado la suma de los descuentos de línea.
-  if (lineDiscounts > 0 && close(lineDiscounts, draft.discount)) return '0';
 
+  // Un descuento general igual a la suma de los de línea puede ser una repetición u otro descuento: decide el total.
   const { total, tax, pricesIncludeTax } = draft;
   if (total == null || pricesIncludeTax == null || (!pricesIncludeTax && tax == null)) return '';
   const paid = pricesIncludeTax ? total : total - tax;
@@ -94,10 +92,16 @@ export function suggestedInvoiceDiscount(draft) {
   return stillToSubtract(draft.discount, close(sum, paid), close(sum - draft.discount, paid));
 }
 
-function lineProblem(header, row, isVisible) {
+/** El producto que muestra una fila: lo que la persona eligió en ella o, si no, el que se pueda consultar. */
+export function productForRow(row, findProduct) {
+  if (!row.productId) return null;
+  return row.picked?.id === row.productId ? row.picked : findProduct(row.productId);
+}
+
+function lineProblem(header, row, isShown) {
   if (row.mode !== 'existing' && row.mode !== 'new') return 'elige un producto, créalo o excluye la línea.';
   // Nunca se ingresa mercancía a un producto que la persona no está viendo.
-  if (row.mode === 'existing' && (!row.productId || !isVisible(row.productId))) return 'elige el producto.';
+  if (row.mode === 'existing' && (!row.productId || !isShown(row))) return 'elige el producto.';
   if (row.mode === 'new') {
     const p = row.newProduct;
     if (!p.internalCode.trim() || !p.name.trim() || !p.categoryId || !isAmount(p.salePrice)) {
@@ -119,7 +123,7 @@ function lineProblem(header, row, isVisible) {
 }
 
 /** El primer motivo por el que la revisión no se puede confirmar, o null. */
-export function reviewProblem(header, rows, isVisible = () => true) {
+export function reviewProblem(header, rows, isShown = () => true) {
   if (!header.supplierId) return 'Elige el proveedor.';
   if (header.amountsIncludeTax === null || header.amountsIncludeTax === undefined) {
     return 'Indica si los valores de la factura incluyen IVA.';
@@ -130,7 +134,7 @@ export function reviewProblem(header, rows, isVisible = () => true) {
   if (header.invoiceDiscount !== '' && !isAmount(header.invoiceDiscount)) return 'Revisa el descuento general.';
   if (!rows.some((row) => !row.excluded)) return 'No hay líneas para ingresar al inventario.';
   for (const [index, row] of rows.entries()) {
-    const problem = row.excluded ? null : lineProblem(header, row, isVisible);
+    const problem = row.excluded ? null : lineProblem(header, row, isShown);
     if (problem) return `Línea ${index + 1}: ${problem}`;
   }
   return null;

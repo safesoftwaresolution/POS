@@ -22,6 +22,11 @@ class ImportSettings {
         return repository.findById(storeId).map(PurchaseImportSettings::isCostIncludesTax).orElse(true);
     }
 
+    @Transactional(readOnly = true)
+    public boolean readingEnabled(Long storeId) {
+        return repository.findById(storeId).map(PurchaseImportSettings::isReadingEnabled).orElse(false);
+    }
+
     @Transactional
     public void save(Long storeId, boolean costIncludesTax) {
         var settings = repository.findById(storeId).orElseGet(PurchaseImportSettings::new);

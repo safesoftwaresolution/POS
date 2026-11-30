@@ -100,6 +100,11 @@ class PurchaseImportController {
         return ResponseEntity.badRequest().body(Map.of("message", "Falta el header Idempotency-Key"));
     }
 
+    @ExceptionHandler(com.sciencebot.pos.purchaseimports.InvoiceReadingDisabledException.class)
+    ResponseEntity<Map<String, String>> disabledForStore(RuntimeException refusal) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", refusal.getMessage()));
+    }
+
     @ExceptionHandler(InvoiceReaderException.class)
     ResponseEntity<Map<String, String>> unavailable() {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message",

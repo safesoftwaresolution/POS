@@ -65,6 +65,11 @@ class InvoiceConfirmationFlowTest {
     @Autowired
     private PurchaseFacade purchases;
 
+    @Autowired
+    private InvoiceReadingAccessFacade access;
+
+    @MockitoBean
+    private com.sciencebot.pos.stores.StoreFacade stores;
     @MockitoBean
     private InvoiceReader reader;
     @MockitoBean
@@ -82,6 +87,8 @@ class InvoiceConfirmationFlowTest {
     void setUp() {
         store = STORES.incrementAndGet();
         TenantContext.setStoreId(store);
+        when(stores.getById(any())).thenReturn(mock(com.sciencebot.pos.stores.StoreDto.class));
+        access.set(store, true);
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken("owner", "x", List.of()));
         UserDto user = mock(UserDto.class);
@@ -221,7 +228,9 @@ class InvoiceConfirmationFlowTest {
         assertThatThrownBy(() -> imports.confirm(new ConfirmInvoiceCommand(reading.readingToken() + "x", supplierId,
                 "A1", true, true, null, List.of(item)), photos(), key()))
                 .isInstanceOf(IllegalArgumentException.class);
-        TenantContext.setStoreId(STORES.incrementAndGet());
+        long other = STORES.incrementAndGet();
+        access.set(other, true);
+        TenantContext.setStoreId(other);
         assertThatThrownBy(() -> imports.confirm(command(reading, "A1", true, null, item), photos(), key()))
                 .isInstanceOf(IllegalArgumentException.class);
     }

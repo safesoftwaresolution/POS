@@ -21,6 +21,11 @@ Lee las fotos de una factura de proveedor y devuelve un borrador para revisar. A
 - **RN-PIM-015** — La regla de costo es por local (por defecto incluye IVA) y solo afecta compras nuevas. Si cambió entre la revisión y la confirmación, se responde 409.
 - **RN-PIM-016** — Auditoría: quién, cuándo, regla aplicada, lo leído, lo confirmado y por foto su huella. La aplicación no la modifica ni la borra. Las fotos van al almacenamiento privado y se verifican contra su huella al descargarlas.
 - **RN-PIM-017** — Si la confirmación falla, se borran las fotos subidas, solo después de comprobar que ninguna compra guardada las usa. Lo que no se pueda borrar o comprobar queda en `purchase_invoice_orphan_files` (limpieza manual).
+- **RN-PIM-018** — Un local con auditorías de facturas no se puede eliminar (se suspende o inactiva). La regla de costo y las equivalencias sí se borran con el local.
+- **RN-PIM-019** — Un descuento leído solo se precarga si los números muestran si ya está restado (0) o falta restarlo. Si no se puede saber, queda vacío y la revisión no se puede confirmar hasta escribirlo.
+- **RN-PIM-020** — No se confirma una línea cuyo producto no se pueda mostrar en pantalla.
+- Cambiar la regla de costo exige `costIncludesTax`; si falta o está mal escrito se responde 400. Reenviar una `Idempotency-Key` ya usada por una factura confirmada devuelve esa compra, aunque el contenido nuevo sea otro.
+- Límites conocidos: dos confirmaciones simultáneas con claves distintas y el mismo número escrito de otra forma (`FE 1` y `fe1`) podrían guardarse ambas; una caída del proceso durante la subida puede dejar archivos sin registrar.
 
 Tablas: `purchase_line_aliases` (`V49`); `purchase_import_settings`, `purchase_invoice_audits`, `purchase_invoice_photos` y `purchase_invoice_orphan_files` (`V50`).
 

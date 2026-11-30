@@ -35,7 +35,7 @@ Supuesto (no conversado): el proveedor se elige entre los existentes; crear prov
 | T3 | S14, S17, S18 | Almacenamiento privado en `storage` (bucket aparte, sin URL pública) | inline | hecha | commit de T3; PrivateStorageServiceImplTest 5 pruebas, 0 fallos |
 | T4 | S2, S3, S10, S12, S13, S15-S17 | Confirmación atómica, regla de IVA por tienda, registro de auditoría y descarga autenticada | inline | hecha | commit de T4 + fix `5e33c05` (stock perdido con un producto repetido, error previo en `registerPurchase`); backend 1409 pruebas, 0 fallos, 1 omitida; esquema migrado validado |
 | T5 | S1-S3, S7, S10-S12, S14 | Frontend: fotos, tabla de revisión, creación de productos, consulta de la foto | inline | hecha | `525beaa` y `79b0aaf`; frontend lint sin avisos, 236 pruebas, build OK; flujo recorrido en el navegador con lector y almacenamiento simulados |
-| T6 | todas | Docs (spec del módulo, esquema, seguridad, despliegue, roadmap) y verificación completa | inline | pendiente | |
+| T6 | todas | Docs (spec del módulo, esquema, seguridad, despliegue, roadmap) y verificación completa | inline | hecha | docs + verificación independiente (5 bloqueos) y un lote de correcciones; backend 1416 pruebas, 0 fallos, 1 omitida; frontend 244 pruebas, lint sin avisos, build OK |
 
 Diseño base:
 - Módulo nuevo `com.sciencebot.pos.purchaseimports` que solo usa Facades (`purchases`, `products`, `suppliers`, `categories`, `storage`). La compra se registra con `PurchaseFacade.registerPurchase`: no hay otra vía de mover stock.
@@ -51,6 +51,7 @@ En paralelo: la sesión "Revisar la privacidad de los documentos de tiendas" pue
 Pendiente: espejo en Engram (`odd/purchase-invoice-scan/tasks`); el servidor no conectó en esta sesión.
 
 ## Log
+- L5 (2026-11-30): la verificación independiente bloqueó por: eliminar tiendas fallaba con las tablas nuevas; el tiempo de espera de 90 s se ignoraba; un descuento de línea se perdía y uno general se restaba dos veces; se podía confirmar un producto invisible; una regla de costo vacía se guardaba como "sin IVA". Corregidos. Decisión provisional, pendiente del usuario: una tienda con fotos de auditoría no se puede eliminar (conserva S18).
 - L4 (2026-11-30): "Sí, empieza"
 - L3 (2026-11-30): "mejor si dejemos la foto como auditoria" (cambia S5; añade S14-S18).
 - L2 (2026-11-30): "Sí, poder crearlos" → "Configurable por tienda" → "Sí, fuera por ahora" → "Sin guardar la foto"

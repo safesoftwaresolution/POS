@@ -1,4 +1,4 @@
-import { fetchApi } from '../http';
+import { fetchApi, downloadFileApi } from '../http';
 
 export async function getBackofficeMetricsApi() {
   return await fetchApi('/backoffice/metrics');
@@ -81,6 +81,11 @@ export async function rejectBackofficeStoreApi(id, reason) {
 
 export async function getBackofficeStoreDocumentsApi(storeId) {
   return await fetchApi(`/backoffice/stores/${storeId}/documents`);
+}
+
+// El archivo vive en almacenamiento privado: solo se obtiene a través del backend, con la sesión.
+export async function downloadBackofficeStoreDocumentApi(storeId, docId) {
+  return await downloadFileApi(`/backoffice/stores/${storeId}/documents/${docId}/file`);
 }
 
 export async function reviewBackofficeStoreDocumentApi(storeId, docId, status, rejectionReason = null) {

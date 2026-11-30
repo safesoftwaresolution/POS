@@ -27,6 +27,7 @@ import {
   changeBackofficeStoreStatusApi,
   verifyBackofficeStoreEmailApi,
   getBackofficeStoreDocumentsApi,
+  downloadBackofficeStoreDocumentApi,
   reviewBackofficeStoreDocumentApi,
   getBackofficeStoreCategoriesApi,
   getPlansApi,
@@ -38,6 +39,8 @@ import useModal from '../../hooks/useModal';
 import useLoad from '../../hooks/useLoad';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import asList from '../../utils/asList';
+import { deliverBlob } from '../../utils/downloadBlob';
+import storeDocumentFilename from '../../utils/storeDocumentFilename';
 import { DOC_TYPE_LABELS, DOC_STATUS_STYLES } from '../../constants/storeDocuments';
 
 const STATUSES = ['ACTIVE', 'INACTIVE', 'PENDING_VERIFICATION', 'SUSPENDED'];
@@ -241,6 +244,15 @@ export default function StoresBento() {
       setDocuments([]);
     } finally {
       setDocsLoading(false);
+    }
+  };
+
+  const handleDownloadDoc = async (doc) => {
+    try {
+      const blob = await downloadBackofficeStoreDocumentApi(docsStore.id, doc.id);
+      deliverBlob(blob, storeDocumentFilename(doc, blob.type));
+    } catch (err) {
+      notify('Error descargando documento: ' + err.message);
     }
   };
 
@@ -663,14 +675,13 @@ export default function StoresBento() {
                       <span className="font-extrabold text-xs text-ink">{DOC_TYPE_LABELS[doc.documentType] || doc.documentType}</span>
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${DOC_STATUS_STYLES[doc.status] || ''}`}>{doc.status}</span>
                     </div>
-                    <a
-                      href={doc.documentUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[11px] text-brand dark:text-brand font-semibold underline break-all"
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadDoc(doc)}
+                      className="text-[11px] text-brand font-semibold underline cursor-pointer"
                     >
-                      Ver documento
-                    </a>
+                      Descargar documento
+                    </button>
                     {doc.rejectionReason && (
                       <p className="text-[11px] text-red-500 dark:text-red-400 font-semibold">Motivo de rechazo: {doc.rejectionReason}</p>
                     )}

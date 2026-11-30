@@ -89,6 +89,11 @@ services:
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
       R2_BUCKET_NAME: ${R2_BUCKET_NAME:-pos-storage}
       R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      # Bucket privado (sin acceso publico) para la auditoria de facturas de compra.
+      R2_PRIVATE_BUCKET_NAME: ${R2_PRIVATE_BUCKET_NAME:-}
+      PURCHASE_IMPORTS_ENABLED: ${PURCHASE_IMPORTS_ENABLED:-false}
+      PURCHASE_IMPORTS_GROQ_API_KEY: ${PURCHASE_IMPORTS_GROQ_API_KEY:-${GROQ_API_KEY:-}}
+      PURCHASE_IMPORTS_MODEL: ${PURCHASE_IMPORTS_MODEL:-qwen/qwen3.8-27b}
     # Heap ~1,1 GB con -XX:MaxRAMPercentage=75; el resto cubre metaspace, hilos y buffers.
     mem_limit: 1536m
     restart: always

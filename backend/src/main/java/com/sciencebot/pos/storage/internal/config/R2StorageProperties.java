@@ -12,6 +12,8 @@ public class R2StorageProperties {
     private String secretAccessKey = "";
     private String bucketName = "pos-storage";
     private String publicUrl = "";
+    /** Bucket sin URL pública para archivos que solo se sirven a través del backend. */
+    private String privateBucketName = "";
 
     public String getAccountId() {
         return accountId;
@@ -43,6 +45,20 @@ public class R2StorageProperties {
 
     public void setBucketName(String bucketName) {
         this.bucketName = bucketName;
+    }
+
+    public String getPrivateBucketName() {
+        return privateBucketName;
+    }
+
+    public void setPrivateBucketName(String privateBucketName) {
+        this.privateBucketName = privateBucketName;
+    }
+
+    /** Hay credenciales y un bucket privado distinto del público: usar el mismo expondría los archivos. */
+    public boolean hasPrivateBucket() {
+        return isConfigured() && privateBucketName != null && !privateBucketName.isBlank()
+                && !privateBucketName.trim().equalsIgnoreCase(bucketName.trim());
     }
 
     public String getPublicUrl() {

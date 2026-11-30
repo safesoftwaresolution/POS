@@ -39,3 +39,9 @@ Subida y borrado de archivos en un bucket R2. No guarda metadatos en base de dat
 - Los documentos KYC (`documentos`) quedan en una URL pública; evaluar bucket privado con URLs prefirmadas.
 - El cliente S3 no tiene timeouts propios configurados.
 - Los servicios internos (`stores`, `settings`) llaman a `uploadFile` con carpetas fijas y **sin** prefijo de local; solo el endpoint HTTP aplica RN-STO-003.
+
+## Archivos privados (`PrivateStorageFacade`)
+Para evidencia que no puede tener enlace público (auditoría de facturas de compra).
+- Usa `R2_PRIVATE_BUCKET_NAME`, que debe ser **distinto** de `R2_BUCKET_NAME`; si falta o es el mismo, la función queda no disponible.
+- El bucket **no** debe tener *Public Development URL* ni dominio propio: la aplicación no puede comprobarlo.
+- Solo imágenes JPG, PNG o WebP, bajo claves `private/...` generadas por el servidor. No se devuelven URLs: se lee a través del backend y quien llama autoriza el acceso.

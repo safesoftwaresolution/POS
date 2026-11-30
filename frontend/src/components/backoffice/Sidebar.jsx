@@ -16,6 +16,7 @@ import {
   Receipt,
   Network,
   BadgeCheck,
+  ClipboardList,
   LogOut,
   ChevronLeft,
   ChevronRight
@@ -39,6 +40,7 @@ export default function BackofficeSidebar({ isOpen, onClose, isCollapsed, onTogg
         { path: '/backoffice', label: 'Locales', icon: Store, end: true },
         { path: '/backoffice/businesses', label: 'Negocios', icon: Network },
         { path: '/backoffice/onboarding', label: 'Pendientes', icon: Clock },
+        { path: '/backoffice/plan-requests', label: 'Solicitudes de plan', icon: ClipboardList },
         { path: '/backoffice/users', label: 'Usuarios', icon: Users },
         { path: '/backoffice/audit', label: 'Auditoría', icon: History },
         { path: '/backoffice/billing', label: 'Facturación DIAN', icon: Receipt },

@@ -15,6 +15,7 @@ import { STORE_NOT_ACTIVE_EVENT } from './services/http';
 
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
+import SubscriptionBanner from './components/layout/SubscriptionBanner';
 import BackofficeSidebar from './components/backoffice/Sidebar';
 import BackofficeHeader from './components/backoffice/Header';
 
@@ -59,6 +60,7 @@ const UsersDirectoryBento = lazy(() => import('./pages/backoffice/UsersDirectory
 const StatsBento = lazy(() => import('./pages/backoffice/StatsBento'));
 const BusinessesBento = lazy(() => import('./pages/backoffice/BusinessesBento'));
 const PlansBento = lazy(() => import('./pages/backoffice/PlansBento'));
+const PlanRequestsBento = lazy(() => import('./pages/backoffice/PlanRequestsBento'));
 
 // Las páginas se cargan bajo demanda: el bundle inicial solo trae login, registro y los layouts.
 function PageFallback() {
@@ -189,6 +191,8 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
           onToggleMobileMenu={() => setMobileSidebarOpen(prev => !prev)}
         />
 
+        <SubscriptionBanner />
+
         <main className="p-4 sm:p-6 lg:p-8 flex-1">
           <Suspense fallback={<PageFallback />}>
           <Routes>
@@ -276,6 +280,7 @@ function BackofficeProtectedLayout() {
             <Route path="/support" element={<SupportTicketsBento />} />
             <Route path="/staff" element={<StaffBento />} />
             <Route path="/onboarding" element={<OnboardingBento />} />
+            <Route path="/plan-requests" element={<PlanRequestsBento />} />
             <Route path="/audit" element={<StoreAuditBento />} />
             <Route path="/users" element={<UsersDirectoryBento />} />
             <Route path="/stats" element={<StatsBento />} />

@@ -20,10 +20,20 @@ export const newProductDefaults = (description, index, stamp = Date.now()) => ({
   barcode: '',
 });
 
-/** Un descuento de línea solo se precarga si el total leído todavía no lo restó. */
+// El precio unitario suele venir redondeado: se tolera 0,1 %, con un mínimo de un peso.
+const close = (a, b) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.001);
+
+/** De dos explicaciones posibles, solo decide cuando exactamente una cuadra; si no, '' para que decida la persona. */
+function stillToSubtract(discount, alreadySubtracted, pending) {
+  if (alreadySubtracted === pending) return '';
+  return pending ? String(discount) : '0';
+}
+
+/** Cuánto del descuento de la línea falta restar del total leído: el descuento, '0' o '' si no se puede saber. */
 function pendingDiscount({ quantity, unitPrice, lineTotal, discount }) {
   if (!discount || quantity == null || unitPrice == null || lineTotal == null) return '';
-  return Math.abs(quantity * unitPrice - lineTotal) <= 1 ? String(discount) : '';
+  const gross = quantity * unitPrice;
+  return stillToSubtract(discount, close(lineTotal, gross - discount), close(lineTotal, gross));
 }
 
 export function buildRows(draft, stamp = Date.now()) {
@@ -40,6 +50,7 @@ export function buildRows(draft, stamp = Date.now()) {
     unitsPerPackage: '1',
     amount: asText(line.lineTotal),
     discount: pendingDiscount(line),
+    readDiscount: line.discount || null,
     taxRate: asText(line.taxRate),
     newProduct: newProductDefaults(line.description, index, stamp),
   }));
@@ -63,18 +74,30 @@ export function applyMatch(rows, match) {
   });
 }
 
-/** El descuento general solo se precarga cuando el subtotal confirma que las líneas todavía no lo tienen restado. */
+/**
+ * Cuánto del descuento general falta restar, comparando las líneas con lo que se paga (el total, sin el IVA si las
+ * líneas no lo incluyen). Devuelve el descuento, '0' si ya está restado, o '' si no se puede saber.
+ */
 export function suggestedInvoiceDiscount(draft) {
   const lines = draft?.lines || [];
-  if (!draft?.discount || draft.subtotal == null) return '';
-  if (lines.some((l) => l.discount || l.lineTotal == null)) return '';
-  const sum = lines.reduce((total, l) => total + l.lineTotal, 0);
-  return Math.abs(sum - draft.subtotal) <= 1 ? String(draft.discount) : '';
+  if (!draft?.discount || lines.some((l) => l.lineTotal == null)) return '';
+  const pending = lines.map((l) => (l.discount ? pendingDiscount(l) : '0'));
+  if (pending.includes('')) return '';
+  const lineDiscounts = lines.reduce((total, l) => total + (l.discount || 0), 0);
+  // Muchas facturas repiten en el encabezado la suma de los descuentos de línea.
+  if (lineDiscounts > 0 && close(lineDiscounts, draft.discount)) return '0';
+
+  const { total, tax, pricesIncludeTax } = draft;
+  if (total == null || pricesIncludeTax == null || (!pricesIncludeTax && tax == null)) return '';
+  const paid = pricesIncludeTax ? total : total - tax;
+  const sum = lines.reduce((acc, l, index) => acc + l.lineTotal - Number(pending[index]), 0);
+  return stillToSubtract(draft.discount, close(sum, paid), close(sum - draft.discount, paid));
 }
 
-function lineProblem(header, row) {
+function lineProblem(header, row, isVisible) {
   if (row.mode !== 'existing' && row.mode !== 'new') return 'elige un producto, créalo o excluye la línea.';
-  if (row.mode === 'existing' && !row.productId) return 'elige el producto.';
+  // Nunca se ingresa mercancía a un producto que la persona no está viendo.
+  if (row.mode === 'existing' && (!row.productId || !isVisible(row.productId))) return 'elige el producto.';
   if (row.mode === 'new') {
     const p = row.newProduct;
     if (!p.internalCode.trim() || !p.name.trim() || !p.categoryId || !isAmount(p.salePrice)) {
@@ -84,6 +107,9 @@ function lineProblem(header, row) {
   if (!isWholePositive(row.quantity)) return 'la cantidad debe ser un número entero. Conviértela o excluye la línea.';
   if (!isWholePositive(row.unitsPerPackage)) return 'las unidades por empaque deben ser un número entero.';
   if (!isAmount(row.amount)) return 'escribe el valor de la línea.';
+  if (row.readDiscount && row.discount === '') {
+    return 'la factura muestra un descuento: escribe cuánto falta restar (0 si el valor ya lo tiene restado).';
+  }
   if (row.discount !== '' && (!isAmount(row.discount) || Number(row.discount) > Number(row.amount))) {
     return 'el descuento no puede ser mayor que el valor.';
   }
@@ -93,15 +119,18 @@ function lineProblem(header, row) {
 }
 
 /** El primer motivo por el que la revisión no se puede confirmar, o null. */
-export function reviewProblem(header, rows) {
+export function reviewProblem(header, rows, isVisible = () => true) {
   if (!header.supplierId) return 'Elige el proveedor.';
   if (header.amountsIncludeTax === null || header.amountsIncludeTax === undefined) {
     return 'Indica si los valores de la factura incluyen IVA.';
   }
+  if (header.readDiscount && header.invoiceDiscount === '') {
+    return 'La factura muestra un descuento general: escribe cuánto falta restar (0 si ya está restado).';
+  }
   if (header.invoiceDiscount !== '' && !isAmount(header.invoiceDiscount)) return 'Revisa el descuento general.';
   if (!rows.some((row) => !row.excluded)) return 'No hay líneas para ingresar al inventario.';
   for (const [index, row] of rows.entries()) {
-    const problem = row.excluded ? null : lineProblem(header, row);
+    const problem = row.excluded ? null : lineProblem(header, row, isVisible);
     if (problem) return `Línea ${index + 1}: ${problem}`;
   }
   return null;

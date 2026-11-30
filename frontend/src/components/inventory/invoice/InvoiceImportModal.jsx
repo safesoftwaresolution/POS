@@ -4,6 +4,7 @@ import InvoiceLineCard from './InvoiceLineCard';
 import {
   readInvoiceApi, matchInvoiceApi, confirmInvoiceApi, savePurchaseImportSettingsApi,
 } from '../../../services/purchaseImportsApi';
+import useMissingProducts from './useMissingProducts';
 import { getCategoriesApi } from '../../../services/categoriesApi';
 import { newIdempotencyKey } from '../../../services/http';
 import { prepareInvoicePhoto } from '../../../utils/image';
@@ -31,6 +32,8 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
   const [error, setError] = useState('');
   const keyRef = useRef({ signature: '', key: '' });
   const matchRequestRef = useRef(0);
+  // La lista de Inventario puede no traer todos los productos: los sugeridos que falten se piden uno a uno.
+  const fetchedProducts = useMissingProducts(rows, products);
 
   const run = async (task, fallback) => {
     setBusy(true);
@@ -88,6 +91,7 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
       invoiceNumber: result.invoiceNumber || '',
       amountsIncludeTax: result.pricesIncludeTax ?? null,
       invoiceDiscount: suggestedInvoiceDiscount(result),
+      readDiscount: result.discount || null,
     });
     await match(initialRows, null, result, result.invoiceNumber);
   }, 'No se pudo leer la factura.');
@@ -103,7 +107,11 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
   }, 'No se pudo cambiar la regla de costo.');
 
   const fullHeader = header && { ...header, costIncludesTax };
-  const problem = fullHeader ? reviewProblem(fullHeader, rows) : null;
+  const findProduct = (id) => products.find((p) => p.id === id) || fetchedProducts[id] || null;
+  const productFor = (row) => (row.productId ? row.picked || findProduct(row.productId) : null);
+  // Solo se confirma lo que se está viendo: cada línea debe poder mostrar su producto.
+  const isVisible = (id) => Boolean(findProduct(id) || rows.some((row) => row.picked?.id === id));
+  const problem = fullHeader ? reviewProblem(fullHeader, rows, isVisible) : null;
 
   const confirm = () => run(async () => {
     const command = buildCommand(draft.readingToken, fullHeader, rows);
@@ -127,9 +135,6 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
     setError('');
   };
 
-  const productFor = (row) => (row.productId
-    ? row.picked || products.find((p) => p.id === row.productId) || null
-    : null);
   const documentAlerts = draft?.alerts.filter((a) => a.line === null) || [];
 
   return (
@@ -225,7 +230,7 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
               type="number"
               min="0"
               step="any"
-              hint={draft.discount ? `La factura muestra ${money(draft.discount)}. Escríbelo solo si las líneas no lo restan.` : undefined}
+              hint={draft.discount ? `La factura muestra ${money(draft.discount)}. Escribe cuánto falta restar (0 si las líneas ya lo restan).` : undefined}
               value={header.invoiceDiscount}
               onChange={(e) => setHeader({ ...header, invoiceDiscount: e.target.value })}
             />
@@ -241,7 +246,6 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
               index={index}
               row={row}
               product={productFor(row)}
-              products={products}
               categories={categories}
               alerts={draft.alerts.filter((a) => a.line === index)}
               onChange={(next) => setRows((current) => current.map((r, i) => (i === index ? next : r)))}

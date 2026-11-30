@@ -26,11 +26,22 @@ describe('buildRows', () => {
     expect(buildRows({ lines: [draftLine({ quantity: 2.5 })] })[0].quantity).toBe('2.5');
   });
 
-  it('does not subtract a line discount twice', () => {
+  it('subtracts a line discount only when the line total is still gross', () => {
     const gross = buildRows({ lines: [draftLine({ discount: 1000 })] })[0];
     const alreadyNet = buildRows({ lines: [draftLine({ discount: 1000, lineTotal: 19000 })] })[0];
     expect(gross.discount).toBe('1000');
-    expect(alreadyNet.discount).toBe('');
+    expect(alreadyNet.discount).toBe('0');
+  });
+
+  it('accepts the cents lost when the unit price is rounded', () => {
+    const [row] = buildRows({ lines: [draftLine({ quantity: 1000, unitPrice: 12.35, lineTotal: 12346, discount: 500 })] });
+    expect(row.discount).toBe('500');
+  });
+
+  it('never drops a discount it cannot place: it leaves it for the person to decide', () => {
+    const [unknown] = buildRows({ lines: [draftLine({ unitPrice: null, discount: 3000 })] });
+    expect(unknown).toMatchObject({ discount: '', readDiscount: 3000 });
+    expect(reviewProblem(header, [{ ...unknown, mode: 'existing', productId: 5 }])).toMatch(/Línea 1.*descuento/);
   });
 });
 
@@ -57,12 +68,40 @@ describe('applyMatch', () => {
 });
 
 describe('suggestedInvoiceDiscount', () => {
-  it('suggests a header discount only when the lines are still gross', () => {
-    const lines = [draftLine()];
-    expect(suggestedInvoiceDiscount({ discount: 500, subtotal: 20000, lines })).toBe('500');
-    expect(suggestedInvoiceDiscount({ discount: 500, subtotal: 19500, lines })).toBe('');
-    expect(suggestedInvoiceDiscount({ discount: 500, subtotal: null, lines })).toBe('');
-    expect(suggestedInvoiceDiscount({ discount: 500, subtotal: 20000, lines: [draftLine({ discount: 500 })] })).toBe('');
+  const draft = (extra) => ({
+    discount: 1000, tax: 1710, total: 10710, pricesIncludeTax: false,
+    lines: [draftLine({ quantity: 1, unitPrice: null, lineTotal: 10000 })], ...extra,
+  });
+
+  it('suggests what is still to be subtracted according to the total to pay', () => {
+    // 10000 of lines, but 9000 + 1710 is what is paid.
+    expect(suggestedInvoiceDiscount(draft())).toBe('1000');
+  });
+
+  it('suggests nothing more when the lines already add up to the total', () => {
+    const net = draft({ subtotal: 9000, lines: [draftLine({ unitPrice: null, lineTotal: 9000 })] });
+    expect(suggestedInvoiceDiscount(net)).toBe('0');
+  });
+
+  it('works with prices that include tax', () => {
+    expect(suggestedInvoiceDiscount(draft({ pricesIncludeTax: true, total: 9000 }))).toBe('1000');
+  });
+
+  it('knows a header discount that only repeats the line discounts', () => {
+    const lines = [draftLine({ quantity: 1, unitPrice: 10000, lineTotal: 10000, discount: 1000 })];
+    expect(suggestedInvoiceDiscount(draft({ lines }))).toBe('0');
+  });
+
+  it('leaves it empty when it cannot tell, and the review asks for it', () => {
+    for (const extra of [{ total: null }, { tax: null }, { pricesIncludeTax: null }, { total: 5000 }]) {
+      expect(suggestedInvoiceDiscount(draft(extra))).toBe('');
+    }
+    expect(reviewProblem({ ...header, readDiscount: 1000 }, [ready()])).toMatch(/descuento/);
+    expect(reviewProblem({ ...header, readDiscount: 1000, invoiceDiscount: '0' }, [ready()])).toBeNull();
+  });
+
+  it('is empty without a discount', () => {
+    expect(suggestedInvoiceDiscount(draft({ discount: null }))).toBe('');
   });
 });
 
@@ -90,6 +129,11 @@ describe('reviewProblem', () => {
   it('requires the tax rate only when it has to be added or removed', () => {
     expect(reviewProblem(header, [ready({ taxRate: '' })])).toMatch(/IVA/);
     expect(reviewProblem({ ...header, amountsIncludeTax: true }, [ready({ taxRate: '' })])).toBeNull();
+  });
+
+  it('does not let a product that is not on screen be received', () => {
+    expect(reviewProblem(header, [ready()], () => false)).toMatch(/Línea 1.*producto/);
+    expect(reviewProblem(header, [ready()], (id) => id === 5)).toBeNull();
   });
 
   it('needs at least one line to receive', () => {

@@ -27,6 +27,10 @@ export async function getAllProductsApi(active = true, pageSize = 200) {
   return all;
 }
 
+export async function getProductApi(id) {
+  return await fetchApi(`/products/${id}`);
+}
+
 export async function createProductApi(productData) {
   return await fetchApi('/products', {
     method: 'POST',

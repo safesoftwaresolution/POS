@@ -1,7 +1,7 @@
 <!-- doc-version: 1.8 | last-updated: 2026-11-06 -->
 # Esquema de Base de Datos — Vista Global
 
-Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V50`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
+Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V51`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
 el DDL columna a columna vive en las migraciones y, para los módulos con tablas propias complejas, en su `spec.md`.
 
 ## Diagrama Entidad-Relación
@@ -180,6 +180,9 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 - `purchase_import_settings`: regla de costo por local (`cost_includes_tax`, por defecto `TRUE`).
 - `purchase_invoice_audits` (una por compra) y `purchase_invoice_photos`: quién confirmó, cuándo, lo leído, lo confirmado y por foto su clave privada y huella SHA-256. La aplicación no las actualiza ni borra.
 - `purchase_invoice_orphan_files`: archivos de una confirmación fallida pendientes de limpieza manual.
+
+## Columna `document_key` en `store_documents` (módulo stores, V51)
+Clave del archivo en el almacenamiento privado. `document_url` pasa a ser opcional: solo la tienen los documentos subidos antes del traslado, y la API no la devuelve.
 
 ## Convenciones
 - Motor: PostgreSQL 16 (prod), H2 en modo PostgreSQL (dev, **en archivo** `./data/app_db`; tests, en memoria).

@@ -15,7 +15,7 @@ Ciclo de vida de los comercios/locales de la plataforma SaaS: el **auto-registro
 ## Reglas de Negocio
 - **RN-STORE-001 (Unicidad de correo)**: cada local tiene un correo único en la plataforma.
 - **RN-STORE-002 (Estados válidos)**: `PENDING_VERIFICATION`, `ACTIVE`, `INACTIVE`, `SUSPENDED` y `REJECTED` (este último desde `V7`; guarda `rejection_reason`). Los estados son `String` sin enum ni validación de transiciones.
-- **RN-STORE-003 (Documentos KYC)**: tipos `RUT`, `COMMERCE_CHAMBER`, `ID_CARD`, `BANK_CERTIFICATE`, `OTHER`; estados de documento `PENDING`, `APPROVED`, `REJECTED`. La revisión exige motivo si se rechaza. Al revisar se notifica al local (`DOCUMENT_APPROVED` / `DOCUMENT_REJECTED`).
+- **RN-STORE-003 (Documentos KYC)**: tipos `RUT`, `COMMERCE_CHAMBER`, `ID_CARD`, `BANK_CERTIFICATE`, `OTHER`; estados de documento `PENDING`, `APPROVED`, `REJECTED`. La revisión exige motivo si se rechaza. Al revisar se notifica al local (`DOCUMENT_APPROVED` / `DOCUMENT_REJECTED`). Los archivos se guardan en el almacenamiento privado bajo `private/documentos/tienda-{storeId}/`; la API no devuelve URLs y solo el `SUPER_ADMIN` los descarga, a través del backend. Sin bucket privado configurado la subida responde `409`.
 - **RN-STORE-004 (Rechazo)**: `PATCH …/reject` exige motivo y deja el local en `REJECTED`. `PATCH …/status` acepta `REJECTED` sin motivo (inconsistencia conocida).
 - **RN-STORE-006 (Plantillas del local)**: un local usa **varias** plantillas funcionales (`RETAIL` por defecto, `FOOD`, `APPOINTMENTS`): las de su categoría (`store_category_templates`, `V36`) más los **extras** que el `SUPER_ADMIN` le suma a ese local (`store_templates`, `V36`). Las plantillas efectivas son la unión de ambas; si no hay ninguna (sin categoría y sin extras) es `RETAIL`. Solo los extras se guardan por local; lo demás se deriva de la categoría. El `SUPER_ADMIN` edita las de la categoría con `templates` (lista) en `POST|PUT …/store-categories` (vacío = `RETAIL` al crear y se conserva al editar; un valor fuera del enum responde `400`; se sigue aceptando el campo viejo `template`, de un frontend en caché) y los extras de un local con `PUT …/stores/{id}/templates` (`{ "extraTemplates": [...] }`; lista vacía los quita; nula o con un valor inválido responde `400`). Las respuestas traen `templates` (efectivas), `extraTemplates` (solo en `StoreDto`) y `template` (la principal, `APPOINTMENTS` > `FOOD` > `RETAIL`, por compatibilidad). `StoreCategorySeeder` siembra las de belleza con `APPOINTMENTS`, Restaurante / Cafetería con `FOOD` y Boutique con `RETAIL` + `APPOINTMENTS`. Un módulo se habilita si cualquiera de las plantillas lo habilita: `APPOINTMENTS` habilita el módulo de citas (ver `modules/appointments/spec.md`). La columna `store_categories.template` (`V33`) quedó sin uso ni mapeo (expand/contract); se eliminará en una migración posterior. Los cambios de extras no quedan en `store_status_audit`.
 - **RN-STORE-007 (Tema visual del local)**: cada categoría de local lleva también un tema visual (`store_categories.theme`, `V35`): `DEFAULT`, `GROCERY`, `PHARMACY`, `BAKERY`, `STATIONERY`, `HARDWARE`, `FOOD`, `LIQUOR`, `PETS`, `BEAUTY` o `FASHION`. Igual que la plantilla, el tema de un local **no se guarda**: se deriva de su categoría y, sin categoría, es `DEFAULT`. El `SUPER_ADMIN` lo edita en la categoría (`theme` en `POST|PUT …/store-categories`; vacío = `DEFAULT` al crear y se conserva al editar; un valor fuera del enum responde `400`). El seeder y la migración asignan el tema de cada categoría base; una categoría propia queda en `DEFAULT` hasta que se le elija uno. El backend solo guarda la clave: los colores e iconos viven en el frontend (ver `DESIGN.md` §2.1b).
@@ -34,6 +34,7 @@ Ciclo de vida de los comercios/locales de la plataforma SaaS: el **auto-registro
 - `PATCH /api/v1/backoffice/stores/{id}/verify-email`: verificación de correo.
 - `GET /api/v1/backoffice/stores/{id}/documents`: listado de documentos KYC.
 - `PATCH /api/v1/backoffice/stores/{id}/documents/{docId}`: aprobación/rechazo de documento.
+- `GET /api/v1/backoffice/stores/{storeId}/documents/{docId}/file`: descarga el archivo (`Cache-Control: no-store, private`, `nosniff`, como adjunto). `404` si el documento no es de ese local; `409` si todavía no se ha trasladado o falta el bucket privado.
 - `PUT /api/v1/backoffice/stores/{id}/templates` (`{ "extraTemplates": ["APPOINTMENTS"] }`, solo `SUPER_ADMIN`): reemplaza las plantillas extra del local.
 - `GET /api/v1/stores/me/status`: estado del local (`{ "status": "ACTIVE" }`) para cualquier rol del local; responde aunque el local no esté activo (ver `_security.md`, "Local no activo").
 - `GET /api/v1/stores/me/template`: plantillas y tema (`{ "template": "APPOINTMENTS", "theme": "BEAUTY", "templates": ["RETAIL", "APPOINTMENTS"] }`) del local del usuario autenticado, para cualquier rol del local (`/stores/me` es solo `ADMINISTRATOR`). `StoreDto` y `StoreCategoryDto` también exponen `template`.
@@ -61,11 +62,27 @@ Ciclo de vida de los comercios/locales de la plataforma SaaS: el **auto-registro
 - **Sucursal activa**: si el `ADMINISTRATOR` es dueño de un negocio con varias sucursales (`modules/businesses/spec.md`), `GET|PUT /stores/me`, `GET|POST /stores/me/documents` y `POST /stores/me/resubmit` trabajan sobre la sucursal con la que está operando (`TenantContext`, ya validada por el filtro JWT); en cualquier otro caso, sobre su propio local.
 - `GET /api/v1/stores/me/documents`: documentos propios. `POST /api/v1/stores/me/documents` (multipart): subir un documento. Los documentos son opcionales (no se exigen para aprobar ni para facturar). El frontend del local ya no tiene pantalla para subirlos ni consultarlos (se quitaron `/documents` y el bloque de la pantalla de revisión); los endpoints y la revisión del backoffice se conservan.
 
+## Traslado de documentos KYC
+Para los documentos subidos antes del almacenamiento privado (columna `document_url`). Lo ejecuta una vez al arrancar `StoreDocumentRelocationJob`, según `STORE_DOCUMENT_RELOCATION_MODE` (`off` por defecto; un valor desconocido impide arrancar). Resume en el log cuántos archivos y qué ids de documento, nunca claves ni URLs.
+
+El job trata como documentos KYC los archivos de `documentos/` y los de la carpeta anterior `stores/{id}/documents/`.
+
+**Una sola base de datos por bucket público:** si varios entornos comparten el bucket, no ejecutar `copy` ni `delete-public`: el job ve como huérfanos los documentos de las otras bases, los copia a su propio bucket privado y borra los originales sin que esas filas queden enlazadas.
+
+1. Crear el bucket privado, sin *Public Development URL* ni dominio propio, definir `R2_PRIVATE_BUCKET_NAME` y dar al token acceso a ambos buckets.
+2. `dry-run`: no modifica nada. Informa los archivos encontrados, huérfanos (sin fila), filas con una URL inesperada y filas cuyo archivo no existe.
+3. `copy`: copia **todos** esos archivos (también los huérfanos) a `private/` + su clave original, verifica el tamaño y guarda `document_key` en las filas cuya copia quedó bien. No borra nada y se puede repetir. Hasta completar este paso, los documentos antiguos responden `409` al descargarlos.
+4. Comprobar en el back office que los documentos se descargan y revisar que `failed` sea 0.
+5. `delete-public` (**irreversible**): borra del bucket público solo los archivos con copia verificada cuyas filas ya tienen `document_key`. Mientras no se ejecute, los enlaces antiguos siguen funcionando. Con un dominio propio con caché, purgarla después.
+6. Volver a `off`.
+
+`document_url` se conserva; se eliminará en una migración posterior.
+
 ## Modelo de Datos
-Tablas `store_categories`, `stores` y `store_documents` (`V3`; `V7` añade `stores.rejection_reason`; `V33` añade `store_categories.template`; `V35` añade `store_categories.theme`; `V36` añade `store_category_templates` y `store_templates`). Ver `_database-schema.md`.
+Tablas `store_categories`, `stores` y `store_documents` (`V3`; `V7` añade `stores.rejection_reason`; `V51` añade `store_documents.document_key` y deja `document_url` opcional; `V33` añade `store_categories.template`; `V35` añade `store_categories.theme`; `V36` añade `store_category_templates` y `store_templates`). Ver `_database-schema.md`.
 
 ## Pendiente
 - Faltan enum de estados, validación de transiciones y un formato de spec completo (modelo de datos y RF numerados).
-- La subida de documentos solo comprueba que el archivo no esté vacío (el tipo/tamaño se limita en `storage` solo para su endpoint HTTP) y deja la URL pública.
+- La subida de documentos comprueba que el archivo no esté vacío y su tipo declarado (JPG, PNG, WebP, GIF o PDF), que debe corresponder a la extensión; no inspecciona el contenido.
 - `StoreFacade` expone `MultipartFile` (tipo web) en la API pública del módulo.
 - Sin tests de controlador ni de roles.

@@ -3,7 +3,7 @@
 
 ## Dependencias
 - **Requiere**: ninguno (usa el SDK S3 de AWS contra el endpoint compatible de Cloudflare R2).
-- **Requerido por**: `stores` (documentos KYC, carpeta `documentos`), `settings` (logo del negocio, carpeta `logos`) y el frontend (imágenes de productos y logos vía `POST /api/v1/storage/upload`).
+- **Requerido por**: `stores` (documentos KYC, en almacenamiento privado), `purchaseimports` (fotos de facturas), `settings` (logo del negocio, carpeta `logos`) y el frontend (imágenes de productos y logos vía `POST /api/v1/storage/upload`).
 
 ## Bounded Context
 Subida y borrado de archivos en un bucket R2. No guarda metadatos en base de datos: quien sube un archivo guarda la `url` y la `key` que devuelve.
@@ -36,12 +36,13 @@ Subida y borrado de archivos en un bucket R2. No guarda metadatos en base de dat
 
 ## Pendiente
 - Sin credenciales R2 el cliente se construye con valores falsos y el fallo aparece al subir; debería fallar al arrancar en producción.
-- Los documentos KYC (`documentos`) quedan en una URL pública; evaluar bucket privado con URLs prefirmadas.
+- Los documentos KYC subidos antes del bucket privado siguen con URL pública hasta trasladarlos (ver `modules/stores/spec.md`, «Traslado de documentos KYC»).
 - El cliente S3 no tiene timeouts propios configurados.
-- Los servicios internos (`stores`, `settings`) llaman a `uploadFile` con carpetas fijas y **sin** prefijo de local; solo el endpoint HTTP aplica RN-STO-003.
+- Los servicios internos (`settings`) llaman a `uploadFile` con carpetas fijas y **sin** prefijo de local; solo el endpoint HTTP aplica RN-STO-003.
 
 ## Archivos privados (`PrivateStorageFacade`)
-Para evidencia que no puede tener enlace público (auditoría de facturas de compra).
+Para archivos que no pueden tener enlace público: documentos KYC y auditoría de facturas de compra.
 - Usa `R2_PRIVATE_BUCKET_NAME`, que debe ser **distinto** de `R2_BUCKET_NAME`; si falta o es el mismo, la función queda no disponible.
 - El bucket **no** debe tener *Public Development URL* ni dominio propio: la aplicación no puede comprobarlo.
-- Solo imágenes JPG, PNG o WebP, bajo claves `private/...` generadas por el servidor. No se devuelven URLs: se lee a través del backend y quien llama autoriza el acceso.
+- Acepta JPG, PNG, WebP, GIF y PDF (cada módulo puede ser más estricto: `purchaseimports` solo admite fotos), bajo claves `private/...` generadas por el servidor. No se devuelven URLs: se lee a través del backend y quien llama autoriza el acceso.
+- `importPublicFile(clave)` copia un objeto del bucket público a `private/{clave}` y comprueba que el tamaño coincida; `hasCopyOfPublicFile(clave)` verifica la copia. Ninguno borra el original. Las credenciales de R2 necesitan acceso a ambos buckets.

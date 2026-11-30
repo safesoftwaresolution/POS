@@ -39,7 +39,8 @@ Todas se leen con `${VAR:default}` desde `application*.properties`; en local se 
 | `BILLING_EMISSION_LEASE` | Reserva de una emisión en curso (duración ISO-8601) | `PT5M` |
 | `BILLING_RETRY_ENABLED`, `BILLING_RETRY_INTERVAL_MS`, `BILLING_RETRY_BATCH_SIZE`, `BILLING_RETRY_MAX_ATTEMPTS` | Reintento automático de facturas pendientes o con error | `true`, `60000`, `20`, `8` |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL` | Cloudflare R2 (módulo `storage`) | |
-| `R2_PRIVATE_BUCKET_NAME` | Bucket **sin acceso público** para la auditoría de facturas de compra; distinto de `R2_BUCKET_NAME`. Sin él no se puede confirmar una factura | vacío |
+| `R2_PRIVATE_BUCKET_NAME` | Bucket **sin acceso público** para los documentos KYC y la auditoría de facturas de compra; distinto de `R2_BUCKET_NAME`. Sin él no se pueden subir documentos ni confirmar una factura | vacío |
+| `STORE_DOCUMENT_RELOCATION_MODE` | Traslado de documentos KYC antiguos: `off`, `dry-run`, `copy` o `delete-public` (irreversible). Seguir los pasos de `modules/stores/spec.md`, «Traslado de documentos KYC» | `off` |
 | `PURCHASE_IMPORTS_ENABLED`, `PURCHASE_IMPORTS_GROQ_API_KEY`, `PURCHASE_IMPORTS_MODEL` | Compras desde fotos (módulo `purchaseimports`). Antes de activarlo con facturas reales: crear el bucket privado, revisar el tratamiento de datos de Groq (considerar *Zero Data Retention*) y probar el modelo | `false`, `GROQ_API_KEY`, `qwen/qwen3.8-27b` |
 | `SEED_SUPERADMIN_PASSWORD` | Contraseña del `SUPER_ADMIN` inicial. Sin ella no se siembra | solo `dev` tiene valor por defecto |
 | `SPRING_FLYWAY_ENABLED`, `SPRING_JPA_HIBERNATE_DDL_AUTO`, `SPRING_H2_CONSOLE_ENABLED` | Overrides de infraestructura | Flyway activo; `validate`; consola H2 solo en `dev` |

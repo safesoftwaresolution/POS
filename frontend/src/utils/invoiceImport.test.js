@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand, productForRow,
+  clearSuggestions, NEW_SUPPLIER,
 } from './invoiceImport';
 
 const draftLine = (extra = {}) => ({
@@ -158,6 +159,39 @@ describe('reviewProblem', () => {
 
   it('needs at least one line to receive', () => {
     expect(reviewProblem(header, [ready({ excluded: true })])).toMatch(/inventario/);
+  });
+});
+
+describe('a new supplier', () => {
+  const creating = (newSupplier) => ({ ...header, supplierId: NEW_SUPPLIER, newSupplier });
+
+  it('needs its name and tax id', () => {
+    expect(reviewProblem(creating({ companyName: 'Luchos', taxId: ' ' }), [ready()])).toMatch(/NIT/);
+    expect(reviewProblem(creating({ companyName: '', taxId: '901' }), [ready()])).toMatch(/nombre/);
+    expect(reviewProblem(creating({ companyName: 'Luchos', taxId: '901043766-6' }), [ready()])).toBeNull();
+  });
+
+  it('is sent instead of a supplier id', () => {
+    const command = buildCommand('token', creating({ companyName: ' Luchos ', taxId: ' 901043766-6 ' }), [ready()]);
+    expect(command.supplierId).toBeNull();
+    expect(command.newSupplier).toEqual({ companyName: 'Luchos', taxId: '901043766-6' });
+  });
+
+  it('is not sent when an existing supplier is chosen', () => {
+    const command = buildCommand('token', { ...header, newSupplier: { companyName: 'x', taxId: '1' } }, [ready()]);
+    expect(command).toMatchObject({ supplierId: 3, newSupplier: null });
+  });
+});
+
+describe('clearSuggestions', () => {
+  it('forgets what another supplier suggested but keeps what the person decided', () => {
+    const rows = [
+      { ...ready(), source: 'REMEMBERED', unitsPerPackage: '12', touched: false },
+      { ...ready(), touched: true, unitsPerPackage: '50' },
+    ];
+    const [suggested, decided] = clearSuggestions(rows);
+    expect(suggested).toMatchObject({ productId: null, mode: '', unitsPerPackage: '1', source: null });
+    expect(decided).toMatchObject({ productId: 5, unitsPerPackage: '50' });
   });
 });
 

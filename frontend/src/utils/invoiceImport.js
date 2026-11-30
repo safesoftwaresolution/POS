@@ -56,6 +56,14 @@ export function buildRows(draft, stamp = Date.now()) {
   }));
 }
 
+/** Valor del selector de proveedor para crear uno que todavía no existe. */
+export const NEW_SUPPLIER = 'new';
+
+/** Quita lo que sugirió otro proveedor, sin tocar las filas que la persona ya decidió. */
+export const clearSuggestions = (rows) => applyMatch(rows, {
+  lines: rows.map((row) => ({ productId: null, unitsPerPackage: 1, candidates: row.candidates })),
+});
+
 /** Aplica las sugerencias sin pisar las filas que la persona ya decidió. */
 export function applyMatch(rows, match) {
   return rows.map((row, index) => {
@@ -125,6 +133,10 @@ function lineProblem(header, row, isShown) {
 /** El primer motivo por el que la revisión no se puede confirmar, o null. */
 export function reviewProblem(header, rows, isShown = () => true) {
   if (!header.supplierId) return 'Elige el proveedor.';
+  if (header.supplierId === NEW_SUPPLIER
+    && (!header.newSupplier?.companyName?.trim() || !header.newSupplier?.taxId?.trim())) {
+    return 'Completa el nombre y el NIT del proveedor nuevo.';
+  }
   if (header.amountsIncludeTax === null || header.amountsIncludeTax === undefined) {
     return 'Indica si los valores de la factura incluyen IVA.';
   }
@@ -143,7 +155,11 @@ export function reviewProblem(header, rows, isShown = () => true) {
 export function buildCommand(readingToken, header, rows) {
   return {
     readingToken,
-    supplierId: Number(header.supplierId),
+    supplierId: header.supplierId === NEW_SUPPLIER ? null : Number(header.supplierId),
+    newSupplier: header.supplierId === NEW_SUPPLIER ? {
+      companyName: header.newSupplier.companyName.trim(),
+      taxId: header.newSupplier.taxId.trim(),
+    } : null,
     invoiceNumber: header.invoiceNumber.trim() || null,
     costIncludesTax: header.costIncludesTax,
     amountsIncludeTax: header.amountsIncludeTax,

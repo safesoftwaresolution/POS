@@ -11,6 +11,7 @@ import { newIdempotencyKey } from '../../../services/http';
 import { prepareInvoicePhoto } from '../../../utils/image';
 import {
   buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand, productForRow,
+  clearSuggestions, NEW_SUPPLIER,
 } from '../../../utils/invoiceImport';
 import useLoad from '../../../hooks/useLoad';
 import asList from '../../../utils/asList';
@@ -65,6 +66,9 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
       // Con el proveedor ya identificado, se piden sus equivalencias y facturas repetidas.
       setHeader((current) => ({ ...current, supplierId: String(result.supplierId) }));
       await match(lines, result.supplierId, source, invoiceNumber);
+    } else if (!supplierId && source.supplierName) {
+      // Ninguno coincide: se propone crearlo, y la persona revisa los datos leídos.
+      setHeader((current) => (current.supplierId ? current : { ...current, supplierId: NEW_SUPPLIER }));
     }
   };
 
@@ -107,6 +111,7 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
       amountsIncludeTax: result.pricesIncludeTax ?? null,
       invoiceDiscount: suggestedInvoiceDiscount(result),
       readDiscount: result.discount || null,
+      newSupplier: { companyName: result.supplierName || '', taxId: result.supplierTaxId || '' },
     });
     await match(initialRows, null, result, result.invoiceNumber);
   }, 'No se pudo leer la factura.');
@@ -218,18 +223,44 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
               onChange={(e) => {
                 setHeader({ ...header, supplierId: e.target.value });
                 setDuplicateId(null);
-                if (e.target.value) rematch(e.target.value, header.invoiceNumber);
+                if (e.target.value === NEW_SUPPLIER) {
+                  matchRequestRef.current += 1;
+                  setRows(clearSuggestions);
+                } else if (e.target.value) {
+                  rematch(e.target.value, header.invoiceNumber);
+                }
               }}
             >
               <option value="">Elige el proveedor</option>
+              <option value={NEW_SUPPLIER}>+ Crear proveedor nuevo</option>
               {suppliers.filter((s) => s.active !== false).map((s) => <option key={s.id} value={s.id}>{s.companyName}</option>)}
             </Select>
+            {header.supplierId === NEW_SUPPLIER && (
+              <div className="sm:col-span-2 sm:order-last grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl border border-dashed border-line">
+                <p className="sm:col-span-2 text-[11px] font-bold text-ink-soft">
+                  Este proveedor se creará al confirmar la compra. Revisa sus datos contra la factura.
+                </p>
+                <Input
+                  label="Nombre del proveedor"
+                  maxLength={100}
+                  value={header.newSupplier.companyName}
+                  onChange={(e) => setHeader({ ...header, newSupplier: { ...header.newSupplier, companyName: e.target.value } })}
+                />
+                <Input
+                  label="NIT"
+                  maxLength={50}
+                  value={header.newSupplier.taxId}
+                  onChange={(e) => setHeader({ ...header, newSupplier: { ...header.newSupplier, taxId: e.target.value } })}
+                />
+              </div>
+            )}
             <Input
               label="Número de factura"
               value={header.invoiceNumber}
               maxLength={50}
               onChange={(e) => { setHeader({ ...header, invoiceNumber: e.target.value }); setDuplicateId(null); }}
-              onBlur={() => header.supplierId && rematch(header.supplierId, header.invoiceNumber)}
+              onBlur={() => header.supplierId && header.supplierId !== NEW_SUPPLIER
+                && rematch(header.supplierId, header.invoiceNumber)}
             />
             <Select
               label="Los valores de la factura"

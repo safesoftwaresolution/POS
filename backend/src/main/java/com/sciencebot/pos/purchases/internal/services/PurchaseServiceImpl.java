@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 @Service
@@ -167,6 +168,17 @@ public class PurchaseServiceImpl implements PurchaseFacade {
     public Optional<PurchaseDto> getById(Long id) {
         return purchaseRepository.findById(id)
                 .filter(p -> p.getStoreId().equals(TenantContext.getStoreId()))
+                .map(purchaseMapper::toDto);
+    }
+
+    @Override
+    public Optional<PurchaseDto> findBySupplierInvoice(Long supplierId, String invoiceNumber) {
+        String invoiceKey = invoiceNumber == null ? "" : invoiceNumber.replace(" ", "").toUpperCase(Locale.ROOT);
+        if (supplierId == null || invoiceKey.isEmpty()) {
+            return Optional.empty();
+        }
+        return purchaseRepository.findBySupplierInvoiceKey(requireCurrentStoreId(), supplierId, invoiceKey).stream()
+                .findFirst()
                 .map(purchaseMapper::toDto);
     }
 

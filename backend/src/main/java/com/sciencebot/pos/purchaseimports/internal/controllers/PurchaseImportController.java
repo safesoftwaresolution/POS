@@ -1,6 +1,8 @@
 package com.sciencebot.pos.purchaseimports.internal.controllers;
 
 import com.sciencebot.pos.purchaseimports.InvoiceDraftDto;
+import com.sciencebot.pos.purchaseimports.InvoiceMatchDto;
+import com.sciencebot.pos.purchaseimports.MatchInvoiceCommand;
 import com.sciencebot.pos.purchaseimports.InvoicePhoto;
 import com.sciencebot.pos.purchaseimports.PurchaseImportFacade;
 import com.sciencebot.pos.purchaseimports.internal.ports.InvoiceReaderException;
@@ -44,6 +46,15 @@ class PurchaseImportController {
             contents.add(new InvoicePhoto(photo.getBytes()));
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(imports.read(contents));
+    }
+
+    @PostMapping("/match")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Sugerir proveedor y productos de un borrador",
+            description = "Preselecciona solo equivalencias recordadas o nombres exactos y avisa si la factura "
+                    + "ya está registrada. No guarda nada.")
+    InvoiceMatchDto match(@RequestBody MatchInvoiceCommand command) {
+        return imports.match(command);
     }
 
     @ExceptionHandler(InvoiceReaderException.class)

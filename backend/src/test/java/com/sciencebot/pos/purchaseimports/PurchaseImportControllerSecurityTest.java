@@ -61,6 +61,16 @@ class PurchaseImportControllerSecurityTest {
     }
 
     @Test
+    @WithMockUser(roles = "SUPERVISOR")
+    void supervisor_cannotAskForMatches() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/v1/purchase-imports/match")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        verify(imports, never()).match(any());
+    }
+
+    @Test
     @WithMockUser(roles = "SELLER")
     void seller_isForbidden() throws Exception {
         mockMvc.perform(multipart("/api/v1/purchase-imports/read").file(photo()))

@@ -30,8 +30,8 @@ Supuesto (no conversado): el proveedor se elige entre los existentes; crear prov
 ## Tasks
 | ID | Specs | Trabajo | Ruta | Estado | Commit / evidencia |
 | --- | --- | --- | --- | --- | --- |
-| T1 | S1, S6-S8 | Módulo `purchaseimports`: puerto lector + adaptador Groq, validación de fotos, borrador con alertas, `POST` de lectura | inline | pendiente | |
-| T2 | S1, S9, S11 | Sugerencia de proveedor y productos, equivalencias por proveedor (migración), aviso de factura repetida | inline | pendiente | |
+| T1 | S1, S6-S8 | Módulo `purchaseimports`: puerto lector + adaptador Groq, validación de fotos, borrador con alertas, `POST` de lectura | inline | hecha | `d1281ea`; backend 1371 pruebas, 0 fallos, 1 omitida |
+| T2 | S1, S9, S11 | Sugerencia de proveedor y productos, equivalencias por proveedor (migración), aviso de factura repetida | inline | hecha (las equivalencias se guardan en T4) | commit de T2; 38 pruebas relacionadas, 0 fallos |
 | T3 | S14, S17, S18 | Almacenamiento privado en `storage` (bucket aparte, sin URL pública) | inline | pendiente | |
 | T4 | S2, S3, S10, S12, S13, S15-S17 | Confirmación atómica, regla de IVA por tienda, registro de auditoría y descarga autenticada | inline | pendiente | |
 | T5 | S1-S3, S7, S10-S12, S14 | Frontend: fotos, tabla de revisión, creación de productos, consulta de la foto | inline | pendiente | |

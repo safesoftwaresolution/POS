@@ -2,6 +2,8 @@ package com.sciencebot.pos.purchaseimports.internal.services;
 
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.purchaseimports.InvoiceDraftDto;
+import com.sciencebot.pos.purchaseimports.InvoiceMatchDto;
+import com.sciencebot.pos.purchaseimports.MatchInvoiceCommand;
 import com.sciencebot.pos.purchaseimports.InvoicePhoto;
 import com.sciencebot.pos.purchaseimports.PurchaseImportFacade;
 import com.sciencebot.pos.purchaseimports.internal.ports.InvoiceReader;
@@ -18,9 +20,16 @@ import java.util.List;
 class PurchaseImportServiceImpl implements PurchaseImportFacade {
 
     private final InvoiceReader reader;
+    private final InvoiceMatcher matcher;
 
-    PurchaseImportServiceImpl(InvoiceReader reader) {
+    PurchaseImportServiceImpl(InvoiceReader reader, InvoiceMatcher matcher) {
         this.reader = reader;
+        this.matcher = matcher;
+    }
+
+    @Override
+    public InvoiceMatchDto match(MatchInvoiceCommand command) {
+        return matcher.match(command);
     }
 
     @Override

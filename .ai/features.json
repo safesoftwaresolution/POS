@@ -436,6 +436,22 @@
       "status": "pending",
       "assigned_to": "implementer",
       "notes": "Rama feat/store-subscriptions desde develop (ee22cc4), sin commit. PAUSADA 2026-11-30 a pedido del usuario. T1 y T3 aprobadas por el Reviewer; T2, T4 y T5 implementadas, falta la revisión final. Para retomar ver la sección Tasks y el Log de odd/tasks/store-subscriptions.md. Supuestos A1–A6 en ese documento."
+    },
+    {
+      "id": "FEAT-034",
+      "title": "Hotfix: el bloqueo de local no activo decide sobre la ruta decodificada",
+      "description": "JwtAuthenticationFilter.isStoreSetupPath (y isOnboardingPath, isAuthPath) leen request.getRequestURI() crudo: una ruta con letras codificadas en el prefijo (POST /%61pi/v1/customers, /ap%69/v1/...) no empieza literalmente por /api/ y queda exenta del 403 StoreNotActive, mientras Tomcat, StrictHttpFirewall y Spring MVC la decodifican y la despachan al handler real (reproducido: un local SUSPENDED creó un cliente con 201). El filtro debe decidir sobre la ruta decodificada que se despacha, sin cambiar qué rutas decodificadas quedan exentas hoy.",
+      "acceptance_criteria": [
+        "isStoreSetupPath, isOnboardingPath e isAuthPath comparan la ruta decodificada dentro de la aplicación (un helper pequeño y con nombre, p. ej. dispatchedPath(request)), no getRequestURI()",
+        "Test unitario en JwtAuthenticationFilterTest: local no ACTIVE con /%61pi/v1/customers y /ap%69/v1/customers recibe 403 StoreNotActive (rojo antes del fix)",
+        "Test @SpringBootTest con MockMvc y post(URI.create(\"/%61pi/v1/customers\")) para un local SUSPENDED: 403 StoreNotActive y ningún cliente creado (rojo antes del fix)",
+        "Los tests existentes del filtro siguen en verde; las rutas exentas decodificadas no cambian",
+        "backend/docs/_security.md (Local no activo) dice que se compara la ruta decodificada"
+      ],
+      "status": "done",
+      "assigned_to": "implementer",
+      "completed_at": "2026-11-30",
+      "notes": "Aprobado por el Reviewer sin bloqueantes (RED reproducido: 200/201 con el filtro de develop; GREEN 36+1; suite completa 1376 tests, 0 fallos, 1 omitido). Rama fix/store-status-decoded-path desde develop (ee22cc4). FEAT-033 lo usa la rama feat/store-subscriptions (sin commitear), por eso este hotfix toma FEAT-034. Esa rama tiene la misma falla en isAllowedWhileReadOnly y la corrige aparte; al fusionar ambas, reusar el mismo helper. TenantContext y la máquina de estados del local no cambian."
     }
   ]
 }

@@ -289,7 +289,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private boolean isAuthPath(HttpServletRequest request) {
-        return request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/auth/");
+        return dispatchedPath(request).startsWith("/api/v1/auth/");
     }
 
     /**
@@ -297,12 +297,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * autenticacion y el propio endpoint de registro/consulta del local.
      */
     private boolean isOnboardingPath(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        String path = dispatchedPath(request);
         String method = request.getMethod();
-        if (path.startsWith(request.getContextPath() + "/api/v1/auth/")) {
+        if (path.startsWith("/api/v1/auth/")) {
             return true;
         }
-        String storesPath = request.getContextPath() + "/api/v1/stores";
+        String storesPath = "/api/v1/stores";
         if (path.equals(storesPath) && "POST".equalsIgnoreCase(method)) {
             return true;
         }
@@ -315,8 +315,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * Lo que no es de la API (Swagger, estáticos) no se bloquea aquí.
      */
     private boolean isStoreSetupPath(HttpServletRequest request) {
-        String api = request.getContextPath() + "/api/";
-        String path = request.getRequestURI();
+        String api = "/api/";
+        String path = dispatchedPath(request);
         String method = request.getMethod();
         if (!path.startsWith(api) || isOnboardingPath(request)) {
             return true;

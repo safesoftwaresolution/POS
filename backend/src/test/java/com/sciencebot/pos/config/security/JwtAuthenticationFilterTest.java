@@ -573,6 +573,81 @@ class JwtAuthenticationFilterTest {
         assertEquals(expected, jwtAuthenticationFilter.isAllowedWhileReadOnly(request, ownId));
     }
 
+    /** Request as Tomcat hands it over: the raw URI keeps the encoding, the servlet path is already decoded. */
+    private MockHttpServletRequest encodedRequestOf(String role, String status, String method, String rawUri, String decodedPath) {
+        MockHttpServletRequest request = requestOf("user", role, status, method, rawUri);
+        request.setServletPath(decodedPath);
+        return request;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/%61pi/v1/customers", "/ap%69/v1/customers", "/api/v1/%63ustomers"})
+    void doFilterInternal_EncodedApiPathOfANonActiveStore_Gets403StoreNotActive(String rawUri)
+            throws ServletException, IOException {
+        MockHttpServletRequest request = encodedRequestOf("SELLER", "SUSPENDED", "POST", rawUri,
+                "/api/v1/customers");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        jwtAuthenticationFilter.doFilterInternal(request, response, filterChain);
+
+        assertEquals(403, response.getStatus());
+        assertTrue(response.getContentAsString().contains("\"error\":\"StoreNotActive\""));
+        assertTrue(response.getContentAsString().contains("\"status\":\"SUSPENDED\""));
+        verify(filterChain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    void doFilterInternal_EncodedExemptPath_StaysExempt() throws ServletException, IOException {
+        MockHttpServletRequest request = encodedRequestOf("SELLER", "SUSPENDED", "GET", "/ap%69/v1/stores/me/status",
+                "/api/v1/stores/me/status");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        jwtAuthenticationFilter.doFilterInternal(request, response, filterChain);
+
+        assertEquals(200, response.getStatus());
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void doFilterInternal_NonApiPath_StaysExemptForANonActiveStore() throws ServletException, IOException {
+        MockHttpServletRequest request = requestOf("user", "SELLER", "SUSPENDED", "GET", "/v3/api-docs");
+        request.setServletPath("/v3/api-docs");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        jwtAuthenticationFilter.doFilterInternal(request, response, filterChain);
+
+        assertEquals(200, response.getStatus());
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void doFilterInternal_AdministratorWithoutStore_IsBlockedOutsideOnboarding() throws ServletException, IOException {
+        MockHttpServletRequest request = requestOf("owner", "ADMINISTRATOR", "ACTIVE", "GET", "/api/v1/sales");
+        request.setServletPath("/api/v1/sales");
+        when(jwtService.extractStoreId("tok")).thenReturn(null);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        jwtAuthenticationFilter.doFilterInternal(request, response, filterChain);
+
+        assertEquals(403, response.getStatus());
+        assertTrue(response.getContentAsString().contains("\"error\":\"StoreOnboardingRequired\""));
+        verify(filterChain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    void doFilterInternal_AdministratorWithoutStore_CanCreateTheStore() throws ServletException, IOException {
+        MockHttpServletRequest request = requestOf("owner", "ADMINISTRATOR", "ACTIVE", "POST", "/api/v1/stores");
+        request.setServletPath("/api/v1/stores");
+        when(jwtService.extractStoreId("tok")).thenReturn(null);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        jwtAuthenticationFilter.doFilterInternal(request, response, filterChain);
+
+        assertEquals(200, response.getStatus());
+        verify(filterChain).doFilter(request, response);
+    }
+
+
     @Test
     void doFilterInternal_NoTokenPresent_ContinuesChainWithoutAuthentication() throws ServletException, IOException {
         MockHttpServletRequest request = new MockHttpServletRequest();

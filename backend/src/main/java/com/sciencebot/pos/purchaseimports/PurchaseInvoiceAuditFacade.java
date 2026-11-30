@@ -5,6 +5,12 @@ public interface PurchaseInvoiceAuditFacade {
 
     record PhotoContent(byte[] content, String contentType) {}
 
+    record Summary(Long purchaseId, String supplierName, String invoiceNumber, java.math.BigDecimal totalAmount,
+            String confirmedBy, java.time.LocalDateTime confirmedAt) {}
+
+    /** Purchases registered from photos, newest first. */
+    org.springframework.data.domain.Page<Summary> list(org.springframework.data.domain.Pageable pageable);
+
     PurchaseInvoiceAuditDto getByPurchase(Long purchaseId);
 
     PhotoContent loadPhoto(Long purchaseId, int position);

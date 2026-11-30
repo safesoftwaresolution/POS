@@ -129,6 +129,8 @@ class InvoiceConfirmationFlowTest {
         assertThat(audit.reading()).contains("A1");
         assertThat(audit.confirmed()).contains("Gaseosa");
         assertThat(audits.loadPhoto(purchase.id(), 0).content()).isEqualTo(photos().getFirst().content());
+        assertThat(audits.list(Pageable.ofSize(5))).singleElement()
+                .satisfies(summary -> assertThat(summary.purchaseId()).isEqualTo(purchase.id()));
     }
 
     @Test

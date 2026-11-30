@@ -86,6 +86,7 @@ class PurchaseInvoiceAccessTest {
         void supervisor_cannotSeeTheEvidence() throws Exception {
             fetch().andExpect(status().isForbidden());
             mockMvc.perform(get("/api/v1/purchase-invoices/5")).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/purchase-invoices")).andExpect(status().isForbidden());
             verifyNoInteractions(audits);
         }
 

@@ -8,4 +8,7 @@ import java.util.Optional;
 public interface PurchaseInvoiceAuditRepository extends JpaRepository<PurchaseInvoiceAudit, Long> {
 
     Optional<PurchaseInvoiceAudit> findByStoreIdAndPurchaseId(Long storeId, Long purchaseId);
+
+    org.springframework.data.domain.Page<PurchaseInvoiceAudit> findByStoreIdOrderByIdDesc(Long storeId,
+            org.springframework.data.domain.Pageable pageable);
 }

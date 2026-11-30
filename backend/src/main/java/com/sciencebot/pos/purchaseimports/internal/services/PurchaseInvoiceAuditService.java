@@ -20,14 +20,26 @@ class PurchaseInvoiceAuditService implements PurchaseInvoiceAuditFacade {
 
     private final PurchaseInvoiceAuditRepository audits;
     private final PrivateStorageFacade storage;
+    private final com.sciencebot.pos.purchases.PurchaseFacade purchases;
     private final TransactionTemplate transaction;
 
     PurchaseInvoiceAuditService(PurchaseInvoiceAuditRepository audits, PrivateStorageFacade storage,
-            PlatformTransactionManager transactionManager) {
+            com.sciencebot.pos.purchases.PurchaseFacade purchases, PlatformTransactionManager transactionManager) {
+        this.purchases = purchases;
         this.audits = audits;
         this.storage = storage;
         this.transaction = new TransactionTemplate(transactionManager);
         this.transaction.setReadOnly(true);
+    }
+
+    @Override
+    public org.springframework.data.domain.Page<Summary> list(org.springframework.data.domain.Pageable pageable) {
+        Long storeId = requireStore();
+        return transaction.execute(status -> audits.findByStoreIdOrderByIdDesc(storeId, pageable).map(audit -> {
+            var purchase = purchases.getById(audit.getPurchaseId()).orElseThrow();
+            return new Summary(audit.getPurchaseId(), purchase.supplierName(), purchase.invoiceNumber(),
+                    purchase.totalAmount(), audit.getConfirmedBy(), audit.getConfirmedAt());
+        }));
     }
 
     @Override
@@ -63,12 +75,16 @@ class PurchaseInvoiceAuditService implements PurchaseInvoiceAuditFacade {
         return new PhotoContent(content, photo.getContentType());
     }
 
-    private PurchaseInvoiceAudit require(Long purchaseId) {
+    private static Long requireStore() {
         Long storeId = TenantContext.getStoreId();
         if (storeId == null) {
             throw new IllegalStateException("No hay un local activo en el contexto de la solicitud");
         }
-        return audits.findByStoreIdAndPurchaseId(storeId, purchaseId)
+        return storeId;
+    }
+
+    private PurchaseInvoiceAudit require(Long purchaseId) {
+        return audits.findByStoreIdAndPurchaseId(requireStore(), purchaseId)
                 .orElseThrow(() -> new EntityNotFoundException("La compra no tiene fotos de factura"));
     }
 }

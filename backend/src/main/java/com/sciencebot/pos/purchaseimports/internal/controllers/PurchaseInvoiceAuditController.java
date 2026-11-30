@@ -25,6 +25,16 @@ class PurchaseInvoiceAuditController {
         this.audits = audits;
     }
 
+    @GetMapping
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Compras registradas desde fotos, de la más reciente a la más antigua")
+    org.springframework.data.domain.Page<PurchaseInvoiceAuditFacade.Summary> list(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "10") int size) {
+        return audits.list(org.springframework.data.domain.PageRequest.of(Math.max(page, 0),
+                Math.min(Math.max(size, 1), 50)));
+    }
+
     @GetMapping("/{purchaseId}")
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     @Operation(summary = "Auditoría de una compra registrada desde fotos")

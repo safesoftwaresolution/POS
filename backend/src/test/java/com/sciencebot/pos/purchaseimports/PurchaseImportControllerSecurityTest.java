@@ -71,6 +71,28 @@ class PurchaseImportControllerSecurityTest {
     }
 
     @Test
+    @WithMockUser(roles = "ADMINISTRATOR")
+    void aCostRuleThatIsMissingOrMisspelled_isRejectedInsteadOfBecomingFalse() throws Exception {
+        for (String body : new String[] {"{}", "{\"costIncludesTaxes\":true}", "{\"costIncludesTax\":null}"}) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .put("/api/v1/purchase-imports/settings")
+                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(imports, never()).saveSettings(any());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMINISTRATOR")
+    void confirmingWithoutAnIdempotencyKey_isABadRequest() throws Exception {
+        mockMvc.perform(multipart("/api/v1/purchase-imports/confirm")
+                        .file(new MockMultipartFile("invoice", "", "application/json", "{}".getBytes()))
+                        .file(photo()))
+                .andExpect(status().isBadRequest());
+        verify(imports, never()).confirm(any(), any(), any());
+    }
+
+    @Test
     @WithMockUser(roles = "SELLER")
     void seller_isForbidden() throws Exception {
         mockMvc.perform(multipart("/api/v1/purchase-imports/read").file(photo()))

@@ -70,6 +70,10 @@ class PurchaseImportController {
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     @Operation(summary = "Cambiar la regla de costo", description = "Solo afecta las compras nuevas.")
     PurchaseImportSettingsDto saveSettings(@RequestBody PurchaseImportSettingsDto settings) {
+        // A missing or misspelled field must not silently become "without VAT".
+        if (settings.costIncludesTax() == null) {
+            throw new IllegalArgumentException("Indica si el costo incluye IVA (costIncludesTax)");
+        }
         return imports.saveSettings(settings);
     }
 
@@ -89,6 +93,11 @@ class PurchaseImportController {
                     + "ya está registrada. No guarda nada.")
     InvoiceMatchDto match(@RequestBody MatchInvoiceCommand command) {
         return imports.match(command);
+    }
+
+    @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
+    ResponseEntity<Map<String, String>> missingHeader() {
+        return ResponseEntity.badRequest().body(Map.of("message", "Falta el header Idempotency-Key"));
     }
 
     @ExceptionHandler(InvoiceReaderException.class)

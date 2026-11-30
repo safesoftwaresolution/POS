@@ -69,6 +69,12 @@ public class StorePurgeDao {
         return total;
     }
 
+    /** Compras registradas desde fotos: sus fotos y registros son evidencia de auditoría y la aplicación no los borra. */
+    public long countPurchaseInvoiceEvidence(Long storeId) {
+        return jdbcClient.sql("SELECT COUNT(*) FROM purchase_invoice_audits WHERE store_id = :storeId")
+                .param("storeId", storeId).query(Long.class).single();
+    }
+
     /** Facturas electrónicas ya validadas ante la DIAN: son documentos fiscales y deben conservarse. */
     public long countValidatedInvoices(Long storeId) {
         return jdbcClient.sql("SELECT COUNT(*) FROM electronic_invoices WHERE store_id = :storeId AND status = 'VALIDATED'")
@@ -101,6 +107,8 @@ public class StorePurgeDao {
         delete("DELETE FROM inventory_movements WHERE store_id = :storeId", storeId);
         delete("DELETE FROM sales WHERE store_id = :storeId", storeId);
         delete("DELETE FROM purchases WHERE store_id = :storeId", storeId);
+        // Antes que productos y proveedores, a los que apuntan las equivalencias.
+        delete("DELETE FROM purchase_line_aliases WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
         delete("DELETE FROM products WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_subcategories WHERE store_id = :storeId", storeId);
@@ -128,6 +136,7 @@ public class StorePurgeDao {
         delete("DELETE FROM store_billing_config WHERE store_id = :storeId", storeId);
         delete("DELETE FROM billing_company_profile WHERE store_id = :storeId", storeId);
         delete("DELETE FROM settings WHERE id = :storeId", storeId);
+        delete("DELETE FROM purchase_import_settings WHERE store_id = :storeId", storeId);
         delete("DELETE FROM stores WHERE id = :storeId", storeId);
     }
 

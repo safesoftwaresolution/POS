@@ -5,6 +5,7 @@ import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand.Item;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand.NewProduct;
+import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand.NewSupplier;
 import com.sciencebot.pos.purchaseimports.InvoiceDraftDto;
 import com.sciencebot.pos.purchaseimports.InvoicePhoto;
 import com.sciencebot.pos.purchaseimports.internal.entities.InvoiceEvidencePhoto;
@@ -20,6 +21,8 @@ import com.sciencebot.pos.purchases.CreatePurchaseItemCommand;
 import com.sciencebot.pos.purchases.PurchaseDto;
 import com.sciencebot.pos.purchases.PurchaseFacade;
 import com.sciencebot.pos.storage.PrivateStorageFacade;
+import com.sciencebot.pos.suppliers.CreateSupplierCommand;
+import com.sciencebot.pos.suppliers.SupplierFacade;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -58,12 +61,16 @@ class InvoiceConfirmationService {
     private final PurchaseInvoiceAuditRepository audits;
     private final PurchaseLineAliasRepository aliases;
     private final OrphanInvoiceFileRepository orphans;
+    private final InvoiceMatcher matcher;
+    private final SupplierFacade suppliers;
     private final TransactionTemplate transaction;
 
     InvoiceConfirmationService(ReadingTokens tokens, ImportSettings settings, ProductFacade products,
             PurchaseFacade purchases, PrivateStorageFacade storage, PurchaseInvoiceAuditRepository audits,
             PurchaseLineAliasRepository aliases, OrphanInvoiceFileRepository orphans,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager, InvoiceMatcher matcher, SupplierFacade suppliers) {
+        this.matcher = matcher;
+        this.suppliers = suppliers;
         this.tokens = tokens;
         this.settings = settings;
         this.products = products;
@@ -103,10 +110,8 @@ class InvoiceConfirmationService {
         }
         List<PricedItem> priced = price(command, costIncludesTax);
         String invoiceNumber = invoiceNumber(command.invoiceNumber());
-        if (command.supplierId() == null) {
-            throw new IllegalArgumentException("El proveedor es obligatorio");
-        }
-        if (invoiceNumber != null
+        validateSupplier(command);
+        if (invoiceNumber != null && command.supplierId() != null
                 && purchases.findBySupplierInvoice(command.supplierId(), invoiceNumber).isPresent()) {
             throw new IllegalStateException("Esta factura ya está registrada para el proveedor");
         }
@@ -130,6 +135,7 @@ class InvoiceConfirmationService {
         if (purchases.findByIdempotencyKey(key).isPresent()) {
             throw new IllegalStateException("La clave de idempotencia ya se usó en otra compra");
         }
+        Long supplierId = command.supplierId() != null ? command.supplierId() : createSupplier(command.newSupplier());
         var lines = new ArrayList<CreatePurchaseItemCommand>();
         var remembered = new LinkedHashMap<String, Map.Entry<Long, Integer>>();
         for (PricedItem line : priced) {
@@ -143,8 +149,8 @@ class InvoiceConfirmationService {
             }
         }
         PurchaseDto purchase = purchases.registerPurchase(
-                new CreatePurchaseCommand(command.supplierId(), invoiceNumber, lines), key);
-        remember(storeId, command.supplierId(), remembered);
+                new CreatePurchaseCommand(supplierId, invoiceNumber, lines), key);
+        remember(storeId, supplierId, remembered);
 
         var audit = new PurchaseInvoiceAudit();
         audit.setStoreId(storeId);
@@ -160,7 +166,32 @@ class InvoiceConfirmationService {
 
     private static ConfirmInvoiceCommand withoutToken(ConfirmInvoiceCommand command) {
         return new ConfirmInvoiceCommand(null, command.supplierId(), command.invoiceNumber(),
-                command.costIncludesTax(), command.amountsIncludeTax(), command.invoiceDiscount(), command.items());
+                command.costIncludesTax(), command.amountsIncludeTax(), command.invoiceDiscount(), command.items(),
+                command.newSupplier());
+    }
+
+    /** Either an existing supplier or the complete data of one that does not look registered yet. */
+    private void validateSupplier(ConfirmInvoiceCommand command) {
+        NewSupplier supplier = command.newSupplier();
+        if ((command.supplierId() == null) == (supplier == null)) {
+            throw new IllegalArgumentException("Elige un proveedor o crea uno nuevo");
+        }
+        if (supplier == null) {
+            return;
+        }
+        if (isBlank(supplier.companyName()) || isBlank(supplier.taxId()) || supplier.companyName().strip().length() > 100
+                || supplier.taxId().strip().length() > 50) {
+            throw new IllegalArgumentException("El proveedor nuevo necesita nombre (hasta 100) y NIT (hasta 50)");
+        }
+        matcher.alreadyRegistered(supplier.companyName(), supplier.taxId()).ifPresent(found -> {
+            throw new IllegalStateException("Ya existe el proveedor \"" + found.companyName() + "\""
+                    + (found.active() ? ": elígelo en la lista" : ", pero está inactivo"));
+        });
+    }
+
+    private Long createSupplier(NewSupplier supplier) {
+        return suppliers.createSupplier(new CreateSupplierCommand(supplier.companyName().strip(),
+                supplier.taxId().strip(), null, null, null, null)).id();
     }
 
     /** The stock of a new product comes only from the purchase, so it is born with none. */

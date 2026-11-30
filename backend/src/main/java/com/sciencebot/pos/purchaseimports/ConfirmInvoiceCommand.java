@@ -18,8 +18,13 @@ public record ConfirmInvoiceCommand(
         Boolean amountsIncludeTax,
         @Schema(description = "Descuento de toda la factura, todavía no restado de las líneas; se reparte entre ellas")
         BigDecimal invoiceDiscount,
-        List<Item> items
+        List<Item> items,
+        @Schema(description = "Proveedor que se crea con esta compra; se envía en lugar de supplierId")
+        NewSupplier newSupplier
 ) {
+    /** A supplier that does not exist yet. It is only saved if the whole confirmation is. */
+    public record NewSupplier(String companyName, String taxId) {}
+
     /**
      * Quantities are decimals on purpose: a fraction must be rejected, not truncated while parsing.
      *

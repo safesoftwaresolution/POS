@@ -226,7 +226,7 @@ class InvoiceConfirmationFlowTest {
         var item = newProduct("N-10", "Sal", "5000", "1", "1", "100");
 
         assertThatThrownBy(() -> imports.confirm(new ConfirmInvoiceCommand(reading.readingToken() + "x", supplierId,
-                "A1", true, true, null, List.of(item)), photos(), key()))
+                "A1", true, true, null, List.of(item), null), photos(), key()))
                 .isInstanceOf(IllegalArgumentException.class);
         long other = STORES.incrementAndGet();
         access.set(other, true);
@@ -275,6 +275,87 @@ class InvoiceConfirmationFlowTest {
                 .isInstanceOf(jakarta.persistence.EntityNotFoundException.class);
     }
 
+    @Test
+    void createsTheNewSupplierWithThePurchase_andRemembersItsLines() {
+        var purchase = imports.confirm(withNewSupplier("Luchos Distribuciones", "901043766-6",
+                newProduct("S-1", "Chocolatina", "2000", "1", "50", "41000")), photos(), key());
+
+        var created = suppliers.getById(purchase.supplierId()).orElseThrow();
+        assertThat(created.companyName()).isEqualTo("Luchos Distribuciones");
+        assertThat(created.taxId()).isEqualTo("901043766-6");
+        var match = imports.match(new MatchInvoiceCommand(null, "otro nombre", "901.043.766", null,
+                List.of("Línea Chocolatina")));
+        assertThat(match.supplierId()).isEqualTo(created.id());
+        assertThat(match.lines().getFirst().unitsPerPackage()).isEqualTo(50);
+    }
+
+    @Test
+    void doesNotKeepTheNewSupplierWhenTheConfirmationFails() {
+        long before = supplierCount();
+
+        assertThatThrownBy(() -> imports.confirm(withNewSupplier("Efímero", "800111222-3",
+                existing(999_999L, "1", "1", "100")), photos(), key()))
+                .isInstanceOf(RuntimeException.class);
+
+        assertThat(supplierCount()).isEqualTo(before);
+    }
+
+    @Test
+    void aResendDoesNotCreateTheSupplierTwice() {
+        var command = withNewSupplier("Una vez", "800999111-2",
+                newProduct("S-2", "Sal", "5000", "1", "1", "100"));
+        String key = key();
+        var first = imports.confirm(command, photos(), key);
+        long after = supplierCount();
+
+        assertThat(imports.confirm(command, photos(), key).id()).isEqualTo(first.id());
+        assertThat(supplierCount()).isEqualTo(after);
+    }
+
+    @Test
+    void refusesToDuplicateASupplierKnownByTaxIdOrName() {
+        var item = newProduct("S-3", "Sal", "5000", "1", "1", "100");
+        suppliers.createSupplier(new CreateSupplierCommand("Lácteos del Valle", "900555444-1",
+                null, null, null, null));
+        long before = supplierCount();
+
+        for (var command : List.of(withNewSupplier("Otro nombre", "900.555.444", item),
+                withNewSupplier("LACTEOS DEL VALLE", "111222333-4", item))) {
+            assertThatThrownBy(() -> imports.confirm(command, photos(), key()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Lácteos del Valle");
+        }
+        assertThat(supplierCount()).isEqualTo(before);
+        verify(storage, never()).store(any(), anyString(), anyString());
+    }
+
+    @Test
+    void needsExactlyOneSupplier_andTheCompleteDataOfANewOne() {
+        var reading = imports.read(photos());
+        var item = newProduct("S-4", "Sal", "5000", "1", "1", "100");
+        var newSupplier = new ConfirmInvoiceCommand.NewSupplier("Nuevo", "800123123-1");
+
+        for (var command : List.of(
+                new ConfirmInvoiceCommand(reading.readingToken(), supplierId, "A1", true, false, null,
+                        List.of(item), newSupplier),
+                new ConfirmInvoiceCommand(reading.readingToken(), null, "A1", true, false, null,
+                        List.of(item), null),
+                new ConfirmInvoiceCommand(reading.readingToken(), null, "A1", true, false, null,
+                        List.of(item), new ConfirmInvoiceCommand.NewSupplier("Sin NIT", " ")))) {
+            assertThatThrownBy(() -> imports.confirm(command, photos(), key()))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    private ConfirmInvoiceCommand withNewSupplier(String name, String taxId, Item item) {
+        return new ConfirmInvoiceCommand(imports.read(photos()).readingToken(), null, "A1", true, false, null,
+                List.of(item), new ConfirmInvoiceCommand.NewSupplier(name, taxId));
+    }
+
+    private long supplierCount() {
+        return suppliers.searchSuppliers(null, Pageable.ofSize(100)).getTotalElements();
+    }
+
     private PurchaseDto confirm(InvoiceDraftDto reading, String number, String key, Item... items) {
         return confirm(reading, number, key, true, null, items);
     }
@@ -287,7 +368,7 @@ class InvoiceConfirmationFlowTest {
     private ConfirmInvoiceCommand command(InvoiceDraftDto reading, String number, boolean rule,
             BigDecimal invoiceDiscount, Item... items) {
         return new ConfirmInvoiceCommand(reading.readingToken(), supplierId, number, rule, false, invoiceDiscount,
-                new ArrayList<>(List.of(items)));
+                new ArrayList<>(List.of(items)), null);
     }
 
     private static Item newProduct(String code, String name, String salePrice, String quantity, String units,

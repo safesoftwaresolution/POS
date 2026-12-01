@@ -89,7 +89,8 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
                 user.isActive() && user.isEmailVerified(),
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole())),
                 user.getStoreId(),
-                storeStatusOf(user.getStoreId())
+                storeStatusOf(user.getStoreId()),
+                user.getId()
         );
     }
 

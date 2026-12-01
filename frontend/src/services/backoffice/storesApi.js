@@ -47,6 +47,15 @@ export async function getPlansApi() {
   return await fetchApi('/backoffice/plans');
 }
 
+// Reemplaza todo el contenido editable del plan (el código no cambia): nombre, usuarios adicionales, precios,
+// documentos por año, facturación incluida y paquetes. `null` deja un precio o los documentos sin definir.
+export async function updatePlanApi(code, plan) {
+  return await fetchApi(`/backoffice/plans/${encodeURIComponent(code)}`, {
+    method: 'PUT',
+    body: JSON.stringify(plan),
+  });
+}
+
 export async function getStorePlanUsageApi() {
   return await fetchApi('/backoffice/store-plan-usage');
 }

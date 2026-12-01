@@ -402,6 +402,89 @@
       "assigned_to": null,
       "completed_at": "2026-10-24",
       "notes": "Hecho con Claude Code fuera del protocolo Leader→Implementer→Reviewer→Committer. Pendientes señalados en _roadmap.md: importar CSV, UNIQUE globales de V1 en PostgreSQL y el rollback-only del InventoryMapper."
+    },
+    {
+      "id": "FEAT-032",
+      "title": "Planes: precios en el catálogo y página Mi plan",
+      "description": "Paso 1 del diseño de suscripciones por local (el plan se cobra por local, decisión del usuario 2026-11-27). V49 agrega a `plans` precio mensual y anual en COP (opcionales: sin precio = 'por definir'). El SUPER_ADMIN edita los precios desde el back office y el ADMINISTRATOR ve en una página 'Mi plan' su plan actual, los usuarios activos que usa frente al tope y el catálogo con precios. Solo lectura para el local: sin solicitud de cambio ni pagos (pasos 2 y 3).",
+      "acceptance_criteria": [
+        "V49 agrega las columnas de precio sin tocar los límites ni el plan de ningún local; probado con Flyway sobre H2",
+        "GET /api/v1/backoffice/plans devuelve los precios (null si no están definidos)",
+        "Solo SUPER_ADMIN puede editar los precios de un plan; un precio negativo responde 400 y un plan inexistente 404",
+        "GET /api/v1/stores/me/plans devuelve el plan actual del local del llamador y el catálogo ordenado; solo ADMINISTRATOR (otros roles 403)",
+        "La página Mi plan solo la ve el ADMINISTRATOR (ruta y enlace del menú) y muestra el plan actual, el uso de usuarios y los precios en COP o 'Precio por definir'",
+        "Documentación actualizada: spec de stores, _database-schema.md y _roadmap.md"
+      ],
+      "status": "done",
+      "assigned_to": "implementer",
+      "notes": "Rama feat/store-plans-catalog desde develop. Pasos siguientes del diseño: solicitudes de plan con aprobación manual en back office y vencimientos (paso 2), proveedor de pago (paso 3). Supuesto abierto: BASIC es el plan gratuito al que cae un local que no paga. Aprobado por el Reviewer en el recheck del rechazo 1 (bloqueantes: tests de validación de ambos precios y de la ruta solo para locales ACTIVE). Avisos abiertos: la respuesta del PUT conserva la escala enviada; el modal redondea centavos al volver a guardar; sin test de frontend para ocultar la página por rol.",
+      "completed_at": "2026-11-28"
+    },
+    {
+      "id": "FEAT-033",
+      "title": "Suscripciones por local: prueba, solicitudes de plan, vencimientos y solo lectura",
+      "description": "Paso 2 del diseño de suscripciones. Cada local tiene su suscripción: prueba de 8 días desde la aprobación, gracia de 3 días y luego solo lectura (el plan Básico se cobra). El ADMINISTRATOR solicita un plan desde Mi plan y el SUPER_ADMIN lo aprueba con la referencia del pago recibido por fuera. Especificación completa y tareas T1–T5 en odd/tasks/store-subscriptions.md.",
+      "acceptance_criteria": [
+        "Un local aprobado arranca en prueba de 8 días; los locales existentes quedan en cortesía sin vencimiento (V50, probado con Flyway sobre H2)",
+        "El estado efectivo (TRIALING, ACTIVE, PAST_DUE, READ_ONLY) se calcula con un Clock inyectable según el fin del período y 3 días de gracia",
+        "Un local en solo lectura recibe 403 SubscriptionReadOnly en toda escritura fuera de la lista permitida; las lecturas y Mi plan siguen funcionando; un error en la comprobación responde 503",
+        "El ADMINISTRATOR solicita y cancela una solicitud; el SUPER_ADMIN la aprueba con referencia de pago (cambia el plan y abre un período) o la rechaza con motivo; dos aprobaciones simultáneas no abren dos períodos",
+        "Cada cambio queda en subscription_events y el local recibe avisos dentro de la app",
+        "Frontend: aviso global de prueba, gracia y solo lectura; solicitud desde Mi plan; bandeja y período manual en el back office",
+        "Documentación: spec del módulo subscriptions, _index.md, _database-schema.md y _security.md"
+      ],
+      "status": "pending",
+      "assigned_to": "implementer",
+      "notes": "Rama feat/store-subscriptions desde develop (ee22cc4), sin commit. PAUSADA 2026-11-30 a pedido del usuario. T1 y T3 aprobadas por el Reviewer; T2, T4 y T5 implementadas, falta la revisión final. Para retomar ver la sección Tasks y el Log de odd/tasks/store-subscriptions.md. Supuestos A1–A6 en ese documento."
+    },
+    {
+      "id": "FEAT-034",
+      "title": "Hotfix: el bloqueo de local no activo decide sobre la ruta decodificada",
+      "description": "JwtAuthenticationFilter.isStoreSetupPath (y isOnboardingPath, isAuthPath) leen request.getRequestURI() crudo: una ruta con letras codificadas en el prefijo (POST /%61pi/v1/customers, /ap%69/v1/...) no empieza literalmente por /api/ y queda exenta del 403 StoreNotActive, mientras Tomcat, StrictHttpFirewall y Spring MVC la decodifican y la despachan al handler real (reproducido: un local SUSPENDED creó un cliente con 201). El filtro debe decidir sobre la ruta decodificada que se despacha, sin cambiar qué rutas decodificadas quedan exentas hoy.",
+      "acceptance_criteria": [
+        "isStoreSetupPath, isOnboardingPath e isAuthPath comparan la ruta decodificada dentro de la aplicación (un helper pequeño y con nombre, p. ej. dispatchedPath(request)), no getRequestURI()",
+        "Test unitario en JwtAuthenticationFilterTest: local no ACTIVE con /%61pi/v1/customers y /ap%69/v1/customers recibe 403 StoreNotActive (rojo antes del fix)",
+        "Test @SpringBootTest con MockMvc y post(URI.create(\"/%61pi/v1/customers\")) para un local SUSPENDED: 403 StoreNotActive y ningún cliente creado (rojo antes del fix)",
+        "Los tests existentes del filtro siguen en verde; las rutas exentas decodificadas no cambian",
+        "backend/docs/_security.md (Local no activo) dice que se compara la ruta decodificada"
+      ],
+      "status": "done",
+      "assigned_to": "implementer",
+      "completed_at": "2026-11-30",
+      "notes": "Aprobado por el Reviewer sin bloqueantes (RED reproducido: 200/201 con el filtro de develop; GREEN 36+1; suite completa 1376 tests, 0 fallos, 1 omitido). Rama fix/store-status-decoded-path desde develop (ee22cc4). FEAT-033 lo usa la rama feat/store-subscriptions (sin commitear), por eso este hotfix toma FEAT-034. Esa rama tiene la misma falla en isAllowedWhileReadOnly y la corrige aparte; al fusionar ambas, reusar el mismo helper. TenantContext y la máquina de estados del local no cambian."
+    },
+    {
+      "id": "FEAT-035",
+      "title": "Catálogo de 4 planes editable: nombre, precio, documentos, facturación y paquetes",
+      "description": "Los planes pasan a ser Emprendedor, Negocio, Profesional y Empresa (imagen de precios de PosBento) y el SUPER_ADMIN edita de cada uno nombre, precio, usuarios, documentos por año, si incluye facturación y los paquetes adicionales. Solo catálogo: no cuenta ni bloquea documentos electrónicos. Especificación S1–S9 y tareas U1–U2 en odd/tasks/store-plan-catalog.md.",
+      "acceptance_criteria": [
+        "V51 renombra BASIC, STANDARD y PRO a Emprendedor, Negocio y Profesional, inserta ENTERPRISE (Empresa), siembra documentos, facturación y paquetes de la imagen, escribe los precios mensuales solo donde están en NULL y no cambia el plan de ningún local (probado con Flyway sobre H2)",
+        "GET /backoffice/plans y GET /stores/me/plans devuelven includedDocumentsPerYear, billingIncluded y extraPacks",
+        "PUT /backoffice/plans/{code} (solo SUPER_ADMIN) reemplaza nombre, usuarios, precios, documentos, facturación y paquetes; datos inválidos responden 400 y un plan inexistente 404",
+        "El editor del back office permite cambiar todos esos campos y agregar o quitar paquetes; Mi plan muestra documentos, facturación y paquetes de cada plan",
+        "La facturación DIAN no cambia: los documentos incluidos y los paquetes no cuentan ni bloquean emisiones",
+        "Documentación actualizada: spec de stores, _database-schema.md, _roadmap.md y CLAUDE.md (siguiente migración libre V52)"
+      ],
+      "status": "done",
+      "assigned_to": "implementer",
+      "notes": "Rama feat/plan-catalog desde origin/develop (fb8ee8f). Supuestos A1–A4 en el documento del feature. Aprobado por el Reviewer tras un rechazo (PUT concurrentes del mismo plan devolvían 500; corregido con bloqueo de fila y borrado masivo de paquetes). Suites: backend 1613, frontend 304, lint y build. No probado en PostgreSQL ni en el navegador por el Leader (el usuario probó en su instancia). Pendiente de decisión: la referencia de pago de las solicitudes sigue obligatoria y sin validar (opciones: opcional o aviso por duplicados).",
+      "completed_at": "2026-12-01"
+    },
+    {
+      "id": "FEAT-036",
+      "title": "Aviso por referencia de pago repetida al aprobar una solicitud de plan",
+      "description": "Al aprobar una solicitud de plan, el back office avisa si la referencia de pago (texto libre, obligatoria) ya se usó en otra solicitud aprobada. Es un aviso: no bloquea ni agrega validaciones. Pedido del usuario: \"Aviso por duplicados\" (respuesta a si la referencia de pago debía dejarse opcional o avisar por duplicados).",
+      "acceptance_criteria": [
+        "GET /api/v1/backoffice/plan-requests/reference-matches?reference=X (solo SUPER_ADMIN) devuelve las solicitudes APROBADAS cuya referencia coincide ignorando mayúsculas y espacios en los extremos (local, plan, ciclo, fecha de aprobación); una referencia en blanco responde 400; sin coincidencias devuelve lista vacía",
+        "El modal de aprobar muestra un aviso con esas coincidencias y exige una segunda confirmación explícita para aprobar igual; sin coincidencias aprueba como hoy",
+        "Aprobar con una referencia repetida sigue permitido y deja en el evento REQUEST_APPROVED una marca de referencia repetida",
+        "Sin migración: la comparación es sobre plan_requests.payment_reference ya existente",
+        "Documentación actualizada: spec de subscriptions"
+      ],
+      "status": "done",
+      "assigned_to": "implementer",
+      "notes": "Rama feat/payment-reference-warning desde origin/develop (e7ddba7). Cambio aditivo y de solo lectura: sin migración, sin cambio de contrato existente. Aprobado por el Reviewer sin bloqueantes (10 mutaciones detectadas; traza en vivo con coincidencias, comodines, inyección y aprobación no bloqueada). Backend 1628 tests, frontend 310, lint y build. No verificado: PostgreSQL (el plegado de mayúsculas no ASCII de lower() depende de la base; el peor caso es un aviso que no sale) ni el navegador. Conocido: dos aprobaciones simultáneas de locales distintos con la misma referencia pueden no verse.",
+      "completed_at": "2026-12-01"
     }
   ]
 }

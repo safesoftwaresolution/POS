@@ -1,4 +1,4 @@
--- V51__Store_Documents_Private_Storage.sql
+-- V54__Store_Documents_Private_Storage.sql
 -- Los documentos KYC pasan a un bucket privado: los nuevos guardan solo la clave del objeto. La URL pública de
 -- los ya subidos se conserva; la clave la completa el job de reubicación después de verificar cada copia.
 ALTER TABLE store_documents ADD COLUMN document_key VARCHAR(500);

@@ -1,4 +1,4 @@
--- V50__Purchase_Invoice_Audit.sql
+-- V53__Purchase_Invoice_Audit.sql
 -- Compras desde fotos: regla de costo por local y evidencia de cada compra confirmada. Solo crea tablas nuevas.
 CREATE TABLE purchase_import_settings (
     store_id BIGINT PRIMARY KEY,

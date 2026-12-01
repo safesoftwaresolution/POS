@@ -4,10 +4,13 @@ import com.sciencebot.pos.stores.*;
 import com.sciencebot.pos.stores.internal.entities.StoreCategoryEntity;
 import com.sciencebot.pos.stores.internal.entities.StoreDocumentEntity;
 import com.sciencebot.pos.stores.internal.entities.PlanEntity;
+import com.sciencebot.pos.stores.internal.entities.PlanExtraPack;
 import com.sciencebot.pos.stores.internal.entities.StoreEntity;
 import com.sciencebot.pos.stores.internal.entities.StoreStatusAuditEntity;
 import com.sciencebot.pos.stores.internal.entities.StoreUserAuditEntity;
+import com.sciencebot.pos.stores.internal.mappers.PlanMapper;
 import com.sciencebot.pos.stores.internal.mappers.StoreMapper;
+import com.sciencebot.pos.stores.internal.repositories.PlanExtraPackRepository;
 import com.sciencebot.pos.stores.internal.repositories.PlanRepository;
 import com.sciencebot.pos.stores.internal.repositories.StoreCategoryRepository;
 import com.sciencebot.pos.stores.internal.repositories.StoreDocumentRepository;
@@ -16,6 +19,7 @@ import com.sciencebot.pos.stores.internal.repositories.StorePurgeDao;
 import com.sciencebot.pos.stores.internal.repositories.StoreStatusAuditQueryDao;
 import com.sciencebot.pos.stores.internal.repositories.StoreStatusAuditRepository;
 import com.sciencebot.pos.stores.internal.repositories.StoreUserAuditRepository;
+import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.notifications.CreateNotificationCommand;
 import com.sciencebot.pos.notifications.NotificationFacade;
 import com.sciencebot.pos.settings.SettingsDto;
@@ -31,6 +35,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +48,9 @@ import java.util.Locale;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -57,6 +64,7 @@ public class StoreServiceImpl implements StoreFacade {
     private final StoreCategoryRepository categoryRepository;
     private final StoreDocumentRepository documentRepository;
     private final StoreMapper storeMapper;
+    private final PlanMapper planMapper;
     private final UserFacade userFacade;
     private final StorageFacade storageFacade;
     private final PrivateStorageFacade privateStorage;
@@ -66,13 +74,16 @@ public class StoreServiceImpl implements StoreFacade {
     private final StorePurgeDao storePurgeDao;
     private final StoreUserAuditRepository storeUserAuditRepository;
     private final PlanRepository planRepository;
+    private final PlanExtraPackRepository planExtraPackRepository;
     private final StoreApprovalMailer approvalMailer;
     private final SettingsFacade settingsFacade;
+    private final ApplicationEventPublisher eventPublisher;
 
     public StoreServiceImpl(StoreRepository storeRepository,
                             StoreCategoryRepository categoryRepository,
                             StoreDocumentRepository documentRepository,
                             StoreMapper storeMapper,
+                            PlanMapper planMapper,
                             UserFacade userFacade,
                             StorageFacade storageFacade,
                             PrivateStorageFacade privateStorage,
@@ -82,12 +93,15 @@ public class StoreServiceImpl implements StoreFacade {
                             StorePurgeDao storePurgeDao,
                             StoreUserAuditRepository storeUserAuditRepository,
                             PlanRepository planRepository,
+                            PlanExtraPackRepository planExtraPackRepository,
                             StoreApprovalMailer approvalMailer,
-                            SettingsFacade settingsFacade) {
+                            SettingsFacade settingsFacade,
+                            ApplicationEventPublisher eventPublisher) {
         this.storeRepository = storeRepository;
         this.categoryRepository = categoryRepository;
         this.documentRepository = documentRepository;
         this.storeMapper = storeMapper;
+        this.planMapper = planMapper;
         this.userFacade = userFacade;
         this.storageFacade = storageFacade;
         this.privateStorage = privateStorage;
@@ -97,8 +111,10 @@ public class StoreServiceImpl implements StoreFacade {
         this.storePurgeDao = storePurgeDao;
         this.storeUserAuditRepository = storeUserAuditRepository;
         this.planRepository = planRepository;
+        this.planExtraPackRepository = planExtraPackRepository;
         this.approvalMailer = approvalMailer;
         this.settingsFacade = settingsFacade;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -229,7 +245,15 @@ public class StoreServiceImpl implements StoreFacade {
         StoreEntity saved = storeRepository.save(entity);
         if (!saved.getStatus().equals(previousStatus)) {
             recordStatusChange(saved, previousStatus, saved.getStatus(), null);
-            if ("PENDING_VERIFICATION".equals(previousStatus) && "ACTIVE".equals(saved.getStatus())) {
+            boolean toActive = "ACTIVE".equals(saved.getStatus());
+            boolean fromPending = "PENDING_VERIFICATION".equals(previousStatus);
+            // Approving is PENDING_VERIFICATION -> ACTIVE, or REJECTED -> ACTIVE directly (also an approval).
+            // Synchronous listeners share this transaction (the subscription trial opens here).
+            if (toActive && (fromPending || "REJECTED".equals(previousStatus))) {
+                eventPublisher.publishEvent(new StoreApprovedEvent(saved.getId(), saved.getName()));
+            }
+            // The approval mail is unchanged: only for a pending store, and it waits for commit.
+            if (toActive && fromPending) {
                 notifyStoreApproved(saved);
             }
         }
@@ -537,9 +561,102 @@ public class StoreServiceImpl implements StoreFacade {
 
     @Override
     public List<PlanDto> listPlans() {
+        Map<String, List<PlanExtraPack>> packsByPlan = planExtraPackRepository.findAllByOrderByPlanCodeAscDocumentsAsc()
+                .stream().collect(Collectors.groupingBy(PlanExtraPack::getPlanCode));
         return planRepository.findAllByOrderBySortOrderAsc().stream()
-                .map(p -> new PlanDto(p.getCode(), p.getName(), p.getMaxAdditionalUsers(), 1 + p.getMaxAdditionalUsers()))
+                .map(plan -> planMapper.toDto(plan, packsByPlan.getOrDefault(plan.getCode(), List.of())))
                 .toList();
+    }
+
+    /**
+     * Reemplaza todo el contenido editable del plan (nombre, usuarios, precios, documentos, facturación y paquetes);
+     * el código y el orden no cambian. Primero se bloquea la fila del plan (las ediciones del mismo plan se serializan);
+     * los paquetes se reemplazan en la misma transacción: un DELETE masivo de los anteriores (se ejecuta al instante)
+     * y luego los nuevos, porque (plan, documentos) es único. No hay tabla de auditoría para catálogos globales:
+     * queda en el log.
+     */
+    @Override
+    @Transactional
+    public PlanDto updatePlan(String planCode, UpdatePlanCommand command) {
+        if (planCode == null || planCode.isBlank()) {
+            throw new EntityNotFoundException("Plan no encontrado: " + planCode);
+        }
+        // The row lock comes first, before anything else of the plan is read: concurrent edits of the same plan
+        // queue here, so each one replaces the content the previous one left (never a mix of two requests).
+        PlanEntity plan = planRepository.findByCodeForUpdate(planCode.trim().toUpperCase())
+                .orElseThrow(() -> new EntityNotFoundException("Plan no encontrado: " + planCode));
+        List<PlanExtraPack> newPacks = validatedPacks(plan.getCode(), command);
+
+        List<PlanExtraPack> previousPacks = planExtraPackRepository.findByPlanCodeOrderByDocumentsAsc(plan.getCode());
+        String previous = describePlan(plan, previousPacks);
+
+        plan.setName(command.name().trim());
+        plan.setMaxAdditionalUsers(command.maxAdditionalUsers());
+        plan.setMonthlyPrice(command.monthlyPrice());
+        plan.setYearlyPrice(command.yearlyPrice());
+        plan.setIncludedDocumentsPerYear(command.includedDocumentsPerYear());
+        plan.setBillingIncluded(command.billingIncluded());
+        PlanEntity saved = planRepository.save(plan);
+
+        planExtraPackRepository.deleteByPlanCode(saved.getCode());
+        planExtraPackRepository.saveAll(newPacks);
+
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        log.info("Plan changed by {}: plan={} before [{}] after [{}]",
+                authentication != null ? authentication.getName() : "system", saved.getCode(),
+                previous, describePlan(saved, newPacks));
+        return planMapper.toDto(saved, newPacks);
+    }
+
+    /** What Bean Validation already checks on the controller, kept here for callers of the facade that skip it. */
+    private static List<PlanExtraPack> validatedPacks(String planCode, UpdatePlanCommand command) {
+        if (command == null || command.name() == null || command.name().isBlank()) {
+            throw new IllegalArgumentException("El nombre del plan es obligatorio");
+        }
+        if (command.name().trim().length() > 50) {
+            throw new IllegalArgumentException("El nombre del plan admite hasta 50 caracteres");
+        }
+        if (command.maxAdditionalUsers() == null || command.billingIncluded() == null) {
+            throw new IllegalArgumentException("El límite de usuarios y si incluye facturación son obligatorios");
+        }
+        List<UpdatePlanCommand.ExtraPack> requested = command.extraPacks() == null ? List.of() : command.extraPacks();
+        for (UpdatePlanCommand.ExtraPack pack : requested) {
+            if (pack == null || pack.documents() == null || pack.price() == null) {
+                throw new IllegalArgumentException("Cada paquete necesita cantidad de documentos y precio");
+            }
+        }
+        if (UpdatePlanCommand.hasRepeatedDocuments(requested)) {
+            throw new IllegalArgumentException("Los paquetes no pueden repetir la cantidad de documentos");
+        }
+        return requested.stream().map(pack -> {
+            PlanExtraPack entity = new PlanExtraPack();
+            entity.setPlanCode(planCode);
+            entity.setDocuments(pack.documents());
+            entity.setPrice(pack.price());
+            return entity;
+        }).toList();
+    }
+
+    private static String describePlan(PlanEntity plan, List<PlanExtraPack> packs) {
+        String packText = packs.stream()
+                .sorted(java.util.Comparator.comparingInt(PlanExtraPack::getDocuments))
+                .map(p -> p.getDocuments() + "x" + p.getPrice())
+                .collect(Collectors.joining(","));
+        return "name=" + plan.getName() + ", maxAdditionalUsers=" + plan.getMaxAdditionalUsers()
+                + ", monthly=" + plan.getMonthlyPrice() + ", yearly=" + plan.getYearlyPrice()
+                + ", documentsPerYear=" + plan.getIncludedDocumentsPerYear()
+                + ", billingIncluded=" + plan.isBillingIncluded() + ", packs=" + packText;
+    }
+
+    @Override
+    public StorePlanCatalogDto getOwnPlanCatalog() {
+        Long storeId = TenantContext.getStoreId();
+        if (storeId == null) {
+            throw new EntityNotFoundException("El usuario no pertenece a un local.");
+        }
+        StoreEntity store = storeRepository.findById(storeId)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + storeId));
+        return new StorePlanCatalogDto(store.getPlanCode(), listPlans());
     }
 
     /**

@@ -5,35 +5,49 @@ import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.sql.SQLException;
+import java.sql.ResultSet;
 import java.sql.Statement;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** V49 adds the memory of which product each supplier invoice line refers to. It only creates a table. */
+/** V49 adds nullable commercial prices to plans; limits and existing rows are untouched. */
 class V49MigrationSqlTest {
 
     private static final String URL = "jdbc:h2:mem:v49_migration_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
 
-    @Test
-    void aStoreRemembersOneProductPerSupplierLine_withAtLeastOneUnit() throws Exception {
-        Flyway.configure().dataSource(URL, "sa", "").locations("classpath:db/migration").target("49").load().migrate();
-
-        try (Connection conn = DriverManager.getConnection(URL, "sa", ""); Statement st = conn.createStatement()) {
-            // Foreign keys are not what this test is about.
-            st.execute("SET REFERENTIAL_INTEGRITY FALSE");
-            st.execute(insert(1, 2, "arroz diana", 24));
-
-            assertThrows(SQLException.class, () -> st.execute(insert(1, 2, "arroz diana", 1)));
-            assertThrows(SQLException.class, () -> st.execute(insert(1, 2, "panela", 0)));
-            st.execute(insert(1, 3, "arroz diana", 1));
-            st.execute(insert(4, 2, "arroz diana", 1));
-        }
+    private static Flyway flyway(String target) {
+        return Flyway.configure().dataSource(URL, "sa", "").locations("classpath:db/migration").target(target).load();
     }
 
-    private static String insert(int store, int supplier, String key, int units) {
-        return "INSERT INTO purchase_line_aliases (store_id, supplier_id, description_key, product_id, "
-                + "units_per_package, updated_at) VALUES (" + store + ", " + supplier + ", '" + key + "', 9, "
-                + units + ", CURRENT_TIMESTAMP)";
+    @Test
+    void plansGetNullableDecimalPriceColumns_andKeepTheirLimits() throws Exception {
+        flyway("48").migrate();
+        flyway("49").migrate();
+
+        try (Connection conn = DriverManager.getConnection(URL, "sa", ""); Statement st = conn.createStatement()) {
+            for (String column : new String[]{"MONTHLY_PRICE", "YEARLY_PRICE"}) {
+                try (ResultSet rs = st.executeQuery("SELECT DATA_TYPE, NUMERIC_PRECISION, NUMERIC_SCALE, IS_NULLABLE "
+                        + "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'PLANS' AND COLUMN_NAME = '" + column + "'")) {
+                    assertTrue(rs.next(), column + " exists");
+                    assertEquals("NUMERIC", rs.getString("DATA_TYPE"), column);
+                    assertEquals(12, rs.getInt("NUMERIC_PRECISION"), column);
+                    assertEquals(2, rs.getInt("NUMERIC_SCALE"), column);
+                    assertEquals("YES", rs.getString("IS_NULLABLE"), column);
+                }
+            }
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT code, max_additional_users, monthly_price, yearly_price FROM plans ORDER BY sort_order")) {
+                int[] expected = {1, 4, 10};
+                for (int limit : expected) {
+                    assertTrue(rs.next());
+                    assertEquals(limit, rs.getInt("max_additional_users"));
+                    assertEquals(null, rs.getBigDecimal("monthly_price"));
+                    assertEquals(null, rs.getBigDecimal("yearly_price"));
+                }
+                assertFalse(rs.next());
+            }
+        }
     }
 }

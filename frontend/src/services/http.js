@@ -50,6 +50,16 @@ function notifyStoreNotActive(error) {
   }
 }
 
+// Aviso para el banner de suscripción: el backend respondió 403 `SubscriptionReadOnly` (el local quedó en solo lectura).
+// El error conserva el mensaje del backend para que cada pantalla lo siga mostrando.
+export const SUBSCRIPTION_READ_ONLY_EVENT = 'subscription:read-only';
+
+function notifySubscriptionReadOnly(error) {
+  if (error?.status === 403 && error.data?.error === 'SubscriptionReadOnly' && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(SUBSCRIPTION_READ_ONLY_EVENT));
+  }
+}
+
 export function getAuthToken() {
   return authToken;
 }
@@ -126,6 +136,7 @@ async function httpError(response) {
   error.status = response.status;
   error.data = errorData;
   notifyStoreNotActive(error);
+  notifySubscriptionReadOnly(error);
   return error;
 }
 

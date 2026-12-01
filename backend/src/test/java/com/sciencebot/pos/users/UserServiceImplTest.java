@@ -53,6 +53,7 @@ class UserServiceImplTest {
 
     private User storeUser(Long storeId) {
         User user = new User();
+        user.setId(7L);
         user.setUsername("seller01");
         user.setPassword("encoded");
         user.setRole("SELLER");
@@ -70,6 +71,7 @@ class UserServiceImplTest {
 
         assertEquals(9L, details.getStoreId());
         assertEquals("SUSPENDED", details.getStoreStatus());
+        assertEquals(7L, details.getUserId());
     }
 
     @Test

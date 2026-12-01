@@ -1,7 +1,7 @@
 <!-- doc-version: 1.8 | last-updated: 2026-11-06 -->
 # Esquema de Base de Datos — Vista Global
 
-Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V51`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
+Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V55`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
 el DDL columna a columna vive en las migraciones y, para los módulos con tablas propias complejas, en su `spec.md`.
 
 ## Diagrama Entidad-Relación
@@ -26,6 +26,9 @@ erDiagram
     STORES ||--o{ ELECTRONIC_CREDIT_NOTES : emite
     STORES ||--o{ ELECTRONIC_DEBIT_NOTES : emite
     STORES ||--o{ PRODUCT_SUBCATEGORIES : define
+    STORES ||--|| STORE_SUBSCRIPTIONS : suscribe
+    STORES ||--o{ SUBSCRIPTION_EVENTS : historial
+    STORES ||--o{ PLAN_REQUESTS : solicita
     USERS ||--o{ PURCHASES : registra
     USERS ||--o{ SALES : registra
     USERS ||--o{ INVENTORY_MOVEMENTS : audita
@@ -85,6 +88,10 @@ erDiagram
 | billing | `electronic_debit_notes` | V19, V38 (`provider_document_id`), V40 (`attempts`, `processing_started_at`) | `reference_code` único global; V40: reserva (lease) de la emisión |
 | billing | `billing_numbering_range` | V38 | Rangos de numeración locales (Alegra): único `(store_id, environment, document, prefix, resolution_number)` |
 | billing | `billing_document_number` | V38 | Libro de números asignados: único por referencia y por `(range_id, number)` |
+| subscriptions | `store_subscriptions` | V50 | PK/FK = `store_id` (una por local); `kind` TRIAL/PAID/COURTESY; `current_period_end` nulo = cortesía sin vencimiento; `last_notified_*` para el job de avisos (T4) |
+| subscriptions | `subscription_events` | V50 | Historial de solo inserción (`event_type`, `detail`, `performed_by`) |
+| stores | `plan_extra_packs` | V51 | Paquetes adicionales de documentos de un plan (solo catálogo); único `(plan_code, documents)`; catálogo global, sin `store_id` |
+| subscriptions | `plan_requests` | V50 | Solicitudes de plan del local; `amount` fijado al solicitar; índices `(status, created_at)` y `(store_id, status)` |
 
 `backoffice` y `storage` no tienen tablas propias (`backoffice` opera sobre `users` y `stores`; `storage` guarda en Cloudflare R2).
 
@@ -139,7 +146,9 @@ Historial inmutable de cambios de estado de un local (`V18__Store_Status_Audit.s
 Índices: `IDX_store_status_audit_store(store_id, created_at)`, `IDX_store_status_audit_status(new_status, created_at)`.
 
 ## Tabla `plans` y columna `stores.plan_code` (módulo stores)
-`V22__Store_Plans.sql`. `plans`: `code` PK (`BASIC`, `STANDARD`, `PRO`), `name`, `max_additional_users` (usuarios activos permitidos además del administrador) y `sort_order`. `stores.plan_code` VARCHAR(20) NOT NULL, `DEFAULT 'BASIC'`, `FK_stores_plan` → `plans(code)`; los locales que ya existían pasaron a `PRO`. En `store_status_audit`, `new_status` admite también `PLAN_CHANGED`.
+`V22__Store_Plans.sql`. `plans`: `code` PK (`BASIC`, `STANDARD`, `PRO` y, desde `V51`, `ENTERPRISE`), `name`, `max_additional_users` (usuarios activos permitidos además del administrador) y `sort_order`. `stores.plan_code` VARCHAR(20) NOT NULL, `DEFAULT 'BASIC'`, `FK_stores_plan` → `plans(code)`; los locales que ya existían pasaron a `PRO`. En `store_status_audit`, `new_status` admite también `PLAN_CHANGED`. `V49__Plan_Prices.sql` agrega `monthly_price` y `yearly_price` (`DECIMAL(12,2)`, nulos: sin valor sembrado, `NULL` = precio aún no definido; sin `CHECK`, se valida en la aplicación). No cambia límites ni `stores.plan_code`.
+
+`V51__Plan_Catalog.sql` (catálogo de 4 planes; solo catálogo: nada de esto cuenta ni bloquea la facturación DIAN): `plans` gana `included_documents_per_year` INT (nulo = sin cupo definido o sin facturación) y `billing_included` BOOLEAN NOT NULL DEFAULT FALSE. Tabla nueva `plan_extra_packs`: `id` BIGSERIAL PK, `plan_code` VARCHAR(20) con FK `FK_plan_extra_packs_plan` → `plans(code)`, `documents` INT (> 0) y `price` DECIMAL(12,2) (≥ 0), único por (`plan_code`, `documents`) (`UQ_plan_extra_packs_plan_documents`); sin `CHECK` (H2 2.4.x): los rangos se validan en la aplicación. Datos: los nombres pasan a Emprendedor (`BASIC`), Negocio (`STANDARD`) y Profesional (`PRO`); se inserta `ENTERPRISE` "Empresa" (`max_additional_users` 20, `sort_order` 4); el precio mensual de la imagen comercial (39.900, 59.900, 89.900 y 129.900) se escribe solo donde `monthly_price` era `NULL` y el anual no se toca; documentos y facturación: Emprendedor `NULL`/falso, Negocio 300/verdadero, Profesional 1.500/verdadero y Empresa 5.000/verdadero; paquetes de 60 documentos por 26.000 y de 140 por 60.000 solo para Negocio y Profesional. No cambia ningún `stores.plan_code` ni los `max_additional_users` de los tres planes existentes.
 
 ## Tabla `store_user_audit` (módulo stores)
 Historial inmutable de asignaciones de usuarios a locales hechas por el SUPER_ADMIN (`V21__Store_User_Audit.sql`). Solo se inserta. Sin FKs a `stores` ni `users`: guarda copia de los datos (`store_name`, `username`, `full_name`, `role`) para sobrevivir a borrados.
@@ -159,6 +168,17 @@ Historial inmutable de asignaciones de usuarios a locales hechas por el SUPER_AD
 ## Columna `billing_store_id` en los documentos de facturación (módulo billing, V47)
 `V47__Billing_Document_Billing_Store.sql` agrega `billing_store_id BIGINT NULL` a `electronic_invoices`, `electronic_credit_notes` y `electronic_debit_notes`: el local de cuya empresa y numeración salió el documento cuando no es el suyo (negocio con NIT compartido, ver `modules/businesses/spec.md`). `NULL` = el propio local, que es lo que tienen todos los documentos existentes. Se fija al reservar la emisión y no cambia. Sin FK a propósito (dato histórico del documento).
 
+## Tablas `store_subscriptions`, `subscription_events` y `plan_requests` (módulo subscriptions, V50)
+`V50__Store_Subscriptions.sql`. Sin `CHECK` (los valores se validan en la aplicación). Fechas `TIMESTAMP` (`LocalDateTime`). El estado efectivo (`TRIALING`, `ACTIVE`, `PAST_DUE`, `READ_ONLY`) **no se guarda**: se calcula al leer. El plan vigente sigue siendo `stores.plan_code`.
+
+| Tabla | Columnas |
+|---|---|
+| `store_subscriptions` | `store_id` BIGINT PK y FK → `stores(id)`; `kind` VARCHAR(10) (`TRIAL`, `PAID`, `COURTESY`); `current_period_start` TIMESTAMP; `current_period_end` TIMESTAMP nulo (cortesía sin fin); `last_notified_state` VARCHAR(20) y `last_notified_period_end` TIMESTAMP nulos (job de avisos); `created_at`, `updated_at` |
+| `subscription_events` | `id` BIGSERIAL PK; `store_id` FK; `event_type` VARCHAR(30) (`BACKFILLED`, `TRIAL_STARTED`, `PLAN_REQUESTED`, `REQUEST_CANCELED`, `REQUEST_APPROVED`, `REQUEST_REJECTED`, `PERIOD_SET`); `detail` VARCHAR(500); `performed_by` VARCHAR(100); `created_at`. Índice `IDX_subscription_events_store (store_id, created_at)` |
+| `plan_requests` | `id` BIGSERIAL PK; `store_id` FK; `plan_code` FK → `plans(code)`; `billing_cycle` (`MONTHLY`, `YEARLY`); `amount` DECIMAL(12,2); `status` (`PENDING`, `APPROVED`, `REJECTED`, `CANCELED`); `requested_by`, `created_at`, `reviewed_by`, `reviewed_at`, `payment_reference` VARCHAR(200), `rejection_reason` VARCHAR(500). Índices `IDX_plan_requests_status_created (status, created_at)` y `IDX_plan_requests_store_status (store_id, status)` |
+
+Relleno de la migración (S9): una fila `COURTESY` sin fin y un evento `BACKFILLED` por cada local `ACTIVE`, `SUSPENDED` o `INACTIVE`; los `PENDING_VERIFICATION` y `REJECTED` no reciben nada (la prueba se abre al aprobarlos). `StorePurgeDao.purge` borra las tres tablas del local antes de borrar el local.
+
 ## Tabla `password_reset_tokens` (módulo auth)
 Tokens de recuperación de contraseña (`V19__Password_Reset_Tokens.sql`), mismo esquema que `email_verification_tokens`: `token_hash` (SHA-256, único), `user_id` (FK `users`), `expires_at`, `used_at`, `created_at`. Índice `IDX_prt_user(user_id)`.
 
@@ -175,13 +195,13 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 | performed_by | VARCHAR(100) | Usuario autenticado que ejecutó la acción |
 | created_at | TIMESTAMP | |
 
-## Compras desde fotos de factura (módulo purchaseimports, V49–V50)
+## Compras desde fotos de factura (módulo purchaseimports, V52–V53)
 - `purchase_line_aliases`: por local, proveedor y descripción normalizada, a qué producto corresponde la línea y cuántas unidades trae el empaque (única por los tres primeros campos; unidades ≥ 1).
-- `purchase_import_settings`: regla de costo por local (`cost_includes_tax`, por defecto `TRUE`) y activación de la lectura (`reading_enabled`, por defecto `FALSE`, `V52`).
+- `purchase_import_settings`: regla de costo por local (`cost_includes_tax`, por defecto `TRUE`) y activación de la lectura (`reading_enabled`, por defecto `FALSE`, `V55`).
 - `purchase_invoice_audits` (una por compra) y `purchase_invoice_photos`: quién confirmó, cuándo, lo leído, lo confirmado y por foto su clave privada y huella SHA-256. La aplicación no las actualiza ni borra.
 - `purchase_invoice_orphan_files`: archivos de una confirmación fallida pendientes de limpieza manual.
 
-## Columna `document_key` en `store_documents` (módulo stores, V51)
+## Columna `document_key` en `store_documents` (módulo stores, V54)
 Clave del archivo en el almacenamiento privado. `document_url` pasa a ser opcional: solo la tienen los documentos subidos antes del traslado, y la API no la devuelve.
 
 ## Convenciones
@@ -242,7 +262,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V49`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V56`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.

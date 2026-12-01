@@ -1,4 +1,4 @@
--- V49__Purchase_Line_Aliases.sql
+-- V52__Purchase_Line_Aliases.sql
 -- Compras desde fotos: el local recuerda a qué producto corresponde cada línea de la factura de un proveedor
 -- y cuántas unidades trae el empaque. Solo crea una tabla nueva.
 CREATE TABLE purchase_line_aliases (

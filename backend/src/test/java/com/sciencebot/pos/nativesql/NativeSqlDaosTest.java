@@ -205,6 +205,29 @@ class NativeSqlDaosTest {
     }
 
     @Test
+    void storePurge_alsoRemovesTheSubscriptionPlanRequestsAndEventsOfTheStore_leavingOthersUntouched() {
+        long keep = store("Subs Keep", "subs-keep@test.com", "ACTIVE");
+        long victim = store("Subs Victim", "subs-victim@test.com", "ACTIVE");
+        for (long s : new long[]{keep, victim}) {
+            jdbc.sql("INSERT INTO store_subscriptions (store_id, kind, current_period_start, current_period_end, created_at, updated_at) "
+                    + "VALUES (:s, 'TRIAL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
+                    .param("s", s).update();
+            jdbc.sql("INSERT INTO subscription_events (store_id, event_type, detail, performed_by, created_at) "
+                    + "VALUES (:s, 'TRIAL_STARTED', 'Prueba', 'system', CURRENT_TIMESTAMP)").param("s", s).update();
+            jdbc.sql("INSERT INTO plan_requests (store_id, plan_code, billing_cycle, amount, status, requested_by, created_at) "
+                    + "VALUES (:s, 'PRO', 'MONTHLY', 100000.00, 'PENDING', 'dueno', CURRENT_TIMESTAMP)").param("s", s).update();
+        }
+
+        new StorePurgeDao(jdbc).purge(victim);
+
+        assertEquals(0L, count("SELECT COUNT(*) FROM stores WHERE id = " + victim));
+        for (String table : List.of("store_subscriptions", "subscription_events", "plan_requests")) {
+            assertEquals(0L, count("SELECT COUNT(*) FROM " + table + " WHERE store_id = " + victim), table);
+            assertEquals(1L, count("SELECT COUNT(*) FROM " + table + " WHERE store_id = " + keep), table);
+        }
+    }
+
+    @Test
     void storePurge_alsoRemovesTheNumberingRangesAndAssignedNumbersOfTheStore() {
         long keep = store("Range Keep", "range-keep@test.com", "ACTIVE");
         long victim = store("Range Victim", "range-victim@test.com", "REJECTED");
@@ -350,7 +373,7 @@ class NativeSqlDaosTest {
         StorePlanUsageDto mine = usage.stream().filter(u -> u.storeId() == id).findFirst().orElseThrow();
 
         assertEquals("BASIC", mine.planCode());
-        assertEquals("Básico", mine.planName());
+        assertEquals("Emprendedor", mine.planName()); // renamed by V51
         assertEquals(2, mine.maxActiveUsers());
         assertEquals(2, mine.activeUsers());
     }

@@ -15,6 +15,8 @@ import {
   BarChart3,
   Receipt,
   Network,
+  BadgeCheck,
+  ClipboardList,
   LogOut,
   ChevronLeft,
   ChevronRight
@@ -38,6 +40,7 @@ export default function BackofficeSidebar({ isOpen, onClose, isCollapsed, onTogg
         { path: '/backoffice', label: 'Locales', icon: Store, end: true },
         { path: '/backoffice/businesses', label: 'Negocios', icon: Network },
         { path: '/backoffice/onboarding', label: 'Pendientes', icon: Clock },
+        { path: '/backoffice/plan-requests', label: 'Solicitudes de plan', icon: ClipboardList },
         { path: '/backoffice/users', label: 'Usuarios', icon: Users },
         { path: '/backoffice/audit', label: 'Auditoría', icon: History },
         { path: '/backoffice/billing', label: 'Facturación DIAN', icon: Receipt },
@@ -46,6 +49,7 @@ export default function BackofficeSidebar({ isOpen, onClose, isCollapsed, onTogg
     {
       title: 'Catálogos',
       items: [
+        { path: '/backoffice/plans', label: 'Planes', icon: BadgeCheck },
         { path: '/backoffice/categories', label: 'Categorías de Locales', icon: Tags },
         { path: '/backoffice/product-categories', label: 'Categorías de Producto', icon: Package },
         { path: '/backoffice/service-categories', label: 'Categorías de Servicio', icon: Sparkles },

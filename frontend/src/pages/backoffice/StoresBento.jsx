@@ -14,6 +14,7 @@ import {
   Clock,
   Building2,
   Users,
+  CreditCard,
   Trash2,
   ScanLine
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { Link } from 'react-router-dom';
 import { storeUpdatePayload } from '../../utils/storePayload';
 import TemplateChips from '../../components/backoffice/TemplateChips';
 import InvoiceReadingModal from '../../components/backoffice/InvoiceReadingModal';
+import StoreSubscriptionModal from '../../components/backoffice/StoreSubscriptionModal';
 import {
   getBackofficeMetricsApi,
   getBackofficeStoresApi,
@@ -108,6 +110,7 @@ export default function StoresBento() {
   const [storeForm, setStoreForm] = useState(EMPTY_STORE_FORM);
   const [formError, setFormError] = useState('');
 
+  const [subscriptionStore, setSubscriptionStore] = useState(null);
   const [docsStore, setDocsStore] = useState(null);
   const [readingStore, setReadingStore] = useState(null);
   const [documents, setDocuments] = useState([]);
@@ -454,6 +457,14 @@ export default function StoresBento() {
                           <Users className="w-4 h-4" />
                         </Link>
                         <button
+                          onClick={() => setSubscriptionStore(s)}
+                          title="Suscripción"
+                          aria-label="Suscripción"
+                          className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <CreditCard className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => openDocuments(s)}
                           title="Documentos KYC"
                           className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
@@ -491,6 +502,8 @@ export default function StoresBento() {
           </div>
         )}
       </div>
+
+      {subscriptionStore && (<StoreSubscriptionModal store={subscriptionStore} onClose={() => setSubscriptionStore(null)} />)}
 
       {/* Create/Edit Store Modal */}
       {deletingStore && (

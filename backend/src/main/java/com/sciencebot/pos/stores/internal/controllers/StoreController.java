@@ -90,6 +90,14 @@ public class StoreController {
         return ResponseEntity.ok(storeFacade.listPlans());
     }
 
+    @PutMapping("/api/v1/backoffice/plans/{code}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Editar un plan (reemplazo completo)",
+            description = "Reemplaza todo el contenido editable del plan: nombre, usuarios adicionales, precios mensual y anual, documentos incluidos por año, si incluye facturacion y sus paquetes adicionales (el codigo y el orden no cambian). Un precio o documentos null o ausente quedan sin definir y una lista de paquetes vacia o ausente quita los paquetes. Solo catalogo: no cuenta ni bloquea documentos electronicos. 400 si un dato es invalido (nombre vacio o de mas de 50 caracteres, usuarios fuera de 0-1000, precios negativos o de mas de 10 enteros / 2 decimales, documentos fuera de 0-1000000, mas de 5 paquetes o paquetes con la misma cantidad); 404 si el plan no existe. El cambio queda en el log, no en la auditoria.")
+    public ResponseEntity<PlanDto> updatePlan(@PathVariable String code, @Valid @RequestBody UpdatePlanCommand command) {
+        return ResponseEntity.ok(storeFacade.updatePlan(code, command));
+    }
+
     @PatchMapping("/api/v1/backoffice/stores/{id}/plan")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "Cambiar el plan de un local",

@@ -1,7 +1,11 @@
 package com.sciencebot.pos.stores;
 
+import com.sciencebot.pos.config.tenant.TenantContext;
+import com.sciencebot.pos.stores.internal.entities.PlanEntity;
+import com.sciencebot.pos.stores.internal.entities.PlanExtraPack;
 import com.sciencebot.pos.stores.internal.entities.StoreDocumentEntity;
 import com.sciencebot.pos.stores.internal.entities.StoreEntity;
+import com.sciencebot.pos.stores.internal.mappers.PlanMapper;
 import com.sciencebot.pos.stores.internal.mappers.StoreMapper;
 import com.sciencebot.pos.stores.internal.repositories.StoreCategoryRepository;
 import com.sciencebot.pos.stores.internal.repositories.StoreDocumentRepository;
@@ -13,14 +17,17 @@ import com.sciencebot.pos.storage.StorageFacade;
 import com.sciencebot.pos.storage.StorageUploadResult;
 import com.sciencebot.pos.users.UserDto;
 import com.sciencebot.pos.users.UserFacade;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.mockito.Spy;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,6 +43,7 @@ class StoreServiceImplTest {
     @Mock private StoreCategoryRepository categoryRepository;
     @Mock private StoreDocumentRepository documentRepository;
     @Mock private StoreMapper storeMapper;
+    @Spy private PlanMapper planMapper = new PlanMapper();
     @Mock private UserFacade userFacade;
     @Mock private StorageFacade storageFacade;
     @Mock private com.sciencebot.pos.storage.PrivateStorageFacade privateStorage;
@@ -45,9 +53,16 @@ class StoreServiceImplTest {
     @Mock private com.sciencebot.pos.stores.internal.repositories.StorePurgeDao storePurgeDao;
     @Mock private com.sciencebot.pos.stores.internal.repositories.StoreUserAuditRepository storeUserAuditRepository;
     @Mock private com.sciencebot.pos.stores.internal.repositories.PlanRepository planRepository;
+    @Mock private com.sciencebot.pos.stores.internal.repositories.PlanExtraPackRepository planExtraPackRepository;
     @Mock private com.sciencebot.pos.stores.internal.services.StoreApprovalMailer approvalMailer;
     @Mock private com.sciencebot.pos.settings.SettingsFacade settingsFacade;
+    @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
     @InjectMocks private StoreServiceImpl storeService;
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
+    }
 
     @BeforeEach
     void setUp() {
@@ -152,6 +167,48 @@ class StoreServiceImplTest {
         storeService.changeStatus(1L, "SUSPENDED");
 
         verifyNoInteractions(approvalMailer);
+    }
+
+    @Test
+    void changeStatus_ApprovingAPendingStore_PublishesStoreApprovedEvent() {
+        storeInStatus("PENDING_VERIFICATION");
+
+        storeService.changeStatus(1L, "ACTIVE");
+
+        verify(eventPublisher).publishEvent(new StoreApprovedEvent(1L, "Arqueo"));
+    }
+
+    @Test
+    void changeStatus_ApprovingARejectedStoreDirectly_PublishesStoreApprovedEventButSendsNoApprovalEmail() {
+        storeInStatus("REJECTED");
+
+        storeService.changeStatus(1L, "ACTIVE");
+
+        verify(eventPublisher).publishEvent(new StoreApprovedEvent(1L, "Arqueo"));
+        verifyNoInteractions(approvalMailer);
+    }
+
+    @Test
+    void changeStatus_AnyOtherTransition_PublishesNoStoreApprovedEvent() {
+        storeInStatus("SUSPENDED");
+        storeService.changeStatus(1L, "ACTIVE");
+
+        storeInStatus("INACTIVE");
+        storeService.changeStatus(1L, "ACTIVE");
+
+        storeInStatus("ACTIVE");
+        storeService.changeStatus(1L, "ACTIVE");
+
+        storeInStatus("PENDING_VERIFICATION");
+        storeService.changeStatus(1L, "PENDING_VERIFICATION");
+
+        storeInStatus("PENDING_VERIFICATION");
+        storeService.changeStatus(1L, "REJECTED");
+
+        storeInStatus("ACTIVE");
+        storeService.changeStatus(1L, "SUSPENDED");
+
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -332,8 +389,8 @@ class StoreServiceImplTest {
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.assignOwner(9L, 21L));
     }
 
-    private com.sciencebot.pos.stores.internal.entities.PlanEntity plan(String code, String name, int extra, int order) {
-        var p = new com.sciencebot.pos.stores.internal.entities.PlanEntity();
+    private PlanEntity plan(String code, String name, int extra, int order) {
+        var p = new PlanEntity();
         p.setCode(code);
         p.setName(name);
         p.setMaxAdditionalUsers(extra);
@@ -352,6 +409,212 @@ class StoreServiceImplTest {
         assertEquals(1, plans.get(0).maxAdditionalUsers());
         assertEquals(2, plans.get(0).maxActiveUsers());
         assertEquals(11, plans.get(1).maxActiveUsers());
+    }
+
+
+    @Test
+    void listPlans_ReturnsPricesAndKeepsRepositoryOrder() {
+        var basic = plan("BASIC", "Básico", 1, 1);
+        basic.setMonthlyPrice(new BigDecimal("49000.00"));
+        var pro = plan("PRO", "Pro", 10, 3);
+        when(planRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of(basic, pro));
+
+        List<PlanDto> plans = storeService.listPlans();
+
+        assertEquals(List.of("BASIC", "PRO"), plans.stream().map(PlanDto::code).toList());
+        assertEquals(new BigDecimal("49000.00"), plans.get(0).monthlyPrice());
+        assertNull(plans.get(0).yearlyPrice());
+        assertNull(plans.get(1).monthlyPrice());
+    }
+
+    private static UpdatePlanCommand.ExtraPack extraPack(int documents, String price) {
+        return new UpdatePlanCommand.ExtraPack(documents, new BigDecimal(price));
+    }
+
+    private static UpdatePlanCommand command(String name, int users, String monthly, String yearly, Integer docs,
+                                             boolean billing, UpdatePlanCommand.ExtraPack... packs) {
+        return new UpdatePlanCommand(name, users, monthly == null ? null : new BigDecimal(monthly),
+                yearly == null ? null : new BigDecimal(yearly), docs, billing, List.of(packs));
+    }
+
+    private PlanExtraPack storedPack(String planCode, int documents, String price) {
+        var pack = new PlanExtraPack();
+        pack.setPlanCode(planCode);
+        pack.setDocuments(documents);
+        pack.setPrice(new BigDecimal(price));
+        return pack;
+    }
+
+    @Test
+    void listPlans_IncludesDocumentsBillingAndTheOrderedPacksOfEachPlan() {
+        var standard = plan("STANDARD", "Negocio", 4, 2);
+        standard.setIncludedDocumentsPerYear(300);
+        standard.setBillingIncluded(true);
+        var basic = plan("BASIC", "Emprendedor", 1, 1);
+        when(planRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of(basic, standard));
+        when(planExtraPackRepository.findAllByOrderByPlanCodeAscDocumentsAsc()).thenReturn(List.of(
+                storedPack("STANDARD", 60, "26000.00"), storedPack("STANDARD", 140, "60000.00")));
+
+        List<PlanDto> plans = storeService.listPlans();
+
+        assertEquals(List.of("BASIC", "STANDARD"), plans.stream().map(PlanDto::code).toList());
+        assertNull(plans.get(0).includedDocumentsPerYear());
+        assertFalse(plans.get(0).billingIncluded());
+        assertEquals(List.of(), plans.get(0).extraPacks());
+        assertEquals(300, plans.get(1).includedDocumentsPerYear());
+        assertTrue(plans.get(1).billingIncluded());
+        assertEquals(List.of(new PlanExtraPackDto(60, new BigDecimal("26000.00")),
+                new PlanExtraPackDto(140, new BigDecimal("60000.00"))), plans.get(1).extraPacks());
+    }
+
+    @Test
+    void updatePlan_ReplacesEverything_NormalizesCode_TrimsName_AndReturnsDto() {
+        var pro = plan("PRO", "Pro", 10, 3);
+        pro.setMonthlyPrice(new BigDecimal("1.00"));
+        when(planRepository.findByCodeForUpdate("PRO")).thenReturn(Optional.of(pro));
+        when(planRepository.save(any(PlanEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(planExtraPackRepository.findByPlanCodeOrderByDocumentsAsc("PRO")).thenReturn(List.of());
+
+        PlanDto dto = storeService.updatePlan(" pro ", command("  Profesional  ", 12, "89900.00", "899000.00", 1500, true,
+                extraPack(140, "60000.00"), extraPack(60, "26000.00")));
+
+        assertEquals("Profesional", pro.getName());
+        assertEquals(12, pro.getMaxAdditionalUsers());
+        assertEquals(3, pro.getSortOrder());
+        assertEquals("PRO", pro.getCode());
+        assertEquals(new BigDecimal("89900.00"), pro.getMonthlyPrice());
+        assertEquals(new BigDecimal("899000.00"), pro.getYearlyPrice());
+        assertEquals(1500, pro.getIncludedDocumentsPerYear());
+        assertTrue(pro.isBillingIncluded());
+        assertEquals("Profesional", dto.name());
+        assertEquals(13, dto.maxActiveUsers());
+        assertEquals(List.of(new PlanExtraPackDto(60, new BigDecimal("26000.00")),
+                new PlanExtraPackDto(140, new BigDecimal("60000.00"))), dto.extraPacks());
+        verifyNoInteractions(statusAuditRepository);
+    }
+
+    @Test
+    void updatePlan_ReplacesPacksInOneTransaction_DeletingAndFlushingBeforeInserting() throws NoSuchMethodException {
+        var pro = plan("PRO", "Pro", 10, 3);
+        var oldPack = storedPack("PRO", 60, "26000.00");
+        var otherOldPack = storedPack("PRO", 140, "60000.00");
+        when(planRepository.findByCodeForUpdate("PRO")).thenReturn(Optional.of(pro));
+        when(planRepository.save(any(PlanEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(planExtraPackRepository.findByPlanCodeOrderByDocumentsAsc("PRO")).thenReturn(List.of(oldPack, otherOldPack));
+
+        // Same documents as an existing pack but another price: the unique key forces delete-then-insert.
+        PlanDto dto = storeService.updatePlan("PRO", command("Pro", 10, null, null, null, false, extraPack(60, "27000.00")));
+
+        var order = inOrder(planRepository, planExtraPackRepository);
+        order.verify(planRepository).findByCodeForUpdate("PRO");
+        order.verify(planExtraPackRepository).findByPlanCodeOrderByDocumentsAsc("PRO");
+        order.verify(planExtraPackRepository).deleteByPlanCode("PRO");
+        var saved = org.mockito.ArgumentCaptor.forClass(List.class);
+        order.verify(planExtraPackRepository).saveAll(saved.capture());
+        @SuppressWarnings("unchecked")
+        List<PlanExtraPack> inserted = saved.getValue();
+        assertEquals(1, inserted.size());
+        assertEquals("PRO", inserted.get(0).getPlanCode());
+        assertEquals(60, inserted.get(0).getDocuments());
+        assertEquals(new BigDecimal("27000.00"), inserted.get(0).getPrice());
+        assertEquals(List.of(new PlanExtraPackDto(60, new BigDecimal("27000.00"))), dto.extraPacks());
+        assertTrue(StoreServiceImpl.class.getMethod("updatePlan", String.class, UpdatePlanCommand.class)
+                .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class));
+    }
+
+    @Test
+    void updatePlan_NullsAndANullPackList_ClearPricesDocumentsAndPacks() {
+        var pro = plan("PRO", "Pro", 10, 3);
+        pro.setMonthlyPrice(new BigDecimal("1.00"));
+        pro.setYearlyPrice(new BigDecimal("2.00"));
+        pro.setIncludedDocumentsPerYear(1500);
+        pro.setBillingIncluded(true);
+        var oldPack = storedPack("PRO", 60, "26000.00");
+        when(planRepository.findByCodeForUpdate("PRO")).thenReturn(Optional.of(pro));
+        when(planRepository.save(any(PlanEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(planExtraPackRepository.findByPlanCodeOrderByDocumentsAsc("PRO")).thenReturn(List.of(oldPack));
+
+        PlanDto dto = storeService.updatePlan("PRO",
+                new UpdatePlanCommand("Pro", 10, null, null, null, false, null));
+
+        assertNull(pro.getMonthlyPrice());
+        assertNull(pro.getYearlyPrice());
+        assertNull(pro.getIncludedDocumentsPerYear());
+        assertFalse(pro.isBillingIncluded());
+        assertNull(dto.monthlyPrice());
+        assertNull(dto.includedDocumentsPerYear());
+        assertFalse(dto.billingIncluded());
+        assertEquals(List.of(), dto.extraPacks());
+        verify(planExtraPackRepository).deleteByPlanCode("PRO");
+        var saved = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(planExtraPackRepository).saveAll(saved.capture());
+        assertTrue(saved.getValue().isEmpty());
+    }
+
+    @Test
+    void updatePlan_UnknownPlan_Is404AndSavesNothing() {
+        when(planRepository.findByCodeForUpdate("NOPE")).thenReturn(Optional.empty());
+        var valid = command("X", 1, null, null, null, false);
+
+        assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.updatePlan("nope", valid));
+        assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.updatePlan(" ", valid));
+        assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.updatePlan(null, valid));
+        verify(planRepository, never()).save(any(PlanEntity.class));
+        verifyNoInteractions(planExtraPackRepository);
+    }
+
+    @Test
+    void updatePlan_DuplicatePackDocuments_Is400AndChangesNothing() {
+        var pro = plan("PRO", "Pro", 10, 3);
+        when(planRepository.findByCodeForUpdate("PRO")).thenReturn(Optional.of(pro));
+
+        var ex = assertThrows(IllegalArgumentException.class, () -> storeService.updatePlan("PRO",
+                command("Otro", 3, "5.00", null, null, true, extraPack(60, "1.00"), extraPack(60, "2.00"))));
+
+        assertEquals("Los paquetes no pueden repetir la cantidad de documentos", ex.getMessage());
+        assertEquals("Pro", pro.getName());
+        verify(planRepository, never()).save(any(PlanEntity.class));
+        verify(planExtraPackRepository, never()).deleteByPlanCode(any());
+        verify(planExtraPackRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void updatePlan_BlankNameOrMissingMandatoryFields_Is400AndChangesNothing() {
+        var pro = plan("PRO", "Pro", 10, 3);
+        when(planRepository.findByCodeForUpdate("PRO")).thenReturn(Optional.of(pro));
+
+        assertThrows(IllegalArgumentException.class, () -> storeService.updatePlan("PRO", command("   ", 1, null, null, null, false)));
+        assertThrows(IllegalArgumentException.class, () -> storeService.updatePlan("PRO",
+                new UpdatePlanCommand("Pro", null, null, null, null, false, null)));
+        assertThrows(IllegalArgumentException.class, () -> storeService.updatePlan("PRO",
+                new UpdatePlanCommand("Pro", 1, null, null, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () -> storeService.updatePlan("PRO", null));
+        verify(planRepository, never()).save(any(PlanEntity.class));
+        verify(planExtraPackRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void getOwnPlanCatalog_ReturnsCurrentPlanOfTheTenantStoreAndOrderedCatalog() {
+        StoreEntity store = storeWithStatus("ACTIVE");
+        store.setPlanCode("STANDARD");
+        TenantContext.setStoreId(5L);
+        when(storeRepository.findById(5L)).thenReturn(Optional.of(store));
+        when(planRepository.findAllByOrderBySortOrderAsc()).thenReturn(List.of(plan("BASIC", "Básico", 1, 1), plan("STANDARD", "Estándar", 4, 2)));
+
+        StorePlanCatalogDto catalog = storeService.getOwnPlanCatalog();
+
+        assertEquals("STANDARD", catalog.currentPlanCode());
+        assertEquals(List.of("BASIC", "STANDARD"), catalog.plans().stream().map(PlanDto::code).toList());
+        assertEquals(5, catalog.plans().get(1).maxActiveUsers());
+    }
+
+    @Test
+    void getOwnPlanCatalog_NoStoreInContextOrUnknownStore_Is404() {
+        assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.getOwnPlanCatalog());
+
+        TenantContext.setStoreId(9L);
+        when(storeRepository.findById(9L)).thenReturn(Optional.empty());
+        assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.getOwnPlanCatalog());
     }
 
     @Test
@@ -428,11 +691,11 @@ class StoreServiceImplTest {
         when(userFacade.findByUsername("dueno")).thenReturn(Optional.of(
                 new UserDto(5L, "Dueño", "dueno", "d@x.co", "ADMINISTRATOR", true, 1L, true)));
         when(storeRepository.findById(2L)).thenReturn(Optional.of(storeWithStatus("PENDING_VERIFICATION")));
-        com.sciencebot.pos.config.tenant.TenantContext.setStoreId(2L);
+        TenantContext.setStoreId(2L);
         try {
             storeService.getOwnStore("dueno");
         } finally {
-            com.sciencebot.pos.config.tenant.TenantContext.clear();
+            TenantContext.clear();
         }
 
         verify(storeRepository).findById(2L);
@@ -454,11 +717,11 @@ class StoreServiceImplTest {
     void getOwnStore_IgnoresALeftoverTenantWhenTheUserHasNoStoreAnymore() {
         when(userFacade.findByUsername("dueno")).thenReturn(Optional.of(
                 new UserDto(5L, "Dueño", "dueno", "d@x.co", "ADMINISTRATOR", true, null, true)));
-        com.sciencebot.pos.config.tenant.TenantContext.setStoreId(2L);
+        TenantContext.setStoreId(2L);
         try {
             assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.getOwnStore("dueno"));
         } finally {
-            com.sciencebot.pos.config.tenant.TenantContext.clear();
+            TenantContext.clear();
         }
         verify(storeRepository, never()).findById(anyLong());
     }

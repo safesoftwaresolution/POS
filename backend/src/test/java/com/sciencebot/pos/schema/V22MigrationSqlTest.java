@@ -23,7 +23,7 @@ class V22MigrationSqlTest {
             assertEquals(1L, count(conn, "SELECT max_additional_users FROM plans WHERE code = 'BASIC'"));
             assertEquals(4L, count(conn, "SELECT max_additional_users FROM plans WHERE code = 'STANDARD'"));
             assertEquals(10L, count(conn, "SELECT max_additional_users FROM plans WHERE code = 'PRO'"));
-            assertEquals(3L, count(conn, "SELECT COUNT(*) FROM plans"));
+            assertEquals(4L, count(conn, "SELECT COUNT(*) FROM plans")); // the V22 seed plus ENTERPRISE from V51
 
             // Los locales existentes (el local por defecto de V3) pasan al plan más alto.
             assertEquals(0L, count(conn, "SELECT COUNT(*) FROM stores WHERE plan_code <> 'PRO'"));

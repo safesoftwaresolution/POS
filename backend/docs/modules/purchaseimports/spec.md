@@ -4,7 +4,7 @@ Lee las fotos de una factura de proveedor y devuelve un borrador para revisar. A
 
 ## Reglas
 - **RN-PIM-001** — Solo `ADMINISTRATOR`, siempre con un local activo.
-- **RN-PIM-021** — Doble condición: el interruptor del servidor (`PURCHASE_IMPORTS_ENABLED`) y la activación del local, que solo cambia el `SUPER_ADMIN` (apagada por defecto, `V52`). Sin activación, leer, emparejar, confirmar y la regla de costo responden 403; la auditoría ya guardada se sigue consultando. El `SUPER_ADMIN` puede activar locales con el interruptor apagado.
+- **RN-PIM-021** — Doble condición: el interruptor del servidor (`PURCHASE_IMPORTS_ENABLED`) y la activación del local, que solo cambia el `SUPER_ADMIN` (apagada por defecto, `V55`). Sin activación, leer, emparejar, confirmar y la regla de costo responden 403; la auditoría ya guardada se sigue consultando. El `SUPER_ADMIN` puede activar locales con el interruptor apagado.
 - **RN-PIM-002** — Leer no escribe nada: ni compra, ni inventario, ni foto.
 - **RN-PIM-003** — De 1 a 4 fotos JPG, PNG o WebP; 5 MB cada una y 9 MB en total. El tipo se detecta por el contenido.
 - **RN-PIM-004** — La respuesta del modelo es texto no confiable: se limpia, se acota (200 líneas) y lo que no se lea con certeza queda en `null`. Un número enviado como texto no se interpreta.
@@ -33,7 +33,7 @@ Lee las fotos de una factura de proveedor y devuelve un borrador para revisar. A
 - Cambiar la regla de costo exige `costIncludesTax`; si falta o está mal escrito se responde 400. Reenviar una `Idempotency-Key` ya usada por una factura confirmada devuelve esa compra, aunque el contenido nuevo sea otro.
 - Límites conocidos: dos confirmaciones simultáneas con claves distintas y el mismo número escrito de otra forma (`FE 1` y `fe1`) podrían guardarse ambas; una caída del proceso durante la subida puede dejar archivos sin registrar.
 
-Tablas: `purchase_line_aliases` (`V49`); `purchase_import_settings`, `purchase_invoice_audits`, `purchase_invoice_photos` y `purchase_invoice_orphan_files` (`V50`).
+Tablas: `purchase_line_aliases` (`V52`); `purchase_import_settings`, `purchase_invoice_audits`, `purchase_invoice_photos` y `purchase_invoice_orphan_files` (`V53`).
 
 ## API
 `POST /api/v1/purchase-imports/read` (`multipart/form-data`, campo `photos` repetido). Responde `InvoiceDraftDto` con `Cache-Control: no-store`: proveedor, número, fecha, totales, líneas, alertas y la huella SHA-256 de cada foto.

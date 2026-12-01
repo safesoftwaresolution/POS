@@ -57,6 +57,53 @@ it('marks only the current plan with "Plan actual"', async () => {
   expect(screen.getByText('Plan actual').closest('div[data-plan]').getAttribute('data-plan')).toBe('BASIC');
 });
 
+const catalogPlans = [
+  {
+    code: 'BASIC', name: 'Emprendedor', maxAdditionalUsers: 1, maxActiveUsers: 2, monthlyPrice: 39900, yearlyPrice: null,
+    includedDocumentsPerYear: null, billingIncluded: false, extraPacks: [],
+  },
+  {
+    code: 'STANDARD', name: 'Negocio', maxAdditionalUsers: 4, maxActiveUsers: 5, monthlyPrice: 59900, yearlyPrice: null,
+    includedDocumentsPerYear: 300, billingIncluded: true,
+    extraPacks: [{ documents: 60, price: 26000 }, { documents: 140, price: 60000 }],
+  },
+  {
+    code: 'PRO', name: 'Profesional', maxAdditionalUsers: 10, maxActiveUsers: 11, monthlyPrice: 89900, yearlyPrice: null,
+    includedDocumentsPerYear: null, billingIncluded: true, extraPacks: [],
+  },
+];
+
+const cardOf = (name) => screen.getByText(name, { selector: 'h3' }).closest('div[data-plan]');
+
+it('shows on each card the documents line, the billing text and the extra packs', async () => {
+  getMyPlansApi.mockResolvedValue({ currentPlanCode: 'BASIC', plans: catalogPlans });
+  renderPage();
+  await screen.findByText('Negocio');
+  const business = cardOf('Negocio');
+  expect(business.textContent).toContain('300 documentos al año');
+  expect(business.textContent).toContain('Facturación incluida');
+  expect(business.textContent).toContain('Paquetes adicionales: 60 documentos × $26.000 · 140 documentos × $60.000');
+  expect(business.textContent).not.toContain('Sin paquetes adicionales');
+});
+
+it('shows "Sin facturación", "No incluye facturación" and "Sin paquetes adicionales" for a plan without billing', async () => {
+  getMyPlansApi.mockResolvedValue({ currentPlanCode: 'BASIC', plans: catalogPlans });
+  renderPage();
+  await screen.findByText('Negocio');
+  const starter = cardOf('Emprendedor');
+  expect(starter.textContent).toContain('Sin facturación');
+  expect(starter.textContent).toContain('No incluye facturación');
+  expect(starter.textContent).toContain('Sin paquetes adicionales');
+  expect(cardOf('Profesional').textContent).toContain('Sin definir');
+});
+
+it('does not crash on plans without the catalog fields', async () => {
+  renderPage();
+  await screen.findByText('Pro');
+  expect(cardOf('Pro').textContent).toContain('Sin facturación');
+  expect(cardOf('Pro').textContent).toContain('Sin paquetes adicionales');
+});
+
 it('shows the usage from the quota', async () => {
   renderPage();
   expect(await screen.findByText('1 de 2 usuarios activos')).toBeTruthy();

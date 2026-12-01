@@ -8,6 +8,7 @@ import { Badge, Button, Card, EmptyState, Modal, PageHeader } from '../component
 import useLoad from '../hooks/useLoad';
 import useModal from '../hooks/useModal';
 import { formatPlanPrice } from '../utils/planPrice';
+import { planDocumentsLabel, planPacksLabel } from '../utils/planCatalog';
 import { formatLongDate, money } from '../utils/format';
 import {
   billingCycleLabel, subscriptionKindLabel, subscriptionStatusLabel, subscriptionStatusTone,
@@ -190,6 +191,11 @@ export default function PlanBento() {
                   <div className="space-y-1">
                     <PriceLine value={plan.monthlyPrice} suffix="/mes" />
                     <PriceLine value={plan.yearlyPrice} suffix="/año" />
+                  </div>
+                  <div className="space-y-1 text-xs font-medium text-ink-soft">
+                    <p>{planDocumentsLabel(plan)}</p>
+                    <p>{plan.billingIncluded === true ? 'Facturación incluida' : 'No incluye facturación'}</p>
+                    <p>{planPacksLabel(plan)}</p>
                   </div>
                   <Button
                     variant={plan.code === currentPlanCode ? 'solid' : 'outline'}

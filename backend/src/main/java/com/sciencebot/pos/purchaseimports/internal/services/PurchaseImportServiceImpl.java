@@ -4,6 +4,8 @@ import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.purchaseimports.InvoiceDraftDto;
 import com.sciencebot.pos.purchaseimports.InvoiceReadingDisabledException;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand;
+import com.sciencebot.pos.purchaseimports.InvoiceCostsCommand;
+import com.sciencebot.pos.purchaseimports.InvoiceCostsDto;
 import com.sciencebot.pos.purchaseimports.PurchaseImportSettingsDto;
 import com.sciencebot.pos.purchases.PurchaseDto;
 import com.sciencebot.pos.purchaseimports.InvoiceMatchDto;
@@ -43,6 +45,12 @@ class PurchaseImportServiceImpl implements PurchaseImportFacade {
     public InvoiceMatchDto match(MatchInvoiceCommand command) {
         requireEnabledStore();
         return matcher.match(command);
+    }
+
+    @Override
+    public InvoiceCostsDto previewCosts(InvoiceCostsCommand command) {
+        boolean costIncludesTax = settings.costIncludesTax(requireEnabledStore());
+        return new InvoiceCostsDto(costIncludesTax, confirmations.unitCosts(command, costIncludesTax));
     }
 
     @Override

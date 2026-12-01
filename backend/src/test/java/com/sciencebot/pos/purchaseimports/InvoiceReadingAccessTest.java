@@ -78,6 +78,8 @@ class InvoiceReadingAccessTest {
         assertThatThrownBy(() -> imports.confirm(null, photos(), "key"))
                 .isInstanceOf(InvoiceReadingDisabledException.class);
         assertThatThrownBy(() -> imports.getSettings()).isInstanceOf(InvoiceReadingDisabledException.class);
+        assertThatThrownBy(() -> imports.previewCosts(new InvoiceCostsCommand(true, null, List.of())))
+                .isInstanceOf(InvoiceReadingDisabledException.class);
         assertThatThrownBy(() -> imports.saveSettings(new PurchaseImportSettingsDto(false)))
                 .isInstanceOf(InvoiceReadingDisabledException.class);
         verify(reader, never()).read(any());
@@ -90,6 +92,8 @@ class InvoiceReadingAccessTest {
         assertThat(imports.getSettings().costIncludesTax()).isTrue();
         TenantContext.setStoreId(STORES.incrementAndGet());
         assertThatThrownBy(() -> imports.getSettings()).isInstanceOf(InvoiceReadingDisabledException.class);
+        assertThatThrownBy(() -> imports.previewCosts(new InvoiceCostsCommand(true, null, List.of())))
+                .isInstanceOf(InvoiceReadingDisabledException.class);
     }
 
     @Test

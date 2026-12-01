@@ -2,6 +2,8 @@ package com.sciencebot.pos.purchaseimports.internal.controllers;
 
 import com.sciencebot.pos.purchaseimports.InvoiceDraftDto;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand;
+import com.sciencebot.pos.purchaseimports.InvoiceCostsCommand;
+import com.sciencebot.pos.purchaseimports.InvoiceCostsDto;
 import com.sciencebot.pos.purchaseimports.PurchaseImportSettingsDto;
 import com.sciencebot.pos.purchases.PurchaseDto;
 import com.sciencebot.pos.purchaseimports.InvoiceMatchDto;
@@ -84,6 +86,14 @@ class PurchaseImportController {
             contents.add(new InvoicePhoto(photo.getBytes()));
         }
         return contents;
+    }
+
+    @PostMapping("/costs")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Calcular el costo por unidad de una revisión",
+            description = "Usa la misma cuenta y la regla de costo de la confirmación. No guarda nada.")
+    InvoiceCostsDto costs(@RequestBody InvoiceCostsCommand command) {
+        return imports.previewCosts(command);
     }
 
     @PostMapping("/match")

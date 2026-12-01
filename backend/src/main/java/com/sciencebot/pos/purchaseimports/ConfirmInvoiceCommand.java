@@ -31,6 +31,7 @@ public record ConfirmInvoiceCommand(
      * @param excluded  not received into stock; it still takes its share of the invoice discount
      * @param amount    value of the whole line before {@code discount}
      * @param discount  discount of this line, not already subtracted from {@code amount}
+     * @param newSalePrice new sale price of an existing product, typed in the review; null keeps the current one
      */
     public record Item(
             String description,
@@ -43,7 +44,8 @@ public record ConfirmInvoiceCommand(
             BigDecimal discount,
             BigDecimal taxRate,
             LocalDate expirationDate,
-            String lotCode
+            String lotCode,
+            BigDecimal newSalePrice
     ) {}
 
     /** A product created by this confirmation. Its stock comes only from the purchase. */

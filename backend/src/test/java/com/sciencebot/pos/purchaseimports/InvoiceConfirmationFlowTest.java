@@ -347,6 +347,101 @@ class InvoiceConfirmationFlowTest {
         }
     }
 
+    @Test
+    void previewsTheSameUnitCostThatIsSavedLater_withoutWritingAnything() {
+        var items = List.of(newProduct("P-1", "Gaseosa", "2000", "2", "12", "20000"),
+                newProduct("P-2", "Arroz", "20000", "1", "1", "10000"));
+
+        var preview = imports.previewCosts(new InvoiceCostsCommand(false, new BigDecimal("3000"), items));
+
+        assertThat(preview.costIncludesTax()).isTrue();
+        assertThat(products.findByInternalCodes(List.of("P-1", "P-2"))).isEmpty();
+        confirm(imports.read(photos()), "A1", key(), true, new BigDecimal("3000"), items.toArray(Item[]::new));
+        assertThat(preview.unitCosts().get(0))
+                .isEqualByComparingTo(products.findByInternalCodes(List.of("P-1")).getFirst().purchasePrice());
+        assertThat(preview.unitCosts().get(1))
+                .isEqualByComparingTo(products.findByInternalCodes(List.of("P-2")).getFirst().purchasePrice());
+    }
+
+    @Test
+    void previewsOnlyTheLinesThatCanBeCalculated() {
+        var excluded = new Item("Fuera", true, null, null, null, null, new BigDecimal("100"), null, null, null,
+                null, null);
+
+        var preview = imports.previewCosts(new InvoiceCostsCommand(false, null, List.of(
+                existing(1L, "2", "1", "1000"), existing(1L, "2.5", "1", "1000"), excluded,
+                existing(1L, "1", "1", "-5"))));
+
+        assertThat(preview.unitCosts()).hasSize(4);
+        assertThat(preview.unitCosts().get(0)).isEqualByComparingTo("595");
+        assertThat(preview.unitCosts().subList(1, 4)).containsOnlyNulls();
+        assertThat(imports.previewCosts(new InvoiceCostsCommand(null, null,
+                List.of(existing(1L, "2", "1", "1000")))).unitCosts()).containsOnlyNulls();
+    }
+
+    @Test
+    void changesTheSalePriceTypedDuringTheReview() {
+        confirm(imports.read(photos()), "A1", key(), newProduct("P-3", "Café", "1500", "10", "1", "10000"));
+        long productId = products.findByInternalCodes(List.of("P-3")).getFirst().id();
+
+        confirm(imports.read(photos()), "A2", key(), repriced(productId, "10", "20000", "3000"));
+
+        ProductDto product = products.getById(productId).orElseThrow();
+        assertThat(product.salePrice()).isEqualByComparingTo("3000");
+        assertThat(product.purchasePrice()).isEqualByComparingTo("2380");
+        assertThat(product.quantityAvailable()).isEqualTo(20);
+    }
+
+    @Test
+    void asksForANewSalePriceBeforeSavingAnythingWhenTheCostIsHigher() {
+        confirm(imports.read(photos()), "A1", key(), newProduct("P-4", "Té", "1500", "10", "1", "10000"));
+        long productId = products.findByInternalCodes(List.of("P-4")).getFirst().id();
+        var reading = imports.read(photos());
+
+        for (var item : List.of(existing(productId, "10", "1", "20000"),
+                repriced(productId, "10", "20000", "2000"))) {
+            assertThatThrownBy(() -> confirm(reading, "A2", key(), item))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Línea 1")
+                    .hasMessageContaining("2380");
+        }
+        assertThat(files).hasSize(1);
+        assertThat(products.getById(productId).orElseThrow().salePrice()).isEqualByComparingTo("1500");
+    }
+
+    @Test
+    void rejectsContradictoryOrMisplacedSalePrices() {
+        confirm(imports.read(photos()), "A1", key(), newProduct("P-5", "Sal", "5000", "1", "1", "100"));
+        long productId = products.findByInternalCodes(List.of("P-5")).getFirst().id();
+        var reading = imports.read(photos());
+        Item created = newProduct("P-6", "Otro", "5000", "1", "1", "100");
+        Item misplaced = new Item(created.description(), false, null, created.newProduct(), created.quantity(),
+                created.unitsPerPackage(), created.amount(), null, created.taxRate(), null, null,
+                new BigDecimal("6000"));
+
+        for (var items : List.of(
+                new Item[] {repriced(productId, "1", "100", "6000"), repriced(productId, "1", "100", "7000")},
+                new Item[] {repriced(productId, "1", "100", "-1")},
+                new Item[] {misplaced})) {
+            assertThatThrownBy(() -> confirm(reading, "A2", key(), items))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(products.getById(productId).orElseThrow().salePrice()).isEqualByComparingTo("5000");
+    }
+
+    @Test
+    void rejectsASalePriceOnALineThatIsNotReceived() {
+        confirm(imports.read(photos()), "A1", key(), newProduct("P-7", "Sal", "5000", "1", "1", "100"));
+        long productId = products.findByInternalCodes(List.of("P-7")).getFirst().id();
+        var reading = imports.read(photos());
+        var excluded = new Item("Fuera", true, null, null, null, null, new BigDecimal("100"), null, null, null,
+                null, new BigDecimal("9000"));
+
+        assertThatThrownBy(() -> confirm(reading, "A2", key(), existing(productId, "1", "1", "100"), excluded))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Línea 2");
+    }
+
     private ConfirmInvoiceCommand withNewSupplier(String name, String taxId, Item item) {
         return new ConfirmInvoiceCommand(imports.read(photos()).readingToken(), null, "A1", true, false, null,
                 List.of(item), new ConfirmInvoiceCommand.NewSupplier(name, taxId));
@@ -376,12 +471,17 @@ class InvoiceConfirmationFlowTest {
         return new Item("Línea " + name, false, null,
                 new NewProduct(code, null, name, 1L, null, new BigDecimal(salePrice)),
                 new BigDecimal(quantity), new BigDecimal(units), new BigDecimal(amount), null,
-                new BigDecimal("19"), null, null);
+                new BigDecimal("19"), null, null, null);
     }
 
     private static Item existing(long productId, String quantity, String units, String amount) {
         return new Item("Línea " + amount, false, productId, null, new BigDecimal(quantity), new BigDecimal(units),
-                new BigDecimal(amount), null, new BigDecimal("19"), null, null);
+                new BigDecimal(amount), null, new BigDecimal("19"), null, null, null);
+    }
+
+    private static Item repriced(long productId, String quantity, String amount, String salePrice) {
+        return new Item("Línea " + amount, false, productId, null, new BigDecimal(quantity), BigDecimal.ONE,
+                new BigDecimal(amount), null, new BigDecimal("19"), null, null, new BigDecimal(salePrice));
     }
 
     private static List<InvoicePhoto> photos() {

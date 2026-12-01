@@ -452,6 +452,22 @@
       "assigned_to": "implementer",
       "completed_at": "2026-11-30",
       "notes": "Aprobado por el Reviewer sin bloqueantes (RED reproducido: 200/201 con el filtro de develop; GREEN 36+1; suite completa 1376 tests, 0 fallos, 1 omitido). Rama fix/store-status-decoded-path desde develop (ee22cc4). FEAT-033 lo usa la rama feat/store-subscriptions (sin commitear), por eso este hotfix toma FEAT-034. Esa rama tiene la misma falla en isAllowedWhileReadOnly y la corrige aparte; al fusionar ambas, reusar el mismo helper. TenantContext y la máquina de estados del local no cambian."
+    },
+    {
+      "id": "FEAT-035",
+      "title": "Catálogo de 4 planes editable: nombre, precio, documentos, facturación y paquetes",
+      "description": "Los planes pasan a ser Emprendedor, Negocio, Profesional y Empresa (imagen de precios de PosBento) y el SUPER_ADMIN edita de cada uno nombre, precio, usuarios, documentos por año, si incluye facturación y los paquetes adicionales. Solo catálogo: no cuenta ni bloquea documentos electrónicos. Especificación S1–S9 y tareas U1–U2 en odd/tasks/store-plan-catalog.md.",
+      "acceptance_criteria": [
+        "V51 renombra BASIC, STANDARD y PRO a Emprendedor, Negocio y Profesional, inserta ENTERPRISE (Empresa), siembra documentos, facturación y paquetes de la imagen, escribe los precios mensuales solo donde están en NULL y no cambia el plan de ningún local (probado con Flyway sobre H2)",
+        "GET /backoffice/plans y GET /stores/me/plans devuelven includedDocumentsPerYear, billingIncluded y extraPacks",
+        "PUT /backoffice/plans/{code} (solo SUPER_ADMIN) reemplaza nombre, usuarios, precios, documentos, facturación y paquetes; datos inválidos responden 400 y un plan inexistente 404",
+        "El editor del back office permite cambiar todos esos campos y agregar o quitar paquetes; Mi plan muestra documentos, facturación y paquetes de cada plan",
+        "La facturación DIAN no cambia: los documentos incluidos y los paquetes no cuentan ni bloquean emisiones",
+        "Documentación actualizada: spec de stores, _database-schema.md, _roadmap.md y CLAUDE.md (siguiente migración libre V52)"
+      ],
+      "status": "pending",
+      "assigned_to": "implementer",
+      "notes": "Rama feat/plan-catalog desde origin/develop (fb8ee8f). Supuestos A1–A4 en el documento del feature."
     }
   ]
 }

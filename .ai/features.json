@@ -465,9 +465,10 @@
         "La facturación DIAN no cambia: los documentos incluidos y los paquetes no cuentan ni bloquean emisiones",
         "Documentación actualizada: spec de stores, _database-schema.md, _roadmap.md y CLAUDE.md (siguiente migración libre V52)"
       ],
-      "status": "pending",
+      "status": "done",
       "assigned_to": "implementer",
-      "notes": "Rama feat/plan-catalog desde origin/develop (fb8ee8f). Supuestos A1–A4 en el documento del feature."
+      "notes": "Rama feat/plan-catalog desde origin/develop (fb8ee8f). Supuestos A1–A4 en el documento del feature. Aprobado por el Reviewer tras un rechazo (PUT concurrentes del mismo plan devolvían 500; corregido con bloqueo de fila y borrado masivo de paquetes). Suites: backend 1613, frontend 304, lint y build. No probado en PostgreSQL ni en el navegador por el Leader (el usuario probó en su instancia). Pendiente de decisión: la referencia de pago de las solicitudes sigue obligatoria y sin validar (opciones: opcional o aviso por duplicados).",
+      "completed_at": "2026-12-01"
     }
   ]
 }

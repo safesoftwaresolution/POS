@@ -10,5 +10,7 @@ public record InvoiceCostsDto(
         @Schema(description = "Regla de la tienda con la que se calculó")
         boolean costIncludesTax,
         @Schema(description = "Una entrada por línea, en el mismo orden; null si todavía no se puede calcular")
-        List<BigDecimal> unitCosts
+        List<BigDecimal> unitCosts,
+        @Schema(description = "Total con el que se registraría la compra; null mientras falte el costo de una línea que entra")
+        BigDecimal total
 ) {}

@@ -356,7 +356,9 @@ class InvoiceConfirmationFlowTest {
 
         assertThat(preview.costIncludesTax()).isTrue();
         assertThat(products.findByInternalCodes(List.of("P-1", "P-2"))).isEmpty();
-        confirm(imports.read(photos()), "A1", key(), true, new BigDecimal("3000"), items.toArray(Item[]::new));
+        var purchase = confirm(imports.read(photos()), "A1", key(), true, new BigDecimal("3000"),
+                items.toArray(Item[]::new));
+        assertThat(preview.total()).isEqualByComparingTo(purchase.totalAmount());
         assertThat(preview.unitCosts().get(0))
                 .isEqualByComparingTo(products.findByInternalCodes(List.of("P-1")).getFirst().purchasePrice());
         assertThat(preview.unitCosts().get(1))
@@ -375,6 +377,10 @@ class InvoiceConfirmationFlowTest {
         assertThat(preview.unitCosts()).hasSize(4);
         assertThat(preview.unitCosts().get(0)).isEqualByComparingTo("595");
         assertThat(preview.unitCosts().subList(1, 4)).containsOnlyNulls();
+        // A total without every received line would look like the whole purchase.
+        assertThat(preview.total()).isNull();
+        assertThat(imports.previewCosts(new InvoiceCostsCommand(false, null,
+                List.of(existing(1L, "3", "1", "10000"), excluded))).total()).isEqualByComparingTo("11900.01");
         assertThat(imports.previewCosts(new InvoiceCostsCommand(null, null,
                 List.of(existing(1L, "2", "1", "1000")))).unitCosts()).containsOnlyNulls();
     }

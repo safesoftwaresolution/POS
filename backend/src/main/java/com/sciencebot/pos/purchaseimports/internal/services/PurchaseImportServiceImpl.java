@@ -50,7 +50,7 @@ class PurchaseImportServiceImpl implements PurchaseImportFacade {
     @Override
     public InvoiceCostsDto previewCosts(InvoiceCostsCommand command) {
         boolean costIncludesTax = settings.costIncludesTax(requireEnabledStore());
-        return new InvoiceCostsDto(costIncludesTax, confirmations.unitCosts(command, costIncludesTax));
+        return confirmations.preview(command, costIncludesTax);
     }
 
     @Override

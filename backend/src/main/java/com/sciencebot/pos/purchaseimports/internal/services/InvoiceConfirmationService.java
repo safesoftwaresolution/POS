@@ -8,6 +8,7 @@ import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand.Item;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand.NewProduct;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand.NewSupplier;
 import com.sciencebot.pos.purchaseimports.InvoiceCostsCommand;
+import com.sciencebot.pos.purchaseimports.InvoiceCostsDto;
 import com.sciencebot.pos.purchaseimports.InvoiceDraftDto;
 import com.sciencebot.pos.purchaseimports.InvoicePhoto;
 import com.sciencebot.pos.purchaseimports.internal.entities.InvoiceEvidencePhoto;
@@ -234,12 +235,13 @@ class InvoiceConfirmationService {
      * The cost of each line of a review that may still be incomplete: a line gets null while it cannot be
      * calculated. It shares the arithmetic of the confirmation, so what is shown is what gets saved.
      */
-    List<BigDecimal> unitCosts(InvoiceCostsCommand command, boolean costIncludesTax) {
+    InvoiceCostsDto preview(InvoiceCostsCommand command, boolean costIncludesTax) {
         List<Item> items = command.items();
         requireLines(items);
         var result = new ArrayList<BigDecimal>(Collections.nCopies(items.size(), (BigDecimal) null));
+        var unknown = new InvoiceCostsDto(costIncludesTax, result, null);
         if (command.amountsIncludeTax() == null) {
-            return result;
+            return unknown;
         }
         BigDecimal invoiceDiscount = command.invoiceDiscount() == null ? BigDecimal.ZERO : command.invoiceDiscount();
         var nets = new ArrayList<BigDecimal>();
@@ -258,23 +260,35 @@ class InvoiceConfirmationService {
         BigDecimal total = nets.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         if (invoiceDiscount.signum() < 0
                 || (invoiceDiscount.signum() > 0 && (!complete || invoiceDiscount.compareTo(total) > 0))) {
-            return result;
+            return unknown;
         }
         List<BigDecimal> shares = CostCalculator.spread(invoiceDiscount, nets);
+        BigDecimal purchaseTotal = BigDecimal.ZERO;
+        int missing = 0;
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
-            if (item.excluded() || item.amount() == null) {
+            if (item.excluded()) {
+                continue;
+            }
+            if (item.amount() == null) {
+                missing++;
                 continue;
             }
             try {
                 netAmount(item);
-                result.set(i, cost(item, nets.get(i).subtract(shares.get(i)), command.amountsIncludeTax(),
-                        costIncludesTax, "").unitCost());
+                PricedItem line = cost(item, nets.get(i).subtract(shares.get(i)), command.amountsIncludeTax(),
+                        costIncludesTax, "");
+                result.set(i, line.unitCost());
+                // Same sum as the purchase: rounded unit cost times units.
+                purchaseTotal = purchaseTotal.add(line.unitCost().multiply(BigDecimal.valueOf(line.units())));
             } catch (IllegalArgumentException incomplete) {
                 // The review is still being filled in; the confirmation explains what is wrong.
+                missing++;
             }
         }
-        return result;
+        boolean receivesSomething = items.stream().anyMatch(item -> !item.excluded());
+        return new InvoiceCostsDto(costIncludesTax, result,
+                missing == 0 && receivesSomething ? purchaseTotal : null);
     }
 
     private static void requireLines(List<Item> items) {

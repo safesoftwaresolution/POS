@@ -16,6 +16,8 @@ Lee las fotos de una factura de proveedor y devuelve un borrador para revisar. A
 - **RN-PIM-009** — Se avisa si ya hay una compra del mismo proveedor con ese número de factura (sin distinguir espacios ni mayúsculas).
 - **RN-PIM-022** — Si el proveedor no existe, la revisión lo propone con el nombre y NIT leídos (`newSupplier` en lugar de `supplierId`). Se crea dentro de la misma transacción de la compra. Si ya hay uno, activo o no, con ese NIT (tolera el dígito de verificación) o ese nombre, se responde 409 y no se crea.
 - **RN-PIM-023** — Si la descripción menciona un empaque (`X 50 UND`, `/12UND`, `X100`; no pesos ni volúmenes), la revisión muestra las dos lecturas (no multiplicar o multiplicar) y no se puede confirmar sin elegir. Solo una equivalencia recordada del proveedor la trae elegida; un nombre idéntico no. La detección es una pista de la pantalla: el campo de unidades por empaque admite otro número.
+- **RN-PIM-024** — La revisión muestra el costo por unidad que se guardará (`/costs`, misma cuenta que la confirmación). Una línea que todavía no se puede calcular queda sin costo; con descuento general, ninguna se calcula mientras falte el valor de una línea incluida.
+- **RN-PIM-025** — El precio de venta lo escribe siempre la persona. En un producto existente solo cambia con `newSalePrice`; si se envía en una línea, vale para todas las líneas de ese producto (dos valores distintos se rechazan, y en una línea excluida también se rechaza). El precio resultante no puede quedar por debajo del costo de ninguna: se comprueba antes de subir las fotos y el cambio va en la transacción de la compra.
 - **RN-PIM-010** — Confirmar es todo o nada: productos nuevos, compra (única vía que sube stock, `PurchaseFacade`), equivalencias y auditoría van en una transacción. Las fotos se suben antes y fuera de ella.
 - **RN-PIM-011** — La lectura va firmada (`readingToken`, HMAC, 24 h, ligada al local). Las fotos confirmadas deben tener las mismas huellas SHA-256 y el mismo orden; leer no guarda nada.
 - **RN-PIM-012** — Producto nuevo: nace con stock 0 y costo calculado; código interno, nombre, categoría y precio de venta (no menor que el costo) los envía la persona. Su IVA es el de la línea.
@@ -36,6 +38,7 @@ Tablas: `purchase_line_aliases` (`V49`); `purchase_import_settings`, `purchase_i
 `POST /api/v1/purchase-imports/read` (`multipart/form-data`, campo `photos` repetido). Responde `InvoiceDraftDto` con `Cache-Control: no-store`: proveedor, número, fecha, totales, líneas, alertas y la huella SHA-256 de cada foto.
 
 `POST /api/v1/purchase-imports/match` (JSON `MatchInvoiceCommand`) devuelve `InvoiceMatchDto`: proveedor, compra duplicada y, por línea, producto preseleccionado, unidades por empaque y candidatos. No guarda nada.
+`POST /api/v1/purchase-imports/costs` (JSON `InvoiceCostsCommand`: `amountsIncludeTax`, `invoiceDiscount`, `items`) devuelve `InvoiceCostsDto`: la regla aplicada y `unitCosts`, uno por línea o `null`. No guarda nada.
 `POST /api/v1/purchase-imports/confirm` (`multipart/form-data`: parte `invoice` JSON `ConfirmInvoiceCommand` y las partes `photos`; header `Idempotency-Key`) responde 201 con la compra. `GET`/`PUT /api/v1/purchase-imports/settings` leen y cambian la regla de costo.
 
 Auditoría (disponible aunque la lectura esté apagada): `GET /api/v1/purchase-invoices/{purchaseId}` y `GET /api/v1/purchase-invoices/{purchaseId}/photos/{position}`.
@@ -53,7 +56,7 @@ Con la función apagada no existe el endpoint.
 `GET`/`PUT /api/v1/backoffice/stores/{storeId}/invoice-reading` (`SUPER_ADMIN`; `{ "enabled": true }`) responde `{ enabled, serverEnabled }`; local inexistente 404 y `enabled` ausente 400. En el back office es el botón «Lectura de facturas con IA» de cada local. El cambio solo queda en el log.
 
 ## Pantalla (Inventario)
-«Ingresar con foto» aparece solo con la función encendida. La revisión nunca preselecciona un parecido, bloquea la confirmación mientras falte algo y avisa si la factura está repetida. Las fotos se reducen en el navegador a 2000 px. «Facturas con foto» lista esas compras (`GET /api/v1/purchase-invoices`) y muestra las fotos descargadas con la sesión.
+«Ingresar con foto» aparece solo con la función encendida. La revisión muestra en cada línea el costo por unidad, el costo y precio actuales, el precio de venta (nuevo u opcional) y la ganancia sobre el costo. La revisión nunca preselecciona un parecido, bloquea la confirmación mientras falte algo y avisa si la factura está repetida. Las fotos se reducen en el navegador a 2000 px. «Facturas con foto» lista esas compras (`GET /api/v1/purchase-invoices`) y muestra las fotos descargadas con la sesión.
 
 ## Configuración
 | Variable | Por defecto | Uso |

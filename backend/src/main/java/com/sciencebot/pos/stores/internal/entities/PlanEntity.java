@@ -1,6 +1,7 @@
 package com.sciencebot.pos.stores.internal.entities;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.ColumnDefault;
 import java.math.BigDecimal;
 import lombok.Getter;
 import lombok.Setter;
@@ -30,4 +31,14 @@ public class PlanEntity {
 
     @Column(name = "yearly_price", precision = 12, scale = 2)
     private BigDecimal yearlyPrice;
+
+    /** Documentos electrónicos incluidos por año; null = sin cupo definido. Solo catálogo: no limita la facturación. */
+    @Column(name = "included_documents_per_year")
+    private Integer includedDocumentsPerYear;
+
+    /** Si el plan incluye facturación electrónica. Solo catálogo: no habilita ni bloquea la emisión. */
+    // The default mirrors V51, so the Hibernate-built test schema accepts the same raw INSERTs as the migrated one.
+    @ColumnDefault("false")
+    @Column(name = "billing_included", nullable = false)
+    private boolean billingIncluded;
 }

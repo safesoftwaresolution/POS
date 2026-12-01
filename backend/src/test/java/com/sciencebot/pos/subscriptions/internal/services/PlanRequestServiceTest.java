@@ -79,8 +79,8 @@ class PlanRequestServiceTest {
         useClockAt(NOW);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("actor", null));
         when(storeFacade.listPlans()).thenReturn(List.of(
-                new PlanDto("BASIC", "Básico", 1, 2, new BigDecimal("30000"), null),
-                new PlanDto("PRO", "Pro", 4, 5, new BigDecimal("50000.00"), new BigDecimal("500000.00"))));
+                new PlanDto("BASIC", "Básico", 1, 2, new BigDecimal("30000"), null, null, false, List.of()),
+                new PlanDto("PRO", "Pro", 4, 5, new BigDecimal("50000.00"), new BigDecimal("500000.00"), null, false, List.of())));
         when(storeFacade.getById(STORE)).thenReturn(new StoreDto(STORE, "Tienda Sol", null, null, null, "t@test.com",
                 null, null, null, "ACTIVE", true, null, null, "BASIC", "RETAIL", "DEFAULT", List.of("RETAIL"), List.of()));
         when(planRequests.save(any(PlanRequest.class))).thenAnswer(i -> i.getArgument(0));

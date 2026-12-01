@@ -225,8 +225,8 @@ class SubscriptionServiceImplTest {
         when(planRequests.findFirstByStoreIdAndStatus(STORE, PlanRequestStatus.PENDING)).thenReturn(Optional.of(pending));
         storeExists();
         when(storeFacade.listPlans()).thenReturn(List.of(
-                new PlanDto("BASIC", "Basico", 1, 2, null, null),
-                new PlanDto("PRO", "Profesional", 4, 5, new BigDecimal("99000"), new BigDecimal("990000"))));
+                new PlanDto("BASIC", "Basico", 1, 2, null, null, null, false, List.of()),
+                new PlanDto("PRO", "Profesional", 4, 5, new BigDecimal("99000"), new BigDecimal("990000"), null, false, List.of())));
 
         var request = service.findForStore(STORE).orElseThrow().pendingRequest();
 

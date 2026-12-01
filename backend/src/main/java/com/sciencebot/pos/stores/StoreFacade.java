@@ -54,8 +54,12 @@ public interface StoreFacade {
     List<PlanDto> listPlans();
     /** Cambia el plan de un local (SUPER_ADMIN; auditado). No borra usuarios si el nuevo tope es menor. */
     StoreDto changePlan(Long storeId, String planCode);
-    /** Reemplaza los precios mensual y anual de un plan (SUPER_ADMIN); null limpia el precio. Se registra en el log, no en auditoría. */
-    PlanDto updatePlanPrices(String planCode, UpdatePlanPricesCommand command);
+    /**
+     * Reemplaza todo el contenido editable de un plan (SUPER_ADMIN): nombre, usuarios, precios, documentos, facturación
+     * y paquetes; null limpia el precio o los documentos y una lista vacía quita los paquetes. Solo catálogo: no cuenta
+     * ni bloquea documentos electrónicos. Se registra en el log, no en auditoría.
+     */
+    PlanDto updatePlan(String planCode, UpdatePlanCommand command);
     /** Catálogo de planes y plan actual del local en contexto (TenantContext). Lanza EntityNotFoundException si no hay local. */
     StorePlanCatalogDto getOwnPlanCatalog();
     /** Historial de solo lectura de cambios de estado de locales (registro, aprobación, rechazo...). */

@@ -372,7 +372,7 @@ class NativeSqlDaosTest {
         StorePlanUsageDto mine = usage.stream().filter(u -> u.storeId() == id).findFirst().orElseThrow();
 
         assertEquals("BASIC", mine.planCode());
-        assertEquals("Básico", mine.planName());
+        assertEquals("Emprendedor", mine.planName()); // renamed by V51
         assertEquals(2, mine.maxActiveUsers());
         assertEquals(2, mine.activeUsers());
     }

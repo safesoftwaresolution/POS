@@ -105,9 +105,9 @@ class BackofficeStatsDaoTest {
     void distributions_groupByStatusPlanRoleAndInvoiceStatus() {
         assertEquals(2, countOf(stats.storesByStatus(), "ACTIVE"));
         assertEquals(1, countOf(stats.storesByStatus(), "PENDING_VERIFICATION"));
-        assertEquals(2, countOf(stats.storesByPlan(), "Básico"));
-        assertEquals(1, countOf(stats.storesByPlan(), "Pro"));
-        assertEquals("Básico", stats.storesByPlan().get(0).key(), "ordenados del plan más bajo al más alto");
+        assertEquals(2, countOf(stats.storesByPlan(), "Emprendedor"));
+        assertEquals(1, countOf(stats.storesByPlan(), "Profesional"));
+        assertEquals("Emprendedor", stats.storesByPlan().get(0).key(), "ordenados del plan más bajo al más alto");
         assertEquals(1, countOf(stats.usersByRole(), "ADMINISTRATOR"));
         assertEquals(1, countOf(stats.usersByRole(), "SELLER"));
         assertEquals(1, countOf(stats.invoicesByStatus(), "VALIDATED"));

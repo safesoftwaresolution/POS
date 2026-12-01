@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
-import { Modal, Button, Input, Select } from '../../ui';
-import InvoiceLineCard from './InvoiceLineCard';
+import { Modal, Button, Stepper } from '../../ui';
+import InvoiceItemsStep from './InvoiceItemsStep';
+import InvoicePricesStep from './InvoicePricesStep';
 import {
   readInvoiceApi, matchInvoiceApi, confirmInvoiceApi, savePurchaseImportSettingsApi, previewInvoiceCostsApi,
 } from '../../../services/purchaseImportsApi';
@@ -11,14 +12,21 @@ import { newIdempotencyKey } from '../../../services/http';
 import { prepareInvoicePhoto } from '../../../utils/image';
 import {
   buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand, productForRow,
-  clearSuggestions, NEW_SUPPLIER, costsRequest, salePriceOf, priceProblem,
+  clearSuggestions, NEW_SUPPLIER, costsRequest, salePriceOf,
 } from '../../../utils/invoiceImport';
+import { itemsProblem, pricesProblem } from '../../../utils/invoiceSteps';
 import useLoad from '../../../hooks/useLoad';
 import useDebouncedValue from '../../../hooks/useDebouncedValue';
 import asList from '../../../utils/asList';
-import { money } from '../../../utils/format';
 
 const MAX_PHOTOS = 4;
+
+const SUBTITLES = {
+  photos: 'La foto se lee con inteligencia artificial',
+  items: 'Compara las líneas con la factura y resuelve las pendientes',
+  prices: 'Pon los precios de venta y confirma la compra',
+};
+const STEPS = [['photos', 'Foto'], ['items', 'Líneas'], ['prices', 'Precios']];
 
 /**
  * Ingreso de mercancía desde las fotos de una factura: leer, revisar y confirmar. Nada se guarda hasta confirmar,
@@ -33,6 +41,8 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
   const [duplicateId, setDuplicateId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [atPrices, setAtPrices] = useState(false);
+  const topRef = useRef(null);
   const keyRef = useRef({ signature: '', key: '' });
   const matchRequestRef = useRef(0);
   // La lista de Inventario puede no traer todos los productos: los sugeridos que falten se piden uno a uno.
@@ -139,18 +149,49 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
   const { data: preview, error: costsError } = useLoad(
     async () => {
       const result = await previewInvoiceCostsApi(JSON.parse(settledSignature).request);
-      return { signature: settledSignature, unitCosts: result.unitCosts };
+      return { signature: settledSignature, unitCosts: result.unitCosts, total: result.total ?? null };
     },
     [settledSignature],
     { enabled: Boolean(settledSignature), errorMessage: 'No se pudieron calcular los costos.' },
   );
   // Nunca se muestra el costo de una versión anterior de la revisión.
-  const costs = preview?.signature === costsSignature ? preview.unitCosts : null;
+  const current = preview?.signature === costsSignature ? preview : null;
+  const costs = current?.unitCosts ?? null;
 
   // Solo se confirma lo que se está viendo: la misma consulta que pinta cada línea decide si está completa.
-  const problem = fullHeader
-    ? reviewProblem(fullHeader, rows, (row) => productFor(row) !== null) || priceProblem(rows, costs, productFor)
-    : null;
+  const isShown = (row) => productFor(row) !== null;
+  const alertsFor = (index) => draft.alerts.filter((a) => a.line === index);
+  const linesProblem = fullHeader ? itemsProblem(fullHeader, rows, alertsFor, isShown) : null;
+  const problem = fullHeader && atPrices
+    ? linesProblem || pricesProblem(rows, costs, productFor) || reviewProblem(fullHeader, rows, isShown)
+    : linesProblem;
+  const step = !draft ? 'photos' : atPrices ? 'prices' : 'items';
+  // Todo lo que impide avanzar se dice junto a los botones: con muchas líneas, el inicio queda fuera de la vista.
+  const failure = error || (duplicateId ? 'Esta factura ya está registrada para el proveedor.' : '') || costsError;
+
+  // Cada paso empieza desde arriba, aunque el anterior se haya recorrido hasta el final.
+  useEffect(() => { topRef.current?.scrollIntoView?.({ block: 'start' }); }, [step]);
+
+  const chooseSupplier = (supplierId) => {
+    setHeader({ ...header, supplierId });
+    setDuplicateId(null);
+    if (supplierId === NEW_SUPPLIER) {
+      matchRequestRef.current += 1;
+      setRows(clearSuggestions);
+    } else if (supplierId) {
+      rematch(supplierId, header.invoiceNumber);
+    }
+  };
+  const headerFields = header && {
+    suppliers,
+    busy,
+    onChange: setHeader,
+    onSupplierChange: chooseSupplier,
+    onNumberChange: (invoiceNumber) => { setHeader({ ...header, invoiceNumber }); setDuplicateId(null); },
+    onNumberBlur: () => header.supplierId && header.supplierId !== NEW_SUPPLIER
+      && rematch(header.supplierId, header.invoiceNumber),
+  };
+  const salePriceFor = (row) => salePriceOf(row, rows, productFor(row));
 
   const confirm = () => run(async () => {
     const command = buildCommand(draft.readingToken, fullHeader, rows);
@@ -166,6 +207,7 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
 
   const restart = () => {
     matchRequestRef.current += 1;
+    setAtPrices(false);
     setDraft(null);
     setHeader(null);
     setRows([]);
@@ -179,22 +221,50 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
   return (
     <Modal
       title="Ingresar factura con foto"
-      subtitle={draft ? 'Revisa cada línea contra la factura antes de confirmar' : 'La foto se lee con inteligencia artificial'}
+      subtitle={SUBTITLES[step]}
       size="xl"
       onClose={onClose}
       dismissible={false}
-      footer={draft ? (
-        <>
-          <Button variant="ghost" onClick={restart} disabled={busy}>Cambiar fotos</Button>
-          <Button onClick={confirm} loading={busy} disabled={Boolean(problem) || Boolean(duplicateId)}>
-            Confirmar e ingresar al inventario
-          </Button>
-        </>
-      ) : (
+      footer={step === 'photos' ? (
         <Button onClick={read} loading={busy} disabled={photos.length === 0}>Leer factura</Button>
+      ) : (
+        <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+          {failure
+            ? <p role="alert" className="text-[11px] font-bold text-red-500 min-w-0">{failure}</p>
+            : <p className="text-[11px] font-bold text-ink-soft min-w-0">{problem}</p>}
+          <div className="flex gap-2 ml-auto">
+            {step === 'items' ? (
+              <>
+                <Button variant="ghost" onClick={restart} disabled={busy}>Cambiar fotos</Button>
+                <Button onClick={() => setAtPrices(true)} disabled={busy || Boolean(problem) || Boolean(duplicateId)}>
+                  Continuar a precios
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" onClick={() => setAtPrices(false)} disabled={busy}>Volver a las líneas</Button>
+                <Button onClick={confirm} loading={busy} disabled={Boolean(problem) || Boolean(duplicateId)}>
+                  Confirmar e ingresar al inventario
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
       )}
     >
-      {error && <p role="alert" className="text-xs font-bold text-red-500">{error}</p>}
+      <div ref={topRef}>
+        <Stepper
+          ariaLabel="Pasos del ingreso"
+          steps={STEPS.map(([key, label], position) => {
+            const reached = STEPS.findIndex(([other]) => other === step);
+            let state = 'pending';
+            if (position < reached) state = 'done';
+            if (position === reached) state = 'current';
+            return { key, label, state };
+          })}
+        />
+      </div>
+      {!draft && error && <p role="alert" className="text-xs font-bold text-red-500">{error}</p>}
 
       {!draft && (
         <div className="space-y-3">
@@ -230,109 +300,34 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
           {documentAlerts.map((alert) => (
             <p key={alert.field + alert.message} className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{alert.message}</p>
           ))}
-          {duplicateId && (
-            <p role="alert" className="text-xs font-bold text-red-500">Esta factura ya está registrada para el proveedor.</p>
-          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Select
-              label="Proveedor"
-              hint={draft.supplierName ? `En la factura: ${draft.supplierName}` : undefined}
-              value={header.supplierId}
-              disabled={busy}
-              onChange={(e) => {
-                setHeader({ ...header, supplierId: e.target.value });
-                setDuplicateId(null);
-                if (e.target.value === NEW_SUPPLIER) {
-                  matchRequestRef.current += 1;
-                  setRows(clearSuggestions);
-                } else if (e.target.value) {
-                  rematch(e.target.value, header.invoiceNumber);
-                }
-              }}
-            >
-              <option value="">Elige el proveedor</option>
-              <option value={NEW_SUPPLIER}>+ Crear proveedor nuevo</option>
-              {suppliers.filter((s) => s.active !== false).map((s) => <option key={s.id} value={s.id}>{s.companyName}</option>)}
-            </Select>
-            {header.supplierId === NEW_SUPPLIER && (
-              <div className="sm:col-span-2 sm:order-last grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl border border-dashed border-line">
-                <p className="sm:col-span-2 text-[11px] font-bold text-ink-soft">
-                  Este proveedor se creará al confirmar la compra. Revisa sus datos contra la factura.
-                </p>
-                <Input
-                  label="Nombre del proveedor"
-                  maxLength={100}
-                  value={header.newSupplier.companyName}
-                  onChange={(e) => setHeader({ ...header, newSupplier: { ...header.newSupplier, companyName: e.target.value } })}
-                />
-                <Input
-                  label="NIT"
-                  maxLength={50}
-                  value={header.newSupplier.taxId}
-                  onChange={(e) => setHeader({ ...header, newSupplier: { ...header.newSupplier, taxId: e.target.value } })}
-                />
-              </div>
-            )}
-            <Input
-              label="Número de factura"
-              value={header.invoiceNumber}
-              maxLength={50}
-              onChange={(e) => { setHeader({ ...header, invoiceNumber: e.target.value }); setDuplicateId(null); }}
-              onBlur={() => header.supplierId && header.supplierId !== NEW_SUPPLIER
-                && rematch(header.supplierId, header.invoiceNumber)}
-            />
-            <Select
-              label="Los valores de la factura"
-              value={header.amountsIncludeTax === null ? '' : String(header.amountsIncludeTax)}
-              onChange={(e) => setHeader({ ...header, amountsIncludeTax: e.target.value === '' ? null : e.target.value === 'true' })}
-            >
-              <option value="">Elige una opción</option>
-              <option value="true">Ya incluyen IVA</option>
-              <option value="false">No incluyen IVA</option>
-            </Select>
-            <Select
-              label="Costo que guarda tu tienda"
-              hint="Se aplica a las compras nuevas; los descuentos siempre se restan."
-              value={String(costIncludesTax)}
-              disabled={busy}
-              onChange={(e) => changeCostRule(e.target.value === 'true')}
-            >
-              <option value="true">Con IVA</option>
-              <option value="false">Sin IVA</option>
-            </Select>
-            <Input
-              label="Descuento general por restar"
-              type="number"
-              min="0"
-              step="any"
-              hint={draft.discount ? `La factura muestra ${money(draft.discount)}. Escribe cuánto falta restar (0 si las líneas ya lo restan).` : undefined}
-              value={header.invoiceDiscount}
-              onChange={(e) => setHeader({ ...header, invoiceDiscount: e.target.value })}
-            />
-            {draft.total !== null && (
-              <p className="self-end text-xs font-extrabold text-ink">Total en la factura: {money(draft.total)}</p>
-            )}
-          </div>
-
-          {rows.map((row, index) => (
-            <InvoiceLineCard
-              // Las filas no se reordenan ni se eliminan: el índice es estable.
-              key={index}
-              index={index}
-              row={row}
-              product={productFor(row)}
+          {step === 'items' ? (
+            <InvoiceItemsStep
+              draft={draft}
+              header={fullHeader}
+              rows={rows}
               categories={categories}
-              alerts={draft.alerts.filter((a) => a.line === index)}
+              costs={costs}
               adjustsAmounts={header.amountsIncludeTax !== costIncludesTax || Number(header.invoiceDiscount) > 0}
-              cost={costs?.[index] ?? null}
-              salePrice={salePriceOf(row, rows, productFor(row))}
-              onChange={(next) => setRows((current) => current.map((r, i) => (i === index ? next : r)))}
+              productFor={productFor}
+              salePriceFor={salePriceFor}
+              onRowsChange={setRows}
+              headerFields={headerFields}
             />
-          ))}
-
-          {costsError && <p role="alert" className="text-[11px] font-bold text-red-500">{costsError}</p>}
-          {problem && <p className="text-[11px] font-bold text-ink-soft">{problem}</p>}
+          ) : (
+            <InvoicePricesStep
+              draft={draft}
+              rows={rows}
+              costs={costs}
+              total={current?.total ?? null}
+              busy={busy}
+              costIncludesTax={costIncludesTax}
+              productFor={productFor}
+              salePriceFor={salePriceFor}
+              onRowsChange={setRows}
+              onCostRuleChange={changeCostRule}
+            />
+          )}
         </div>
       )}
     </Modal>

@@ -150,14 +150,17 @@ export function productForRow(row, findProduct) {
   return row.picked?.id === row.productId ? row.picked : findProduct(row.productId);
 }
 
-function lineProblem(header, row, isShown) {
+/** Qué le falta a una línea. Con `prices: false` no mira precios de venta: eso es del último paso. */
+export function lineProblem(header, row, isShown, { prices = true } = {}) {
   if (row.mode !== 'existing' && row.mode !== 'new') return 'elige un producto, créalo o excluye la línea.';
   // Nunca se ingresa mercancía a un producto que la persona no está viendo.
   if (row.mode === 'existing' && (!row.productId || !isShown(row))) return 'elige el producto.';
   if (row.mode === 'new') {
     const p = row.newProduct;
-    if (!p.internalCode.trim() || !p.name.trim() || !p.categoryId || !isAmount(p.salePrice)) {
-      return 'completa código, nombre, categoría y precio de venta del producto nuevo.';
+    if (!p.internalCode.trim() || !p.name.trim() || !p.categoryId || (prices && !isAmount(p.salePrice))) {
+      return prices
+        ? 'completa código, nombre, categoría y precio de venta del producto nuevo.'
+        : 'completa nombre, categoría y código interno del producto nuevo.';
     }
   }
   if (!isWholePositive(row.quantity)) return 'la cantidad debe ser un número entero. Conviértela o excluye la línea.';
@@ -169,7 +172,7 @@ function lineProblem(header, row, isShown) {
   if (row.readDiscount && row.discount === '') {
     return 'la factura muestra un descuento: escribe cuánto falta restar (0 si el valor ya lo tiene restado).';
   }
-  if (row.mode === 'existing' && asText(row.newSalePrice) !== '' && !isAmount(row.newSalePrice)) {
+  if (prices && row.mode === 'existing' && asText(row.newSalePrice) !== '' && !isAmount(row.newSalePrice)) {
     return 'revisa el precio de venta nuevo.';
   }
   if (row.discount !== '' && (!isAmount(row.discount) || Number(row.discount) > Number(row.amount))) {
@@ -180,8 +183,8 @@ function lineProblem(header, row, isShown) {
   return null;
 }
 
-/** El primer motivo por el que la revisión no se puede confirmar, o null. */
-export function reviewProblem(header, rows, isShown = () => true) {
+/** Qué falta en los datos generales de la factura, o null. */
+export function headerProblem(header) {
   if (!header.supplierId) return 'Elige el proveedor.';
   if (header.supplierId === NEW_SUPPLIER
     && (!header.newSupplier?.companyName?.trim() || !header.newSupplier?.taxId?.trim())) {
@@ -194,6 +197,13 @@ export function reviewProblem(header, rows, isShown = () => true) {
     return 'La factura muestra un descuento general: escribe cuánto falta restar (0 si ya está restado).';
   }
   if (header.invoiceDiscount !== '' && !isAmount(header.invoiceDiscount)) return 'Revisa el descuento general.';
+  return null;
+}
+
+/** El primer motivo por el que la revisión no se puede confirmar, o null. */
+export function reviewProblem(header, rows, isShown = () => true) {
+  const general = headerProblem(header);
+  if (general) return general;
   if (!rows.some((row) => !row.excluded)) return 'No hay líneas para ingresar al inventario.';
   for (const [index, row] of rows.entries()) {
     const problem = row.excluded ? null : lineProblem(header, row, isShown);

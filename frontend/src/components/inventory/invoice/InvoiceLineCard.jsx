@@ -1,16 +1,15 @@
 import React from 'react';
 import ProductPicker from '../ProductPicker';
 import PackChoice from './PackChoice';
-import LinePrice from './LinePrice';
 import { Badge, Button, Input, Select } from '../../ui';
 import { cx } from '../../ui/cx';
-import { money } from '../../../utils/format';
+import { money, moneyExact } from '../../../utils/format';
 
 const SOURCE_LABELS = { REMEMBERED: 'Recordado de este proveedor', EXACT_NAME: 'Nombre idéntico' };
 
 /** Una línea leída: qué producto es, cuántas unidades entran y cuánto costó. */
 export default function InvoiceLineCard({
-  index, row, product, categories, alerts, adjustsAmounts, cost, salePrice, onChange,
+  index, row, product, categories, alerts, reason, canClose, adjustsAmounts, cost, salePrice, onChange, onClose,
 }) {
   // Cualquier decisión de la persona marca la fila: una nueva sugerencia ya no la pisa.
   const decide = (patch) => onChange({ ...row, ...patch, touched: true });
@@ -30,6 +29,8 @@ export default function InvoiceLineCard({
           No ingresar
         </label>
       </div>
+
+      {reason && <p className="text-[11px] font-bold text-ink">{reason}</p>}
 
       {alerts.map((alert) => (
         <p key={alert.field + alert.message} className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
@@ -77,12 +78,17 @@ export default function InvoiceLineCard({
           {row.mode === 'new' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl border border-dashed border-line">
               <Input label="Nombre" value={row.newProduct.name} maxLength={100} onChange={(e) => editNew({ name: e.target.value })} />
-              <Input label="Código interno" value={row.newProduct.internalCode} maxLength={50} onChange={(e) => editNew({ internalCode: e.target.value })} />
               <Select label="Categoría" value={row.newProduct.categoryId} onChange={(e) => editNew({ categoryId: e.target.value })}>
                 <option value="">Elige una categoría</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
-              <Input label="Código de barras (opcional)" value={row.newProduct.barcode} maxLength={50} onChange={(e) => editNew({ barcode: e.target.value })} />
+              <details className="sm:col-span-2">
+                <summary className="text-[11px] font-bold text-ink-soft cursor-pointer">Código interno y de barras (opcional)</summary>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
+                  <Input label="Código interno" hint="Ya viene uno propuesto." value={row.newProduct.internalCode} maxLength={50} onChange={(e) => editNew({ internalCode: e.target.value })} />
+                  <Input label="Código de barras" value={row.newProduct.barcode} maxLength={50} onChange={(e) => editNew({ barcode: e.target.value })} />
+                </div>
+              </details>
               <div className="flex items-end">
                 <Button variant="ghost" size="sm" onClick={() => decide({ mode: '' })}>Usar un producto existente</Button>
               </div>
@@ -109,16 +115,8 @@ export default function InvoiceLineCard({
           {Number.isInteger(units) && units > 0 && (
             <p className="text-[11px] font-bold text-ink-soft">Entran {units} unidades al inventario.</p>
           )}
-
-          {(row.mode === 'new' || (row.mode === 'existing' && product)) && (
-            <LinePrice
-              row={row}
-              product={row.mode === 'existing' ? product : null}
-              cost={cost}
-              salePrice={salePrice}
-              onNewPrice={(value) => editNew({ salePrice: value })}
-              onExistingPrice={(value) => decide({ newSalePrice: value })}
-            />
+          {cost !== null && (
+            <p className="text-xs font-extrabold text-ink">Costo por unidad: {moneyExact(cost)}</p>
           )}
         </>
       )}
@@ -128,6 +126,12 @@ export default function InvoiceLineCard({
           No entra al inventario: el total de la compra no coincidirá con el de la factura.
         </p>
       )}
+
+      <div className="flex justify-end">
+        <Button variant="outline" size="sm" disabled={!canClose} aria-label={`Marcar línea ${index + 1} como revisada`} onClick={onClose}>
+          Marcar como revisada
+        </Button>
+      </div>
     </div>
   );
 }

@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { AlertCircle, Check, CheckCircle2, ClipboardList, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Check, CheckCircle2, ClipboardList, X } from 'lucide-react';
 import useLoad from '../../hooks/useLoad';
 import {
   approvePlanRequestApi,
   getPlanRequestsApi,
+  getReferenceMatchesApi,
   rejectPlanRequestApi,
 } from '../../services/backoffice/subscriptionsApi';
 import { Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select } from '../../components/ui';
 import Pager from '../../components/ui/Pager';
-import { formatDateTime, money } from '../../utils/format';
+import { formatDateTime, formatDateTimeFull, money } from '../../utils/format';
 import { billingCycleLabel, planRequestStatusLabel, planRequestStatusTone } from '../../utils/subscriptionStatus';
 
 const FILTERS = [
@@ -21,17 +22,59 @@ const FILTERS = [
 
 const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 };
 
-/** Modal asking for one required text (payment reference or reason); the backend error stays inside. */
-function ReviewModal({ title, subtitle, label, confirmText, maxLength = 255, danger = false, onClose, onSubmit }) {
+/**
+ * Warning shown when the payment reference was already used by approved requests: it never blocks, the person
+ * confirms again to approve anyway.
+ */
+function RepeatedReferenceWarning({ matches }) {
+  return (
+    <div className="p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 rounded-xl text-xs space-y-1">
+      <p className="font-bold flex items-center gap-2">
+        <AlertTriangle className="w-4 h-4 shrink-0" />
+        <span>
+          Esta referencia ya se usó en {matches.length} {matches.length === 1 ? 'solicitud aprobada' : 'solicitudes aprobadas'}:
+        </span>
+      </p>
+      <ul className="space-y-0.5 pl-6 list-disc font-semibold">
+        {matches.map((m) => (
+          <li key={m.requestId}>
+            {m.storeName} · {m.planName} {billingCycleLabel(m.billingCycle).toLowerCase()} · aprobada el {formatDateTimeFull(m.reviewedAt)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Modal asking for one required text (payment reference or reason); the backend error stays inside.
+ * With `findWarnings` (async, receives the text) the first confirmation looks for warnings: if there are any it
+ * shows them and waits for a second, explicit confirmation; editing the text clears them.
+ */
+function ReviewModal({ title, subtitle, label, confirmText, confirmAnywayText, maxLength = 255, danger = false, findWarnings, onClose, onSubmit }) {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [warnings, setWarnings] = useState(null);
+
+  const change = (text) => {
+    setValue(text);
+    setWarnings(null);
+  };
 
   const submit = async () => {
     setBusy(true);
     setError('');
     try {
-      await onSubmit(value.trim());
+      const text = value.trim();
+      if (findWarnings && !warnings) {
+        const found = await findWarnings(text);
+        if (found.length > 0) {
+          setWarnings(found);
+          return;
+        }
+      }
+      await onSubmit(text);
     } catch (err) {
       setError(err.message || 'No se pudo completar la acción.');
     } finally {
@@ -50,13 +93,14 @@ function ReviewModal({ title, subtitle, label, confirmText, maxLength = 255, dan
         <>
           <Button variant="soft" onClick={onClose} disabled={busy}>Cancelar</Button>
           <Button variant={danger ? 'danger' : 'solid'} onClick={submit} disabled={!value.trim()} loading={busy}>
-            {confirmText}
+            {warnings ? confirmAnywayText : confirmText}
           </Button>
         </>
       )}
     >
-      <Input label={label} value={value} onChange={(e) => setValue(e.target.value)} maxLength={maxLength} autoFocus />
-      {error && <p className="text-xs font-semibold text-red-500">{error}</p>}
+      <Input label={label} value={value} onChange={(e) => change(e.target.value)} maxLength={maxLength} autoFocus />
+      {warnings && <RepeatedReferenceWarning matches={warnings} />}
+      {error &&<p className="text-xs font-semibold text-red-500">{error}</p>}
     </Modal>
   );
 }
@@ -184,6 +228,8 @@ export default function PlanRequestsBento() {
           label="Referencia del pago"
           maxLength={200}
           confirmText="Confirmar aprobación"
+          confirmAnywayText="Aprobar de todos modos"
+          findWarnings={getReferenceMatchesApi}
           onClose={() => setReviewing(null)}
           onSubmit={submitReview}
         />

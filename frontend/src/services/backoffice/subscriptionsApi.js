@@ -13,6 +13,11 @@ export async function approvePlanRequestApi(id, paymentReference) {
   });
 }
 
+/** APPROVED requests that already used this payment reference (any case, spaces ignored); [] when it is new. */
+export async function getReferenceMatchesApi(reference) {
+  return await fetchApi(`/backoffice/plan-requests/reference-matches?reference=${encodeURIComponent(String(reference).trim())}`);
+}
+
 export async function rejectPlanRequestApi(id, reason) {
   return await fetchApi(`/backoffice/plan-requests/${id}/reject`, {
     method: 'POST',

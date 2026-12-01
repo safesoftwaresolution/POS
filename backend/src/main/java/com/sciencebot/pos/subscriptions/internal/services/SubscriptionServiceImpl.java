@@ -13,6 +13,7 @@ import com.sciencebot.pos.subscriptions.PlanRequestDto;
 import com.sciencebot.pos.subscriptions.RejectPlanRequestCommand;
 import com.sciencebot.pos.subscriptions.SetSubscriptionPeriodCommand;
 import com.sciencebot.pos.subscriptions.PlanRequestStatus;
+import com.sciencebot.pos.subscriptions.ReferenceMatchDto;
 import com.sciencebot.pos.subscriptions.StoreSubscriptionDto;
 import com.sciencebot.pos.subscriptions.SubscriptionFacade;
 import com.sciencebot.pos.subscriptions.SubscriptionKind;
@@ -42,6 +43,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -52,7 +54,9 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     private static final Logger log = LoggerFactory.getLogger(SubscriptionServiceImpl.class);
     private static final int MAX_EVENT_DETAIL = 500;
     private static final int MAX_NOTIFICATION_MESSAGE = 500;
+    private static final int MAX_REFERENCE_MATCHES = 10;
     private static final String PLAN_PAGE = "/plan";
+    private static final String REFERENCE_REQUIRED = "La referencia del pago es obligatoria";
 
     private final StoreSubscriptionRepository subscriptions;
     private final SubscriptionEventRepository events;
@@ -212,14 +216,28 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     }
 
     @Override
+    public List<ReferenceMatchDto> listReferenceMatches(String reference) {
+        String normalized = requireText(reference, REFERENCE_REQUIRED);
+        Map<Long, String> storeNames = new HashMap<>();
+        Map<String, String> planNames = planNames();
+        return planRequests.findApprovedByReference(normalized, PageRequest.of(0, MAX_REFERENCE_MATCHES)).stream()
+                .map(request -> planRequestMapper.toReferenceMatch(request,
+                        storeNames.computeIfAbsent(request.getStoreId(), id -> storeFacade.getById(id).name()),
+                        planNames.getOrDefault(request.getPlanCode(), request.getPlanCode())))
+                .toList();
+    }
+
+    @Override
     @Transactional
     public PlanRequestDto approveRequest(Long requestId, ApprovePlanRequestCommand command) {
-        String reference = requireText(command == null ? null : command.paymentReference(),
-                "La referencia del pago es obligatoria");
+        String reference = requireText(command == null ? null : command.paymentReference(), REFERENCE_REQUIRED);
         PendingRequest locked = lockPending(requestId);
         StoreSubscription subscription = locked.subscription();
         PlanRequest request = locked.request();
         Long storeId = request.getStoreId();
+        // A repeated reference is only a warning: the approval goes ahead and the event keeps the mark. Counted after
+        // the store lock and before this request changes (it is still PENDING, so it never counts itself).
+        long repeated = planRequests.countApprovedByReference(reference);
 
         // One read of the clock for the whole approval: the period is derived from this instant only.
         LocalDateTime now = policy.now();
@@ -245,7 +263,8 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
 
         recordEvent(storeId, SubscriptionEventType.REQUEST_APPROVED,
                 "Plan " + request.getPlanCode() + " " + request.getBillingCycle() + ", monto "
-                        + request.getAmount().toPlainString() + ", vence " + end + ", referencia " + reference, now);
+                        + request.getAmount().toPlainString() + ", vence " + end + ", referencia " + reference
+                        + (repeated > 0 ? " | referencia repetida (" + repeated + ")" : ""), now);
 
         String planName = planNames().getOrDefault(request.getPlanCode(), request.getPlanCode());
         notificationFacade.createNotification(new CreateNotificationCommand(storeId, "PLAN_REQUEST_APPROVED",

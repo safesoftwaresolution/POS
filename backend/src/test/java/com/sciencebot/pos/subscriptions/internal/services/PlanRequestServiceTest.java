@@ -11,6 +11,7 @@ import com.sciencebot.pos.subscriptions.BillingCycle;
 import com.sciencebot.pos.subscriptions.CreatePlanRequestCommand;
 import com.sciencebot.pos.subscriptions.PlanRequestDto;
 import com.sciencebot.pos.subscriptions.PlanRequestStatus;
+import com.sciencebot.pos.subscriptions.ReferenceMatchDto;
 import com.sciencebot.pos.subscriptions.RejectPlanRequestCommand;
 import com.sciencebot.pos.subscriptions.SetSubscriptionPeriodCommand;
 import com.sciencebot.pos.subscriptions.StoreSubscriptionDto;
@@ -420,6 +421,103 @@ class PlanRequestServiceTest {
                 () -> service.approveRequest(REQUEST, new ApprovePlanRequestCommand("R")));
         assertThrows(IllegalArgumentException.class,
                 () -> service.approveRequest(REQUEST, new ApprovePlanRequestCommand("  ")));
+    }
+
+    // --- repeated payment reference (warning, never a block) ---
+
+    private PlanRequest approvedElsewhere(Long id, Long storeId, String planCode, BillingCycle cycle, LocalDateTime at) {
+        PlanRequest r = pending(cycle);
+        r.setId(id);
+        r.setStoreId(storeId);
+        r.setPlanCode(planCode);
+        r.setStatus(PlanRequestStatus.APPROVED);
+        r.setReviewedAt(at);
+        r.setPaymentReference("ref-1");
+        return r;
+    }
+
+    @Test
+    void approve_withARepeatedReference_stillApprovesEverything_andMarksTheEventWithTheCount() {
+        StoreSubscription current = subscription(SubscriptionKind.PAID, NOW.plusDays(5));
+        when(subscriptions.findByIdForUpdate(STORE)).thenReturn(Optional.of(current));
+        PlanRequest request = pendingRequestLoaded(BillingCycle.MONTHLY);
+        when(planRequests.countApprovedByReference("REF-1")).thenReturn(3L);
+
+        PlanRequestDto dto = service.approveRequest(REQUEST, new ApprovePlanRequestCommand("  REF-1 "));
+
+        assertEquals(PlanRequestStatus.APPROVED, dto.status());
+        assertEquals(PlanRequestStatus.APPROVED, request.getStatus());
+        assertEquals("REF-1", request.getPaymentReference());
+        assertEquals(NOW.plusDays(5), current.getCurrentPeriodStart());
+        assertEquals(NOW.plusDays(5).plusMonths(1), current.getCurrentPeriodEnd());
+        verify(storeFacade).changePlan(STORE, "PRO");
+        verify(notificationFacade).createNotification(any(CreateNotificationCommand.class));
+        String detail = savedEvent().getDetail();
+        assertTrue(detail.endsWith("referencia REF-1 | referencia repetida (3)"), detail);
+        assertTrue(detail.length() <= 500);
+    }
+
+    @Test
+    void approve_withAFirstTimeReference_writesTheEventWithoutMarker() {
+        StoreSubscription current = subscription(SubscriptionKind.PAID, NOW.plusDays(5));
+        when(subscriptions.findByIdForUpdate(STORE)).thenReturn(Optional.of(current));
+        pendingRequestLoaded(BillingCycle.MONTHLY);
+        when(planRequests.countApprovedByReference("REF-1")).thenReturn(0L);
+
+        service.approveRequest(REQUEST, new ApprovePlanRequestCommand("  REF-1 "));
+
+        String detail = savedEvent().getDetail();
+        assertFalse(detail.contains("repetida"), detail);
+        assertTrue(detail.endsWith("referencia REF-1"), detail);
+    }
+
+    @Test
+    void approve_looksForRepeatedReferencesOnlyAfterTakingTheStoreLock() {
+        storeHasSubscription(SubscriptionKind.PAID, NOW.plusDays(5));
+        pendingRequestLoaded(BillingCycle.MONTHLY);
+
+        service.approveRequest(REQUEST, new ApprovePlanRequestCommand("REF-1"));
+
+        InOrder order = inOrder(planRequests, subscriptions);
+        order.verify(planRequests).findStoreIdById(REQUEST);
+        order.verify(subscriptions).findByIdForUpdate(STORE);
+        order.verify(planRequests).findById(REQUEST);
+        order.verify(planRequests).countApprovedByReference("REF-1");
+    }
+
+    @Test
+    void listReferenceMatches_trimsTheReference_capsAtTen_andResolvesStoreAndPlanNames() {
+        when(storeFacade.getById(8L)).thenReturn(new StoreDto(8L, "Tienda Luna", null, null, null, "l@test.com",
+                null, null, null, "ACTIVE", true, null, null, "BASIC", "RETAIL", "DEFAULT", List.of("RETAIL"), List.of()));
+        LocalDateTime second = NOW.minusDays(3);
+        when(planRequests.findApprovedByReference(any(), any(Pageable.class))).thenReturn(List.of(
+                approvedElsewhere(5L, STORE, "PRO", BillingCycle.YEARLY, NOW.minusDays(1)),
+                approvedElsewhere(4L, 8L, "GONE", BillingCycle.MONTHLY, second)));
+
+        List<ReferenceMatchDto> matches = service.listReferenceMatches("  Ref-1 ");
+
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(planRequests).findApprovedByReference(org.mockito.ArgumentMatchers.eq("Ref-1"), page.capture());
+        assertEquals(0, page.getValue().getPageNumber());
+        assertEquals(10, page.getValue().getPageSize());
+        assertEquals(List.of(
+                new ReferenceMatchDto(5L, STORE, "Tienda Sol", "PRO", "Pro", BillingCycle.YEARLY, NOW.minusDays(1)),
+                new ReferenceMatchDto(4L, 8L, "Tienda Luna", "GONE", "GONE", BillingCycle.MONTHLY, second)), matches);
+    }
+
+    @Test
+    void listReferenceMatches_withoutAMatch_isAnEmptyList() {
+        when(planRequests.findApprovedByReference(any(), any(Pageable.class))).thenReturn(List.of());
+
+        assertEquals(List.of(), service.listReferenceMatches("nadie"));
+    }
+
+    @Test
+    void listReferenceMatches_withABlankOrNullReference_is400AndNeverQueries() {
+        for (String blank : new String[]{null, "", "   "}) {
+            assertThrows(IllegalArgumentException.class, () -> service.listReferenceMatches(blank));
+        }
+        verify(planRequests, never()).findApprovedByReference(any(), any());
     }
 
     // --- rejectRequest ---

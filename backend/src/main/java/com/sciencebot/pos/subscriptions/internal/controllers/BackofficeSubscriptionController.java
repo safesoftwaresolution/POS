@@ -4,6 +4,7 @@ import com.sciencebot.pos.subscriptions.ApprovePlanRequestCommand;
 import com.sciencebot.pos.subscriptions.PlanRequestDto;
 import com.sciencebot.pos.subscriptions.PlanRequestPageDto;
 import com.sciencebot.pos.subscriptions.PlanRequestStatus;
+import com.sciencebot.pos.subscriptions.ReferenceMatchDto;
 import com.sciencebot.pos.subscriptions.RejectPlanRequestCommand;
 import com.sciencebot.pos.subscriptions.SetSubscriptionPeriodCommand;
 import com.sciencebot.pos.subscriptions.StoreSubscriptionDto;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Arrays;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/backoffice")
@@ -52,6 +54,16 @@ class BackofficeSubscriptionController {
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(planRequestMapper.toPage(subscriptionFacade.listRequests(parseStatus(status),
                 PageRequest.of(page, Math.min(size, MAX_PAGE_SIZE)))));
+    }
+
+    @GetMapping("/plan-requests/reference-matches")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Solicitudes aprobadas con la misma referencia de pago",
+            description = "Aviso previo a aprobar: devuelve (hasta 10, la aprobación más reciente primero) las solicitudes APROBADAS cuya "
+                    + "referencia es igual a la dada sin distinguir mayúsculas ni espacios en los extremos. Lista vacía si no hay. "
+                    + "400 si la referencia falta o está en blanco. No bloquea nada.")
+    public ResponseEntity<List<ReferenceMatchDto>> referenceMatches(@RequestParam(required = false) String reference) {
+        return ResponseEntity.ok(subscriptionFacade.listReferenceMatches(reference));
     }
 
     @PostMapping("/plan-requests/{id}/approve")

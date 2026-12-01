@@ -3,6 +3,7 @@ package com.sciencebot.pos.subscriptions;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.List;
 import java.util.Optional;
 
 /** Public entry point of the subscriptions module. */
@@ -44,6 +45,15 @@ public interface SubscriptionFacade {
 
     /** Back office: plan requests, newest first; a null status lists every status. */
     Page<PlanRequestDto> listRequests(PlanRequestStatus status, Pageable pageable);
+
+    /**
+     * Back office: the APPROVED requests whose payment reference equals {@code reference} ignoring case and
+     * leading/trailing spaces, newest approval first, at most 10. Used to warn before approving with a repeated
+     * reference; it never blocks anything.
+     *
+     * @throws IllegalArgumentException the reference is null or blank (400)
+     */
+    List<ReferenceMatchDto> listReferenceMatches(String reference);
 
     /**
      * Back office: approves a PENDING request. In one transaction it changes the store plan, opens the paid period

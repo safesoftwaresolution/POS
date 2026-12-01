@@ -1,4 +1,4 @@
-<!-- spec-version: 1.4 | last-updated: 2026-11-30 -->
+<!-- spec-version: 1.5 | last-updated: 2026-12-01 -->
 # Módulo: Suscripciones (Subscriptions)
 
 Cada local (sucursal) tiene una sola suscripción propia. Un local nuevo arranca con una prueba; si el período vence sin pago tiene unos días de gracia y después queda en solo lectura. El plan vigente sigue siendo `stores.plan_code` y solo lo cambia `StoreFacade.changePlan`. Este spec cubre lo entregado en las tareas T1 a T4 de FEAT-033 (`odd/tasks/store-subscriptions.md`).
@@ -48,7 +48,7 @@ Todo cambio de una suscripción escribe una fila en `subscription_events` (solo 
 `DELETE /subscriptions/me/requests/{id}` (204): la solicitud pasa a `CANCELED` con `reviewed_by` = quien cancela y `reviewed_at` = ahora. La solicitud se busca por id **y** local: una de otro local o inexistente es 404; si ya no está `PENDING`, 409. Escribe `REQUEST_CANCELED`.
 
 ### RN-SUB-010 — Aprobar
-`POST /backoffice/plan-requests/{id}/approve` con `{ "paymentReference" }` (obligatoria, sin espacios sobrantes, máx. 200). Todo en **una** transacción: `StoreFacade.changePlan(storeId, planCode)`; la suscripción pasa a `PAID` con un período nuevo; la solicitud pasa a `APPROVED` con revisor, hora y referencia; se escribe `REQUEST_APPROVED` (plan, ciclo, monto, fin del período y referencia) y se crea la notificación `PLAN_REQUEST_APPROVED` al local (`linkPath` `/plan`). Se reinician `last_notified_state` y `last_notified_period_end` para que el job de avisos vuelva a avisar en el período nuevo.
+`POST /backoffice/plan-requests/{id}/approve` con `{ "paymentReference" }` (obligatoria, sin espacios sobrantes, máx. 200). Todo en **una** transacción: `StoreFacade.changePlan(storeId, planCode)`; la suscripción pasa a `PAID` con un período nuevo; la solicitud pasa a `APPROVED` con revisor, hora y referencia; se escribe `REQUEST_APPROVED` (plan, ciclo, monto, fin del período y referencia) y se crea la notificación `PLAN_REQUEST_APPROVED` al local (`linkPath` `/plan`). Si la referencia ya la usó otra solicitud aprobada, el evento lleva además la marca de RN-SUB-015 (la aprobación sigue permitida). Se reinician `last_notified_state` y `last_notified_period_end` para que el job de avisos vuelva a avisar en el período nuevo.
 
 Aritmética del período, con **una sola lectura** del reloj (`ahora`): `inicio` = fin del período vigente si todavía es posterior a `ahora` (pagar antes no pierde días, también durante la prueba); si no, `ahora` (vencido, o cortesía sin fin). `fin` = `inicio` + 1 mes calendario (`MONTHLY`) o + 1 año calendario (`YEARLY`); `plusMonths`/`plusYears` ajustan al último día válido (31 de enero + 1 mes = 28 de febrero; 29 de febrero de 2028 + 1 año = 28 de febrero de 2029). Una renovación encadenada parte del fin ya ajustado, no del día original.
 
@@ -64,6 +64,14 @@ Crear, cancelar, aprobar, rechazar y fijar el período toman primero el bloqueo 
 ### RN-SUB-014 — Tiempo
 Toda marca de tiempo (`created_at`, `reviewed_at`, inicio y fin del período, `created_at` del evento) sale de `SubscriptionPolicy.now()` (el `Clock` inyectado), nunca de `LocalDateTime.now()` ni del `@PrePersist` de las entidades (que solo es un respaldo).
 
+### RN-SUB-015 — Aviso de referencia de pago repetida
+La referencia del pago es texto libre y obligatoria (RN-SUB-010), y nada la valida contra las demás. Para no aprobar dos veces con el mismo pago, el back office **avisa** cuando la referencia ya la usó otra solicitud aprobada. Es un aviso, no un bloqueo: no agrega validaciones y aprobar con una referencia repetida sigue permitido (a veces un mismo pago cubre varias solicitudes).
+
+- **Coincidencia**: solicitudes en estado `APPROVED` (de cualquier local) cuyo `payment_reference` es igual a la dada **sin distinguir mayúsculas y sin espacios al inicio ni al final**; la comparación es `lower(trim(columna)) = lower(trim(:referencia))` en `PlanRequestRepository` (`findApprovedByReference` y `countApprovedByReference`, ambas en `PLATFORM_WIDE` de `TenantScopedRepositoriesTest`). Sin índice ni migración: la tabla es pequeña. Las `PENDING`, `REJECTED` y `CANCELED` no cuentan.
+- **Consulta**: `GET /backoffice/plan-requests/reference-matches?reference=X` (`SUPER_ADMIN`; `SubscriptionFacade.listReferenceMatches`, solo lectura) devuelve hasta 10 coincidencias, la aprobación más reciente primero (`reviewed_at` y `id` descendentes), con `requestId`, `storeId`, `storeName`, `planCode`, `planName` (resueltos con `StoreFacade`, como `PlanRequestMapper`; el nombre del plan es el código si ya no está en el catálogo), `billingCycle` y `reviewedAt` (la hora de la aprobación). Sin coincidencias: `[]`. `reference` ausente o en blanco: 400 "La referencia del pago es obligatoria".
+- **Marca en el evento**: `approveRequest` cuenta las otras solicitudes aprobadas con la misma referencia normalizada **después** de tomar el bloqueo del local (el orden de bloqueo no cambia) y antes de modificar la solicitud (sigue `PENDING`, así que nunca se cuenta a sí misma). Si hay al menos una, el `detail` del evento `REQUEST_APPROVED` termina en ` | referencia repetida (n)` con `n` = cuántas coinciden (el detalle sigue recortado a 500 caracteres). La aprobación, la aritmética del período, el cambio de plan y la notificación no cambian. Como el bloqueo es por local, dos aprobaciones simultáneas de locales distintos con la misma referencia pueden no verse entre sí: es un aviso, no una garantía.
+- **Pantalla** (`PlanRequestsBento`, modal de aprobar): al pulsar "Confirmar aprobación" primero consulta la referencia (recortada); sin coincidencias aprueba como siempre. Con coincidencias **no aprueba**: muestra dentro del modal un aviso con una línea por coincidencia (local · plan y ciclo · fecha de aprobación) y el botón pasa a "Aprobar de todos modos", cuya pulsación aprueba con la misma referencia. Editar la referencia o cancelar borra el aviso; si la consulta falla, el error se muestra en el modal y no se aprueba. El modal de rechazar no cambia.
+
 ## Contrato público (`SubscriptionFacade`)
 
 | Método | Descripción |
@@ -74,11 +82,12 @@ Toda marca de tiempo (`created_at`, `reviewed_at`, inicio y fin del período, `c
 | `PlanRequestDto requestPlan(CreatePlanRequestCommand)` | RN-SUB-008 |
 | `void cancelRequest(Long requestId)` | RN-SUB-009 |
 | `Page<PlanRequestDto> listRequests(PlanRequestStatus status, Pageable)` | Más recientes primero (`createdAt`, `id` descendente); `status` nulo = todos |
+| `List<ReferenceMatchDto> listReferenceMatches(String reference)` | RN-SUB-015: solicitudes aprobadas con esa referencia (aviso previo a aprobar); 400 (`IllegalArgumentException`) si es nula o vacía |
 | `PlanRequestDto approveRequest(Long, ApprovePlanRequestCommand)` | RN-SUB-010 |
 | `PlanRequestDto rejectRequest(Long, RejectPlanRequestCommand)` | RN-SUB-011 |
 | `StoreSubscriptionDto setPeriod(Long storeId, SetSubscriptionPeriodCommand)` | RN-SUB-012 |
 
-DTOs, comandos y enums públicos en la raíz del módulo: `StoreSubscriptionDto`, `PlanRequestDto`, `PlanRequestPageDto`, `CreatePlanRequestCommand`, `ApprovePlanRequestCommand`, `RejectPlanRequestCommand`, `SetSubscriptionPeriodCommand`, `SubscriptionStatus`, `SubscriptionKind`, `BillingCycle`, `PlanRequestStatus`. Fechas `LocalDateTime` ISO sin zona.
+DTOs, comandos y enums públicos en la raíz del módulo: `StoreSubscriptionDto`, `PlanRequestDto`, `PlanRequestPageDto`, `ReferenceMatchDto`, `CreatePlanRequestCommand`, `ApprovePlanRequestCommand`, `RejectPlanRequestCommand`, `SetSubscriptionPeriodCommand`, `SubscriptionStatus`, `SubscriptionKind`, `BillingCycle`, `PlanRequestStatus`. Fechas `LocalDateTime` ISO sin zona.
 
 ## API Endpoints
 
@@ -88,6 +97,7 @@ DTOs, comandos y enums públicos en la raíz del módulo: `StoreSubscriptionDto`
 | `POST /api/v1/subscriptions/me/requests` | `ADMINISTRATOR` | Cuerpo `{ planCode, billingCycle }` → 201 `PlanRequestDto`; 400 plan/ciclo inválido o sin precio; 404 sin local o sin suscripción; 409 ya hay una pendiente |
 | `DELETE /api/v1/subscriptions/me/requests/{id}` | `ADMINISTRATOR` | 204; 404 si no es del local; 409 si no está pendiente |
 | `GET /api/v1/backoffice/plan-requests?status=&page=&size=` | `SUPER_ADMIN` | `PlanRequestPageDto` (`content`, `totalElements`, `totalPages`, `number`, `size` en la raíz); `status` = `PENDING`/`APPROVED`/`REJECTED`/`CANCELED`/`ALL` (ausente = `ALL`; otro valor: 400); `size` máximo 100; más recientes primero |
+| `GET /api/v1/backoffice/plan-requests/reference-matches?reference=` | `SUPER_ADMIN` | Lista de `ReferenceMatchDto` (`requestId`, `storeId`, `storeName`, `planCode`, `planName`, `billingCycle`, `reviewedAt`): las solicitudes `APPROVED` con esa referencia (RN-SUB-015); `[]` si no hay; 400 si `reference` falta o está en blanco |
 | `POST /api/v1/backoffice/plan-requests/{id}/approve` | `SUPER_ADMIN` | Cuerpo `{ paymentReference }` → 200 `PlanRequestDto`; 400 referencia vacía o > 200; 404; 409 no pendiente |
 | `POST /api/v1/backoffice/plan-requests/{id}/reject` | `SUPER_ADMIN` | Cuerpo `{ reason }` → 200 `PlanRequestDto`; 400 motivo vacío o > 500; 404; 409 no pendiente |
 | `GET /api/v1/backoffice/stores/{storeId}/subscription` | `SUPER_ADMIN` | `StoreSubscriptionDto`; 404 si el local no tiene suscripción |
@@ -95,7 +105,7 @@ DTOs, comandos y enums públicos en la raíz del módulo: `StoreSubscriptionDto`
 
 `PlanRequestDto`: `id`, `storeId`, `storeName`, `planCode`, `planName`, `billingCycle`, `amount`, `status`, `requestedBy`, `createdAt`, `reviewedBy`, `reviewedAt`, `paymentReference`, `rejectionReason`. `storeName` y `planName` los resuelve `StoreFacade` (el nombre del plan es el código si el plan ya no está en el catálogo). La lista se devuelve con los campos de paginación en la raíz (`PlanRequestPageDto`) porque la aplicación serializa un `Page` de Spring anidándolos bajo `page` (`VIA_DTO`) y la pantalla del back office lee `totalPages`/`totalElements` de la raíz.
 
-La consulta `PlanRequestRepository.findByStatus` es multi-local a propósito (bandeja del `SUPER_ADMIN`) y está en `PLATFORM_WIDE` de `TenantScopedRepositoriesTest`; las consultas del local (crear, cancelar, `me`) siempre filtran por `store_id`.
+Las consultas `PlanRequestRepository.findByStatus` (bandeja del `SUPER_ADMIN`), `findApprovedByReference` y `countApprovedByReference` (RN-SUB-015) son multi-local a propósito y están en `PLATFORM_WIDE` de `TenantScopedRepositoriesTest`; las consultas del local (crear, cancelar, `me`) siempre filtran por `store_id`.
 
 ## Modelo de Datos
 Ver `_database-schema.md` ("Tablas `store_subscriptions`, `subscription_events` y `plan_requests`"). Entidades `StoreSubscription`, `SubscriptionEvent`, `PlanRequest` en `internal/entities`; mapeo en `internal/mappers` (`StoreSubscriptionMapper`, `PlanRequestMapper`); la regla de tiempo vive en `SubscriptionPolicy` (`Clock`, días de prueba y de gracia).

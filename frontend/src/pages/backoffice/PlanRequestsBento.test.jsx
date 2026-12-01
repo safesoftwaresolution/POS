@@ -2,12 +2,13 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PlanRequestsBento from './PlanRequestsBento';
+import { formatDateTimeFull } from '../../utils/format';
 import {
-  approvePlanRequestApi, getPlanRequestsApi, rejectPlanRequestApi,
+  approvePlanRequestApi, getPlanRequestsApi, getReferenceMatchesApi, rejectPlanRequestApi,
 } from '../../services/backoffice/subscriptionsApi';
 
 vi.mock('../../services/backoffice/subscriptionsApi', () => ({
-  getPlanRequestsApi: vi.fn(), approvePlanRequestApi: vi.fn(), rejectPlanRequestApi: vi.fn(),
+  getPlanRequestsApi: vi.fn(), approvePlanRequestApi: vi.fn(), rejectPlanRequestApi: vi.fn(), getReferenceMatchesApi: vi.fn(),
 }));
 
 const request = (over = {}) => ({
@@ -20,6 +21,7 @@ const page = (content, over = {}) => ({ content, totalElements: content.length, 
 beforeEach(() => {
   vi.clearAllMocks();
   getPlanRequestsApi.mockResolvedValue(page([request()]));
+  getReferenceMatchesApi.mockResolvedValue([]);
 });
 afterEach(cleanup);
 
@@ -87,6 +89,113 @@ it('shows the backend error inside the approve modal (409)', async () => {
   fireEvent.click(screen.getByText('Confirmar aprobación'));
   expect(await screen.findByText('La solicitud ya no está pendiente')).toBeTruthy();
   expect(screen.getByText('Confirmar aprobación')).toBeTruthy();
+});
+
+const match = (over = {}) => ({
+  requestId: 9, storeId: 5, storeName: 'Tienda Dos', planCode: 'PRO', planName: 'Pro', billingCycle: 'YEARLY',
+  reviewedAt: '2026-11-20T15:30:00', ...over,
+});
+
+const openApproveWith = async (reference) => {
+  fireEvent.click(await screen.findByText('Aprobar'));
+  fireEvent.change(await screen.findByLabelText('Referencia del pago'), { target: { value: reference } });
+};
+
+it('looks the reference up first and approves in one press when it is new', async () => {
+  approvePlanRequestApi.mockResolvedValue({});
+  render(<PlanRequestsBento />);
+  await openApproveWith(' TRANSF-1 ');
+  fireEvent.click(screen.getByText('Confirmar aprobación'));
+
+  await waitFor(() => expect(approvePlanRequestApi).toHaveBeenCalledWith(1, 'TRANSF-1'));
+  expect(approvePlanRequestApi).toHaveBeenCalledTimes(1);
+  expect(getReferenceMatchesApi).toHaveBeenCalledTimes(1);
+  expect(getReferenceMatchesApi).toHaveBeenCalledWith('TRANSF-1');
+  expect(screen.queryByText(/ya se usó/)).toBeNull();
+  await waitFor(() => expect(screen.queryByText('Confirmar aprobación')).toBeNull());
+});
+
+it('warns about a repeated reference without approving, then approves anyway on the second press', async () => {
+  getReferenceMatchesApi.mockResolvedValue([
+    match(),
+    match({ requestId: 8, storeName: 'Tienda Tres', planName: 'Básico', billingCycle: 'MONTHLY', reviewedAt: '2026-10-02T09:00:00' }),
+  ]);
+  approvePlanRequestApi.mockResolvedValue({});
+  render(<PlanRequestsBento />);
+  await openApproveWith('TRANSF-1');
+  fireEvent.click(screen.getByText('Confirmar aprobación'));
+
+  expect(await screen.findByText(/Esta referencia ya se usó en 2 solicitudes aprobadas:/)).toBeTruthy();
+  const lines = screen.getAllByRole('listitem').map((li) => li.textContent);
+  expect(lines).toEqual([
+    `Tienda Dos · Pro anual · aprobada el ${formatDateTimeFull('2026-11-20T15:30:00')}`,
+    `Tienda Tres · Básico mensual · aprobada el ${formatDateTimeFull('2026-10-02T09:00:00')}`,
+  ]);
+  expect(approvePlanRequestApi).not.toHaveBeenCalled();
+  expect(screen.queryByText('Confirmar aprobación')).toBeNull();
+
+  fireEvent.click(screen.getByText('Aprobar de todos modos'));
+  await waitFor(() => expect(approvePlanRequestApi).toHaveBeenCalledWith(1, 'TRANSF-1'));
+  expect(approvePlanRequestApi).toHaveBeenCalledTimes(1);
+  expect(getReferenceMatchesApi).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByText('Aprobar de todos modos')).toBeNull());
+});
+
+it('clears the warning when the reference is edited and looks it up again', async () => {
+  getReferenceMatchesApi.mockResolvedValueOnce([match()]);
+  approvePlanRequestApi.mockResolvedValue({});
+  render(<PlanRequestsBento />);
+  await openApproveWith('TRANSF-1');
+  fireEvent.click(screen.getByText('Confirmar aprobación'));
+  expect(await screen.findByText(/Esta referencia ya se usó en 1 solicitud aprobada:/)).toBeTruthy();
+
+  fireEvent.change(screen.getByLabelText('Referencia del pago'), { target: { value: 'TRANSF-2' } });
+  expect(screen.queryByText(/ya se usó/)).toBeNull();
+  expect(screen.getByText('Confirmar aprobación')).toBeTruthy();
+  expect(screen.queryByText('Aprobar de todos modos')).toBeNull();
+
+  fireEvent.click(screen.getByText('Confirmar aprobación'));
+  await waitFor(() => expect(approvePlanRequestApi).toHaveBeenCalledWith(1, 'TRANSF-2'));
+  expect(getReferenceMatchesApi).toHaveBeenCalledTimes(2);
+  expect(getReferenceMatchesApi).toHaveBeenLastCalledWith('TRANSF-2');
+});
+
+it('does not warn again after cancelling and reopening the approve modal', async () => {
+  getReferenceMatchesApi.mockResolvedValueOnce([match()]);
+  render(<PlanRequestsBento />);
+  await openApproveWith('TRANSF-1');
+  fireEvent.click(screen.getByText('Confirmar aprobación'));
+  await screen.findByText(/ya se usó/);
+
+  fireEvent.click(screen.getByText('Cancelar'));
+  await waitFor(() => expect(screen.queryByText(/ya se usó/)).toBeNull());
+  fireEvent.click(screen.getByText('Aprobar'));
+  expect((await screen.findByLabelText('Referencia del pago')).value).toBe('');
+  expect(screen.queryByText(/ya se usó/)).toBeNull();
+  expect(screen.getByText('Confirmar aprobación')).toBeTruthy();
+  expect(approvePlanRequestApi).not.toHaveBeenCalled();
+});
+
+it('shows the lookup error inside the modal and does not approve', async () => {
+  getReferenceMatchesApi.mockRejectedValue(new Error('No se pudo consultar la referencia'));
+  render(<PlanRequestsBento />);
+  await openApproveWith('TRANSF-1');
+  fireEvent.click(screen.getByText('Confirmar aprobación'));
+
+  expect(await screen.findByText('No se pudo consultar la referencia')).toBeTruthy();
+  expect(approvePlanRequestApi).not.toHaveBeenCalled();
+  expect(screen.getByText('Confirmar aprobación')).toBeTruthy();
+  expect(screen.queryByText(/ya se usó/)).toBeNull();
+});
+
+it('rejecting never looks the reference up', async () => {
+  rejectPlanRequestApi.mockResolvedValue({});
+  render(<PlanRequestsBento />);
+  fireEvent.click(await screen.findByText('Rechazar'));
+  fireEvent.change(await screen.findByLabelText('Motivo'), { target: { value: 'No llegó' } });
+  fireEvent.click(screen.getByText('Confirmar rechazo'));
+  await waitFor(() => expect(rejectPlanRequestApi).toHaveBeenCalledWith(1, 'No llegó'));
+  expect(getReferenceMatchesApi).not.toHaveBeenCalled();
 });
 
 it('requires a reason before rejecting, then rejects', async () => {

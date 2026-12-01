@@ -11,8 +11,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,13 +23,16 @@ import org.springframework.web.context.WebApplicationContext;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -362,6 +367,166 @@ class PlanRequestApiIntegrationTest {
                 + "AND link_path = '/plan' AND message LIKE '%No llegó el pago%'", store.id()));
         mockMvc.perform(post("/api/v1/backoffice/plan-requests/" + id + "/reject").with(superAdmin())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"otra vez\"}")).andExpect(status().isConflict());
+    }
+
+    // --- back office: payment reference warning ---
+
+    /** Inserts a reviewed request as is (the reference is stored verbatim, spaces and case included). */
+    private void insertReviewed(Long storeId, String status, String reference, LocalDateTime reviewedAt) {
+        db().sql("INSERT INTO plan_requests (store_id, plan_code, billing_cycle, amount, status, requested_by, created_at, "
+                        + "reviewed_by, reviewed_at, payment_reference) "
+                        + "VALUES (:s, 'PROTEST', 'MONTHLY', 100.00, :st, 'dueno', :c, 'root', :r, :ref)")
+                .param("s", storeId).param("st", status).param("c", reviewedAt.minusDays(1))
+                .param("r", reviewedAt).param("ref", reference).update();
+    }
+
+    private String refTag(String name) {
+        return "REF-" + name + "-" + System.nanoTime();
+    }
+
+    private String approveEventDetail(Long storeId) {
+        return db().sql("SELECT detail FROM subscription_events WHERE store_id = ? AND event_type = 'REQUEST_APPROVED'")
+                .param(storeId).query(String.class).single();
+    }
+
+    /** The reference goes as a request parameter, so spaces and case reach the server untouched. */
+    private static MockHttpServletRequestBuilder matchesOf(String reference) {
+        return get("/api/v1/backoffice/plan-requests/reference-matches").param("reference", reference);
+    }
+
+    @Test
+    void referenceMatches_ignoreCaseAndSurroundingSpaces_acrossStores_withTheMatchFields() throws Exception {
+        StoreDto a = activeStore("refa");
+        StoreDto b = activeStore("refb");
+        String ref = refTag("case");
+        insertReviewed(a.id(), "APPROVED", ref.toLowerCase(), LocalDateTime.of(2099, 1, 1, 10, 0));
+        insertReviewed(b.id(), "APPROVED", "  " + ref + "   ", LocalDateTime.of(2099, 1, 2, 10, 0));
+        insertReviewed(b.id(), "APPROVED", ref + "X", LocalDateTime.of(2099, 1, 3, 10, 0));
+
+        mockMvc.perform(matchesOf("  " + ref + " ")
+                        .with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].requestId").isNumber())
+                .andExpect(jsonPath("$[0].storeId").value(b.id()))
+                .andExpect(jsonPath("$[0].storeName").value("Tienda refb"))
+                .andExpect(jsonPath("$[0].planCode").value(PLAN))
+                .andExpect(jsonPath("$[0].planName").value("Pro test"))
+                .andExpect(jsonPath("$[0].billingCycle").value("MONTHLY"))
+                .andExpect(jsonPath("$[0].reviewedAt").value("2099-01-02T10:00:00"))
+                .andExpect(jsonPath("$[1].storeId").value(a.id()))
+                .andExpect(jsonPath("$[1].reviewedAt").value("2099-01-01T10:00:00"));
+    }
+
+    @Test
+    void referenceMatches_countOnlyApprovedRequests() throws Exception {
+        StoreDto store = activeStore("refstatus");
+        String ref = refTag("status");
+        insertReviewed(store.id(), "REJECTED", ref, LocalDateTime.of(2099, 2, 1, 10, 0));
+        insertReviewed(store.id(), "CANCELED", ref, LocalDateTime.of(2099, 2, 2, 10, 0));
+        insertReviewed(store.id(), "PENDING", ref, LocalDateTime.of(2099, 2, 3, 10, 0));
+
+        mockMvc.perform(matchesOf(ref).with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$").isEmpty());
+
+        insertReviewed(store.id(), "APPROVED", ref, LocalDateTime.of(2099, 2, 4, 10, 0));
+        mockMvc.perform(matchesOf(ref).with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].reviewedAt").value("2099-02-04T10:00:00"));
+    }
+
+    @Test
+    void referenceMatches_areNewestFirstAndCappedAtTen() throws Exception {
+        StoreDto store = activeStore("refcap");
+        String ref = refTag("cap");
+        for (int day = 1; day <= 12; day++) {
+            insertReviewed(store.id(), "APPROVED", ref, LocalDateTime.of(2099, 3, day, 10, 0));
+        }
+
+        mockMvc.perform(matchesOf(ref).with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(10))
+                .andExpect(jsonPath("$[0].reviewedAt").value("2099-03-12T10:00:00"))
+                .andExpect(jsonPath("$[9].reviewedAt").value("2099-03-03T10:00:00"));
+    }
+
+    @Test
+    void referenceMatches_withoutAMatch_isAnEmptyList() throws Exception {
+        mockMvc.perform(matchesOf(refTag("none"))
+                        .with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]", true));
+    }
+
+    @Test
+    void referenceMatches_withABlankOrMissingReference_is400WithTheSpanishMessage() throws Exception {
+        mockMvc.perform(get("/api/v1/backoffice/plan-requests/reference-matches").with(superAdmin()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("La referencia del pago es obligatoria"));
+        for (String blank : new String[]{"", "  ", "\t"}) {
+            mockMvc.perform(matchesOf(blank).with(superAdmin()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("La referencia del pago es obligatoria"));
+        }
+    }
+
+    @Test
+    void referenceMatches_isForSuperAdminOnly() throws Exception {
+        for (String role : new String[]{"ADMINISTRATOR", "SUPERVISOR", "SELLER"}) {
+            mockMvc.perform(matchesOf("X").with(user("u").roles(role))).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(matchesOf("X")).andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void referenceMatches_endpointDeclaresItsOwnSuperAdminGuard() throws Exception {
+        var method = Class.forName("com.sciencebot.pos.subscriptions.internal.controllers.BackofficeSubscriptionController")
+                .getMethod("referenceMatches", String.class);
+
+        assertEquals("hasRole('SUPER_ADMIN')", method.getAnnotation(PreAuthorize.class).value());
+    }
+
+    @Test
+    void approve_withARepeatedReference_succeedsAndTheEventCarriesTheMarkerWithTheCount() throws Exception {
+        StoreDto previous = activeStore("refprev");
+        StoreDto store = activeStore("refrepeat");
+        String ref = refTag("repeat");
+        insertReviewed(previous.id(), "APPROVED", ref, LocalDateTime.of(2099, 4, 1, 10, 0));
+        insertReviewed(previous.id(), "APPROVED", " " + ref.toLowerCase() + " ", LocalDateTime.of(2099, 4, 2, 10, 0));
+        insertReviewed(previous.id(), "REJECTED", ref, LocalDateTime.of(2099, 4, 3, 10, 0));
+        Long id = createRequest(store);
+
+        mockMvc.perform(post("/api/v1/backoffice/plan-requests/" + id + "/approve").with(superAdmin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"paymentReference\":\"" + ref + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.paymentReference").value(ref));
+
+        String detail = approveEventDetail(store.id());
+        assertTrue(detail.endsWith("referencia " + ref + " | referencia repetida (2)"), detail);
+        assertEquals(PLAN, db().sql("SELECT plan_code FROM stores WHERE id = ?").param(store.id()).query(String.class).single());
+        assertEquals(1L, count("SELECT COUNT(*) FROM notifications WHERE store_id = ? AND type = 'PLAN_REQUEST_APPROVED'",
+                store.id()));
+    }
+
+    @Test
+    void approve_withAFirstTimeReference_hasNoMarker_andThePendingRequestOfThatReferenceDoesNotCountAsRepeated() throws Exception {
+        StoreDto other = activeStore("reffirstother");
+        StoreDto store = activeStore("reffirst");
+        String ref = refTag("first");
+        insertReviewed(other.id(), "REJECTED", ref, LocalDateTime.of(2099, 5, 1, 10, 0));
+        Long id = createRequest(store);
+
+        mockMvc.perform(post("/api/v1/backoffice/plan-requests/" + id + "/approve").with(superAdmin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"paymentReference\":\"" + ref + "\"}"))
+                .andExpect(status().isOk());
+
+        String detail = approveEventDetail(store.id());
+        assertFalse(detail.contains("repetida"), detail);
+        assertTrue(detail.endsWith("referencia " + ref), detail);
     }
 
     // --- back office: manual period ---

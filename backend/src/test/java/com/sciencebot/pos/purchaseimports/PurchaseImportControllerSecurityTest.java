@@ -71,6 +71,16 @@ class PurchaseImportControllerSecurityTest {
     }
 
     @Test
+    @WithMockUser(roles = "SUPERVISOR")
+    void supervisor_cannotAskForCosts() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/v1/purchase-imports/costs")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        verify(imports, never()).previewCosts(any());
+    }
+
+    @Test
     @WithMockUser(roles = "ADMINISTRATOR")
     void aCostRuleThatIsMissingOrMisspelled_isRejectedInsteadOfBecomingFalse() throws Exception {
         for (String body : new String[] {"{}", "{\"costIncludesTaxes\":true}", "{\"costIncludesTax\":null}"}) {

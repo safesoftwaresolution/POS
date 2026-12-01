@@ -30,6 +30,9 @@ public interface ProductFacade {
     int adjustStock(Long id, int quantityDelta);
     void updatePurchasePrice(Long id, java.math.BigDecimal newPrice);
 
+    /** Cambia costo y precio de venta de un producto del local actual; el precio no puede ser menor que el costo. */
+    void updatePrices(Long id, java.math.BigDecimal purchasePrice, java.math.BigDecimal salePrice);
+
     /**
      * Registra un lote de {@code quantity} unidades con su vencimiento para un producto del local actual. Lo usan
      * {@code inventory} y {@code purchases} al registrar una entrada: el stock ya subió, así que no se valida contra

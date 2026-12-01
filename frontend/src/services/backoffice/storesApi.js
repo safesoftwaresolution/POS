@@ -95,6 +95,18 @@ export async function reviewBackofficeStoreDocumentApi(storeId, docId, status, r
   });
 }
 
+// Activación por tienda de la lectura de facturas (solo SUPER_ADMIN).
+export async function getStoreInvoiceReadingApi(storeId) {
+  return await fetchApi(`/backoffice/stores/${storeId}/invoice-reading`);
+}
+
+export async function setStoreInvoiceReadingApi(storeId, enabled) {
+  return await fetchApi(`/backoffice/stores/${storeId}/invoice-reading`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
+}
+
 export async function getBackofficeStoreCategoriesApi() {
   return await fetchApi('/backoffice/store-categories');
 }

@@ -14,11 +14,13 @@ import {
   Clock,
   Building2,
   Users,
-  Trash2
+  Trash2,
+  ScanLine
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { storeUpdatePayload } from '../../utils/storePayload';
 import TemplateChips from '../../components/backoffice/TemplateChips';
+import InvoiceReadingModal from '../../components/backoffice/InvoiceReadingModal';
 import {
   getBackofficeMetricsApi,
   getBackofficeStoresApi,
@@ -107,6 +109,7 @@ export default function StoresBento() {
   const [formError, setFormError] = useState('');
 
   const [docsStore, setDocsStore] = useState(null);
+  const [readingStore, setReadingStore] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [docsLoading, setDocsLoading] = useState(false);
   const [rejectingDoc, setRejectingDoc] = useState(null);
@@ -458,6 +461,14 @@ export default function StoresBento() {
                           <FileText className="w-4 h-4" />
                         </button>
                         <button
+                          onClick={() => setReadingStore(s)}
+                          title="Lectura de facturas con IA"
+                          aria-label={`Lectura de facturas con IA de ${s.name}`}
+                          className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <ScanLine className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => openEditStore(s)}
                           title="Editar local"
                           className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
@@ -645,6 +656,8 @@ export default function StoresBento() {
       )}
 
       {/* Documents Modal */}
+      {readingStore && <InvoiceReadingModal store={readingStore} onClose={() => setReadingStore(null)} />}
+
       {docsStore && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bento-card max-w-lg w-full bg-card p-6 rounded-3xl shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">

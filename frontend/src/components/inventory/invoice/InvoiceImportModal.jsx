@@ -1,8 +1,10 @@
-import React, { useRef, useState } from 'react';
-import { Modal, Button, Input, Select } from '../../ui';
-import InvoiceLineCard from './InvoiceLineCard';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera } from 'lucide-react';
+import { Modal, Button, Stepper } from '../../ui';
+import InvoiceItemsStep from './InvoiceItemsStep';
+import InvoicePricesStep from './InvoicePricesStep';
 import {
-  readInvoiceApi, matchInvoiceApi, confirmInvoiceApi, savePurchaseImportSettingsApi,
+  readInvoiceApi, matchInvoiceApi, confirmInvoiceApi, savePurchaseImportSettingsApi, previewInvoiceCostsApi,
 } from '../../../services/purchaseImportsApi';
 import useMissingProducts from './useMissingProducts';
 import { getCategoriesApi } from '../../../services/categoriesApi';
@@ -10,12 +12,21 @@ import { newIdempotencyKey } from '../../../services/http';
 import { prepareInvoicePhoto } from '../../../utils/image';
 import {
   buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand, productForRow,
+  clearSuggestions, NEW_SUPPLIER, costsRequest, salePriceOf,
 } from '../../../utils/invoiceImport';
+import { itemsProblem, pricesProblem } from '../../../utils/invoiceSteps';
 import useLoad from '../../../hooks/useLoad';
+import useDebouncedValue from '../../../hooks/useDebouncedValue';
 import asList from '../../../utils/asList';
-import { money } from '../../../utils/format';
 
 const MAX_PHOTOS = 4;
+
+const SUBTITLES = {
+  photos: 'La foto se lee con inteligencia artificial',
+  items: 'Compara las líneas con la factura y resuelve las pendientes',
+  prices: 'Pon los precios de venta y confirma la compra',
+};
+const STEPS = [['photos', 'Foto'], ['items', 'Líneas'], ['prices', 'Precios']];
 
 /**
  * Ingreso de mercancía desde las fotos de una factura: leer, revisar y confirmar. Nada se guarda hasta confirmar,
@@ -30,6 +41,8 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
   const [duplicateId, setDuplicateId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [atPrices, setAtPrices] = useState(false);
+  const topRef = useRef(null);
   const keyRef = useRef({ signature: '', key: '' });
   const matchRequestRef = useRef(0);
   // La lista de Inventario puede no traer todos los productos: los sugeridos que falten se piden uno a uno.
@@ -64,13 +77,19 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
       // Con el proveedor ya identificado, se piden sus equivalencias y facturas repetidas.
       setHeader((current) => ({ ...current, supplierId: String(result.supplierId) }));
       await match(lines, result.supplierId, source, invoiceNumber);
+    } else if (!supplierId && source.supplierName) {
+      // Ninguno coincide: se propone crearlo, y la persona revisa los datos leídos.
+      setHeader((current) => (current.supplierId ? current : { ...current, supplierId: NEW_SUPPLIER }));
     }
   };
 
-  const choosePhotos = (event) => {
-    const files = Array.from(event.target.files || []);
-    event.target.value = '';
-    if (files.length === 0) return;
+  const addPhotos = (list) => {
+    const files = Array.from(list || []).filter((file) => file.type.startsWith('image/'));
+    if (busy) return;
+    if (files.length === 0) {
+      if (list?.length) setError('Solo se pueden cargar imágenes.');
+      return;
+    }
     if (photos.length + files.length > MAX_PHOTOS) {
       setError(`Una factura admite hasta ${MAX_PHOTOS} fotos.`);
       return;
@@ -79,6 +98,17 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
       const prepared = await Promise.all(files.map(prepareInvoicePhoto));
       setPhotos((current) => [...current, ...prepared]);
     }, 'No se pudo preparar la foto.');
+  };
+
+  const choosePhotos = (event) => {
+    addPhotos(event.target.files && Array.from(event.target.files));
+    // Permite volver a elegir el mismo archivo después de quitarlo.
+    event.target.value = '';
+  };
+
+  const dropPhotos = (event) => {
+    event.preventDefault();
+    addPhotos(Array.from(event.dataTransfer.files));
   };
 
   const read = () => run(async () => {
@@ -92,6 +122,7 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
       amountsIncludeTax: result.pricesIncludeTax ?? null,
       invoiceDiscount: suggestedInvoiceDiscount(result),
       readDiscount: result.discount || null,
+      newSupplier: { companyName: result.supplierName || '', taxId: result.supplierTaxId || '' },
     });
     await match(initialRows, null, result, result.invoiceNumber);
   }, 'No se pudo leer la factura.');
@@ -109,8 +140,58 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
   const fullHeader = header && { ...header, costIncludesTax };
   const findProduct = (id) => products.find((p) => p.id === id) || fetchedProducts[id] || null;
   const productFor = (row) => productForRow(row, findProduct);
+
+  // Todo lo que cambia un costo. La regla de la tienda va en la firma aunque la aplique el backend.
+  const costsSignature = fullHeader
+    ? JSON.stringify({ rule: costIncludesTax, request: costsRequest(fullHeader, rows) })
+    : '';
+  const settledSignature = useDebouncedValue(costsSignature, 400);
+  const { data: preview, error: costsError } = useLoad(
+    async () => {
+      const result = await previewInvoiceCostsApi(JSON.parse(settledSignature).request);
+      return { signature: settledSignature, unitCosts: result.unitCosts, total: result.total ?? null };
+    },
+    [settledSignature],
+    { enabled: Boolean(settledSignature), errorMessage: 'No se pudieron calcular los costos.' },
+  );
+  // Nunca se muestra el costo de una versión anterior de la revisión.
+  const current = preview?.signature === costsSignature ? preview : null;
+  const costs = current?.unitCosts ?? null;
+
   // Solo se confirma lo que se está viendo: la misma consulta que pinta cada línea decide si está completa.
-  const problem = fullHeader ? reviewProblem(fullHeader, rows, (row) => productFor(row) !== null) : null;
+  const isShown = (row) => productFor(row) !== null;
+  const alertsFor = (index) => draft.alerts.filter((a) => a.line === index);
+  const linesProblem = fullHeader ? itemsProblem(fullHeader, rows, alertsFor, isShown) : null;
+  const problem = fullHeader && atPrices
+    ? linesProblem || pricesProblem(rows, costs, productFor) || reviewProblem(fullHeader, rows, isShown)
+    : linesProblem;
+  const step = !draft ? 'photos' : atPrices ? 'prices' : 'items';
+  // Todo lo que impide avanzar se dice junto a los botones: con muchas líneas, el inicio queda fuera de la vista.
+  const failure = error || (duplicateId ? 'Esta factura ya está registrada para el proveedor.' : '') || costsError;
+
+  // Cada paso empieza desde arriba, aunque el anterior se haya recorrido hasta el final.
+  useEffect(() => { topRef.current?.scrollIntoView?.({ block: 'start' }); }, [step]);
+
+  const chooseSupplier = (supplierId) => {
+    setHeader({ ...header, supplierId });
+    setDuplicateId(null);
+    if (supplierId === NEW_SUPPLIER) {
+      matchRequestRef.current += 1;
+      setRows(clearSuggestions);
+    } else if (supplierId) {
+      rematch(supplierId, header.invoiceNumber);
+    }
+  };
+  const headerFields = header && {
+    suppliers,
+    busy,
+    onChange: setHeader,
+    onSupplierChange: chooseSupplier,
+    onNumberChange: (invoiceNumber) => { setHeader({ ...header, invoiceNumber }); setDuplicateId(null); },
+    onNumberBlur: () => header.supplierId && header.supplierId !== NEW_SUPPLIER
+      && rematch(header.supplierId, header.invoiceNumber),
+  };
+  const salePriceFor = (row) => salePriceOf(row, rows, productFor(row));
 
   const confirm = () => run(async () => {
     const command = buildCommand(draft.readingToken, fullHeader, rows);
@@ -126,6 +207,7 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
 
   const restart = () => {
     matchRequestRef.current += 1;
+    setAtPrices(false);
     setDraft(null);
     setHeader(null);
     setRows([]);
@@ -139,26 +221,65 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
   return (
     <Modal
       title="Ingresar factura con foto"
-      subtitle={draft ? 'Revisa cada línea contra la factura antes de confirmar' : 'La foto se lee con inteligencia artificial'}
+      subtitle={SUBTITLES[step]}
       size="xl"
       onClose={onClose}
       dismissible={false}
-      footer={draft ? (
-        <>
-          <Button variant="ghost" onClick={restart} disabled={busy}>Cambiar fotos</Button>
-          <Button onClick={confirm} loading={busy} disabled={Boolean(problem) || Boolean(duplicateId)}>
-            Confirmar e ingresar al inventario
-          </Button>
-        </>
-      ) : (
+      footer={step === 'photos' ? (
         <Button onClick={read} loading={busy} disabled={photos.length === 0}>Leer factura</Button>
+      ) : (
+        <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+          {failure
+            ? <p role="alert" className="text-[11px] font-bold text-red-500 min-w-0">{failure}</p>
+            : <p className="text-[11px] font-bold text-ink-soft min-w-0">{problem}</p>}
+          <div className="flex gap-2 ml-auto">
+            {step === 'items' ? (
+              <>
+                <Button variant="ghost" onClick={restart} disabled={busy}>Cambiar fotos</Button>
+                <Button onClick={() => setAtPrices(true)} disabled={busy || Boolean(problem) || Boolean(duplicateId)}>
+                  Continuar a precios
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" onClick={() => setAtPrices(false)} disabled={busy}>Volver a las líneas</Button>
+                <Button onClick={confirm} loading={busy} disabled={Boolean(problem) || Boolean(duplicateId)}>
+                  Confirmar e ingresar al inventario
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
       )}
     >
-      {error && <p role="alert" className="text-xs font-bold text-red-500">{error}</p>}
+      <div ref={topRef}>
+        <Stepper
+          ariaLabel="Pasos del ingreso"
+          steps={STEPS.map(([key, label], position) => {
+            const reached = STEPS.findIndex(([other]) => other === step);
+            let state = 'pending';
+            if (position < reached) state = 'done';
+            if (position === reached) state = 'current';
+            return { key, label, state };
+          })}
+        />
+      </div>
+      {!draft && error && <p role="alert" className="text-xs font-bold text-red-500">{error}</p>}
 
       {!draft && (
         <div className="space-y-3">
-          <input type="file" accept="image/*" multiple onChange={choosePhotos} disabled={busy} aria-label="Fotos de la factura" className="text-xs text-ink" />
+          <label
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={dropPhotos}
+            className="flex flex-col items-center gap-2 px-4 py-8 rounded-2xl border-2 border-dashed border-line-strong hover:border-brand focus-within:border-brand bg-page cursor-pointer text-center transition-colors"
+          >
+            <Camera className="w-7 h-7 text-brand" />
+            <span className="px-4 py-2 rounded-xl bg-brand text-white text-xs font-bold">
+              {busy ? 'Procesando...' : 'Seleccionar fotos'}
+            </span>
+            <span className="text-[11px] font-semibold text-ink-soft">o arrástralas hasta aquí</span>
+            <input type="file" accept="image/*" multiple onChange={choosePhotos} disabled={busy} aria-label="Fotos de la factura" className="sr-only" />
+          </label>
           <p className="text-[11px] text-ink-muted">
             Hasta {MAX_PHOTOS} fotos de la misma factura, de arriba hacia abajo. La imagen se envía a un proveedor de IA
             para leerla y, si confirmas la compra, se guarda como respaldo.
@@ -179,79 +300,34 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
           {documentAlerts.map((alert) => (
             <p key={alert.field + alert.message} className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{alert.message}</p>
           ))}
-          {duplicateId && (
-            <p role="alert" className="text-xs font-bold text-red-500">Esta factura ya está registrada para el proveedor.</p>
-          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Select
-              label="Proveedor"
-              hint={draft.supplierName ? `En la factura: ${draft.supplierName}` : undefined}
-              value={header.supplierId}
-              disabled={busy}
-              onChange={(e) => {
-                setHeader({ ...header, supplierId: e.target.value });
-                setDuplicateId(null);
-                if (e.target.value) rematch(e.target.value, header.invoiceNumber);
-              }}
-            >
-              <option value="">Elige el proveedor</option>
-              {suppliers.filter((s) => s.active !== false).map((s) => <option key={s.id} value={s.id}>{s.companyName}</option>)}
-            </Select>
-            <Input
-              label="Número de factura"
-              value={header.invoiceNumber}
-              maxLength={50}
-              onChange={(e) => { setHeader({ ...header, invoiceNumber: e.target.value }); setDuplicateId(null); }}
-              onBlur={() => header.supplierId && rematch(header.supplierId, header.invoiceNumber)}
-            />
-            <Select
-              label="Los valores de la factura"
-              value={header.amountsIncludeTax === null ? '' : String(header.amountsIncludeTax)}
-              onChange={(e) => setHeader({ ...header, amountsIncludeTax: e.target.value === '' ? null : e.target.value === 'true' })}
-            >
-              <option value="">Elige una opción</option>
-              <option value="true">Ya incluyen IVA</option>
-              <option value="false">No incluyen IVA</option>
-            </Select>
-            <Select
-              label="Costo que guarda tu tienda"
-              hint="Se aplica a las compras nuevas; los descuentos siempre se restan."
-              value={String(costIncludesTax)}
-              disabled={busy}
-              onChange={(e) => changeCostRule(e.target.value === 'true')}
-            >
-              <option value="true">Con IVA</option>
-              <option value="false">Sin IVA</option>
-            </Select>
-            <Input
-              label="Descuento general por restar"
-              type="number"
-              min="0"
-              step="any"
-              hint={draft.discount ? `La factura muestra ${money(draft.discount)}. Escribe cuánto falta restar (0 si las líneas ya lo restan).` : undefined}
-              value={header.invoiceDiscount}
-              onChange={(e) => setHeader({ ...header, invoiceDiscount: e.target.value })}
-            />
-            {draft.total !== null && (
-              <p className="self-end text-xs font-extrabold text-ink">Total en la factura: {money(draft.total)}</p>
-            )}
-          </div>
-
-          {rows.map((row, index) => (
-            <InvoiceLineCard
-              // Las filas no se reordenan ni se eliminan: el índice es estable.
-              key={index}
-              index={index}
-              row={row}
-              product={productFor(row)}
+          {step === 'items' ? (
+            <InvoiceItemsStep
+              draft={draft}
+              header={fullHeader}
+              rows={rows}
               categories={categories}
-              alerts={draft.alerts.filter((a) => a.line === index)}
-              onChange={(next) => setRows((current) => current.map((r, i) => (i === index ? next : r)))}
+              costs={costs}
+              adjustsAmounts={header.amountsIncludeTax !== costIncludesTax || Number(header.invoiceDiscount) > 0}
+              productFor={productFor}
+              salePriceFor={salePriceFor}
+              onRowsChange={setRows}
+              headerFields={headerFields}
             />
-          ))}
-
-          {problem && <p className="text-[11px] font-bold text-ink-soft">{problem}</p>}
+          ) : (
+            <InvoicePricesStep
+              draft={draft}
+              rows={rows}
+              costs={costs}
+              total={current?.total ?? null}
+              busy={busy}
+              costIncludesTax={costIncludesTax}
+              productFor={productFor}
+              salePriceFor={salePriceFor}
+              onRowsChange={setRows}
+              onCostRuleChange={changeCostRule}
+            />
+          )}
         </div>
       )}
     </Modal>

@@ -26,14 +26,16 @@ class PurchaseImportServiceImplTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final FakeReader reader = new FakeReader();
+    private final ImportSettings importSettings = org.mockito.Mockito.mock(ImportSettings.class);
     private final PurchaseImportServiceImpl service = new PurchaseImportServiceImpl(reader,
             org.mockito.Mockito.mock(InvoiceMatcher.class), new ReadingTokens("test-secret"),
-            org.mockito.Mockito.mock(ImportSettings.class),
+            importSettings,
             org.mockito.Mockito.mock(InvoiceConfirmationService.class));
 
     @BeforeEach
     void selectStore() {
         TenantContext.setStoreId(7L);
+        org.mockito.Mockito.when(importSettings.readingEnabled(7L)).thenReturn(true);
     }
 
     @AfterEach

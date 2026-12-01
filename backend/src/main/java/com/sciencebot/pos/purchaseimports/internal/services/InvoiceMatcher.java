@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -75,9 +76,7 @@ class InvoiceMatcher {
                             "Proveedor no encontrado con ID: " + command.supplierId()))
                     .id();
         }
-        List<SupplierDto> active = suppliers.searchSuppliers(null, Pageable.unpaged()).getContent().stream()
-                .filter(SupplierDto::active)
-                .toList();
+        List<SupplierDto> active = allSuppliers().stream().filter(SupplierDto::active).toList();
         String taxId = digits(command.supplierTaxId());
         Long byTaxId = only(active, supplier -> sameTaxId(taxId, digits(supplier.taxId())));
         if (byTaxId != null) {
@@ -85,6 +84,20 @@ class InvoiceMatcher {
         }
         String name = TextKey.of(command.supplierName());
         return name.isEmpty() ? null : only(active, supplier -> name.equals(TextKey.of(supplier.companyName())));
+    }
+
+    /** A supplier of the store, active or not, that already has this tax id or this name. */
+    Optional<SupplierDto> alreadyRegistered(String companyName, String taxId) {
+        String wantedDigits = digits(taxId);
+        String wantedName = TextKey.of(companyName);
+        return allSuppliers().stream()
+                .filter(supplier -> sameTaxId(wantedDigits, digits(supplier.taxId()))
+                        || wantedName.equals(TextKey.of(supplier.companyName())))
+                .findFirst();
+    }
+
+    private List<SupplierDto> allSuppliers() {
+        return suppliers.searchSuppliers(null, Pageable.unpaged()).getContent();
     }
 
     private static Long only(List<SupplierDto> list, java.util.function.Predicate<SupplierDto> test) {

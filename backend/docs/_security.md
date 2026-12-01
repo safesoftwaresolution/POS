@@ -85,7 +85,7 @@ Cada solicitud lleva el `storeId` en `TenantContext`. El aislamiento es manual e
 - Los subidos antes siguen accesibles por su enlace público hasta ejecutar `copy` y `delete-public` (`modules/stores/spec.md`, «Traslado de documentos KYC»).
 
 ## Facturas de compra desde fotos
-- Solo `ADMINISTRATOR`, aislado por local; apagado por defecto (`PURCHASE_IMPORTS_ENABLED`).
+- Solo `ADMINISTRATOR`, aislado por local; apagado por defecto (`PURCHASE_IMPORTS_ENABLED`) y, además, activado local por local solo por el `SUPER_ADMIN`.
 - Las fotos se envían a Groq para leerlas. La respuesta es texto no confiable: se limpia y una persona la revisa.
 - La lectura va firmada con una clave derivada de `JWT_SECRET` (24 h, ligada al local); confirmar exige las mismas fotos.
 - La evidencia se guarda en un bucket privado distinto del público y solo se descarga por el backend, con verificación de huella. La configuración "sin acceso público" del bucket es responsabilidad de quien despliega.

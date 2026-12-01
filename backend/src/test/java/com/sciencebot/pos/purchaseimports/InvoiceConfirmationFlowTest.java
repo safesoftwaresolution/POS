@@ -65,6 +65,11 @@ class InvoiceConfirmationFlowTest {
     @Autowired
     private PurchaseFacade purchases;
 
+    @Autowired
+    private InvoiceReadingAccessFacade access;
+
+    @MockitoBean
+    private com.sciencebot.pos.stores.StoreFacade stores;
     @MockitoBean
     private InvoiceReader reader;
     @MockitoBean
@@ -82,6 +87,8 @@ class InvoiceConfirmationFlowTest {
     void setUp() {
         store = STORES.incrementAndGet();
         TenantContext.setStoreId(store);
+        when(stores.getById(any())).thenReturn(mock(com.sciencebot.pos.stores.StoreDto.class));
+        access.set(store, true);
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken("owner", "x", List.of()));
         UserDto user = mock(UserDto.class);
@@ -219,9 +226,11 @@ class InvoiceConfirmationFlowTest {
         var item = newProduct("N-10", "Sal", "5000", "1", "1", "100");
 
         assertThatThrownBy(() -> imports.confirm(new ConfirmInvoiceCommand(reading.readingToken() + "x", supplierId,
-                "A1", true, true, null, List.of(item)), photos(), key()))
+                "A1", true, true, null, List.of(item), null), photos(), key()))
                 .isInstanceOf(IllegalArgumentException.class);
-        TenantContext.setStoreId(STORES.incrementAndGet());
+        long other = STORES.incrementAndGet();
+        access.set(other, true);
+        TenantContext.setStoreId(other);
         assertThatThrownBy(() -> imports.confirm(command(reading, "A1", true, null, item), photos(), key()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -266,6 +275,188 @@ class InvoiceConfirmationFlowTest {
                 .isInstanceOf(jakarta.persistence.EntityNotFoundException.class);
     }
 
+    @Test
+    void createsTheNewSupplierWithThePurchase_andRemembersItsLines() {
+        var purchase = imports.confirm(withNewSupplier("Luchos Distribuciones", "901043766-6",
+                newProduct("S-1", "Chocolatina", "2000", "1", "50", "41000")), photos(), key());
+
+        var created = suppliers.getById(purchase.supplierId()).orElseThrow();
+        assertThat(created.companyName()).isEqualTo("Luchos Distribuciones");
+        assertThat(created.taxId()).isEqualTo("901043766-6");
+        var match = imports.match(new MatchInvoiceCommand(null, "otro nombre", "901.043.766", null,
+                List.of("Línea Chocolatina")));
+        assertThat(match.supplierId()).isEqualTo(created.id());
+        assertThat(match.lines().getFirst().unitsPerPackage()).isEqualTo(50);
+    }
+
+    @Test
+    void doesNotKeepTheNewSupplierWhenTheConfirmationFails() {
+        long before = supplierCount();
+
+        assertThatThrownBy(() -> imports.confirm(withNewSupplier("Efímero", "800111222-3",
+                existing(999_999L, "1", "1", "100")), photos(), key()))
+                .isInstanceOf(RuntimeException.class);
+
+        assertThat(supplierCount()).isEqualTo(before);
+    }
+
+    @Test
+    void aResendDoesNotCreateTheSupplierTwice() {
+        var command = withNewSupplier("Una vez", "800999111-2",
+                newProduct("S-2", "Sal", "5000", "1", "1", "100"));
+        String key = key();
+        var first = imports.confirm(command, photos(), key);
+        long after = supplierCount();
+
+        assertThat(imports.confirm(command, photos(), key).id()).isEqualTo(first.id());
+        assertThat(supplierCount()).isEqualTo(after);
+    }
+
+    @Test
+    void refusesToDuplicateASupplierKnownByTaxIdOrName() {
+        var item = newProduct("S-3", "Sal", "5000", "1", "1", "100");
+        suppliers.createSupplier(new CreateSupplierCommand("Lácteos del Valle", "900555444-1",
+                null, null, null, null));
+        long before = supplierCount();
+
+        for (var command : List.of(withNewSupplier("Otro nombre", "900.555.444", item),
+                withNewSupplier("LACTEOS DEL VALLE", "111222333-4", item))) {
+            assertThatThrownBy(() -> imports.confirm(command, photos(), key()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Lácteos del Valle");
+        }
+        assertThat(supplierCount()).isEqualTo(before);
+        verify(storage, never()).store(any(), anyString(), anyString());
+    }
+
+    @Test
+    void needsExactlyOneSupplier_andTheCompleteDataOfANewOne() {
+        var reading = imports.read(photos());
+        var item = newProduct("S-4", "Sal", "5000", "1", "1", "100");
+        var newSupplier = new ConfirmInvoiceCommand.NewSupplier("Nuevo", "800123123-1");
+
+        for (var command : List.of(
+                new ConfirmInvoiceCommand(reading.readingToken(), supplierId, "A1", true, false, null,
+                        List.of(item), newSupplier),
+                new ConfirmInvoiceCommand(reading.readingToken(), null, "A1", true, false, null,
+                        List.of(item), null),
+                new ConfirmInvoiceCommand(reading.readingToken(), null, "A1", true, false, null,
+                        List.of(item), new ConfirmInvoiceCommand.NewSupplier("Sin NIT", " ")))) {
+            assertThatThrownBy(() -> imports.confirm(command, photos(), key()))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void previewsTheSameUnitCostThatIsSavedLater_withoutWritingAnything() {
+        var items = List.of(newProduct("P-1", "Gaseosa", "2000", "2", "12", "20000"),
+                newProduct("P-2", "Arroz", "20000", "1", "1", "10000"));
+
+        var preview = imports.previewCosts(new InvoiceCostsCommand(false, new BigDecimal("3000"), items));
+
+        assertThat(preview.costIncludesTax()).isTrue();
+        assertThat(products.findByInternalCodes(List.of("P-1", "P-2"))).isEmpty();
+        var purchase = confirm(imports.read(photos()), "A1", key(), true, new BigDecimal("3000"),
+                items.toArray(Item[]::new));
+        assertThat(preview.total()).isEqualByComparingTo(purchase.totalAmount());
+        assertThat(preview.unitCosts().get(0))
+                .isEqualByComparingTo(products.findByInternalCodes(List.of("P-1")).getFirst().purchasePrice());
+        assertThat(preview.unitCosts().get(1))
+                .isEqualByComparingTo(products.findByInternalCodes(List.of("P-2")).getFirst().purchasePrice());
+    }
+
+    @Test
+    void previewsOnlyTheLinesThatCanBeCalculated() {
+        var excluded = new Item("Fuera", true, null, null, null, null, new BigDecimal("100"), null, null, null,
+                null, null);
+
+        var preview = imports.previewCosts(new InvoiceCostsCommand(false, null, List.of(
+                existing(1L, "2", "1", "1000"), existing(1L, "2.5", "1", "1000"), excluded,
+                existing(1L, "1", "1", "-5"))));
+
+        assertThat(preview.unitCosts()).hasSize(4);
+        assertThat(preview.unitCosts().get(0)).isEqualByComparingTo("595");
+        assertThat(preview.unitCosts().subList(1, 4)).containsOnlyNulls();
+        // A total without every received line would look like the whole purchase.
+        assertThat(preview.total()).isNull();
+        assertThat(imports.previewCosts(new InvoiceCostsCommand(false, null,
+                List.of(existing(1L, "3", "1", "10000"), excluded))).total()).isEqualByComparingTo("11900.01");
+        assertThat(imports.previewCosts(new InvoiceCostsCommand(null, null,
+                List.of(existing(1L, "2", "1", "1000")))).unitCosts()).containsOnlyNulls();
+    }
+
+    @Test
+    void changesTheSalePriceTypedDuringTheReview() {
+        confirm(imports.read(photos()), "A1", key(), newProduct("P-3", "Café", "1500", "10", "1", "10000"));
+        long productId = products.findByInternalCodes(List.of("P-3")).getFirst().id();
+
+        confirm(imports.read(photos()), "A2", key(), repriced(productId, "10", "20000", "3000"));
+
+        ProductDto product = products.getById(productId).orElseThrow();
+        assertThat(product.salePrice()).isEqualByComparingTo("3000");
+        assertThat(product.purchasePrice()).isEqualByComparingTo("2380");
+        assertThat(product.quantityAvailable()).isEqualTo(20);
+    }
+
+    @Test
+    void asksForANewSalePriceBeforeSavingAnythingWhenTheCostIsHigher() {
+        confirm(imports.read(photos()), "A1", key(), newProduct("P-4", "Té", "1500", "10", "1", "10000"));
+        long productId = products.findByInternalCodes(List.of("P-4")).getFirst().id();
+        var reading = imports.read(photos());
+
+        for (var item : List.of(existing(productId, "10", "1", "20000"),
+                repriced(productId, "10", "20000", "2000"))) {
+            assertThatThrownBy(() -> confirm(reading, "A2", key(), item))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Línea 1")
+                    .hasMessageContaining("2380");
+        }
+        assertThat(files).hasSize(1);
+        assertThat(products.getById(productId).orElseThrow().salePrice()).isEqualByComparingTo("1500");
+    }
+
+    @Test
+    void rejectsContradictoryOrMisplacedSalePrices() {
+        confirm(imports.read(photos()), "A1", key(), newProduct("P-5", "Sal", "5000", "1", "1", "100"));
+        long productId = products.findByInternalCodes(List.of("P-5")).getFirst().id();
+        var reading = imports.read(photos());
+        Item created = newProduct("P-6", "Otro", "5000", "1", "1", "100");
+        Item misplaced = new Item(created.description(), false, null, created.newProduct(), created.quantity(),
+                created.unitsPerPackage(), created.amount(), null, created.taxRate(), null, null,
+                new BigDecimal("6000"));
+
+        for (var items : List.of(
+                new Item[] {repriced(productId, "1", "100", "6000"), repriced(productId, "1", "100", "7000")},
+                new Item[] {repriced(productId, "1", "100", "-1")},
+                new Item[] {misplaced})) {
+            assertThatThrownBy(() -> confirm(reading, "A2", key(), items))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(products.getById(productId).orElseThrow().salePrice()).isEqualByComparingTo("5000");
+    }
+
+    @Test
+    void rejectsASalePriceOnALineThatIsNotReceived() {
+        confirm(imports.read(photos()), "A1", key(), newProduct("P-7", "Sal", "5000", "1", "1", "100"));
+        long productId = products.findByInternalCodes(List.of("P-7")).getFirst().id();
+        var reading = imports.read(photos());
+        var excluded = new Item("Fuera", true, null, null, null, null, new BigDecimal("100"), null, null, null,
+                null, new BigDecimal("9000"));
+
+        assertThatThrownBy(() -> confirm(reading, "A2", key(), existing(productId, "1", "1", "100"), excluded))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Línea 2");
+    }
+
+    private ConfirmInvoiceCommand withNewSupplier(String name, String taxId, Item item) {
+        return new ConfirmInvoiceCommand(imports.read(photos()).readingToken(), null, "A1", true, false, null,
+                List.of(item), new ConfirmInvoiceCommand.NewSupplier(name, taxId));
+    }
+
+    private long supplierCount() {
+        return suppliers.searchSuppliers(null, Pageable.ofSize(100)).getTotalElements();
+    }
+
     private PurchaseDto confirm(InvoiceDraftDto reading, String number, String key, Item... items) {
         return confirm(reading, number, key, true, null, items);
     }
@@ -278,7 +469,7 @@ class InvoiceConfirmationFlowTest {
     private ConfirmInvoiceCommand command(InvoiceDraftDto reading, String number, boolean rule,
             BigDecimal invoiceDiscount, Item... items) {
         return new ConfirmInvoiceCommand(reading.readingToken(), supplierId, number, rule, false, invoiceDiscount,
-                new ArrayList<>(List.of(items)));
+                new ArrayList<>(List.of(items)), null);
     }
 
     private static Item newProduct(String code, String name, String salePrice, String quantity, String units,
@@ -286,12 +477,17 @@ class InvoiceConfirmationFlowTest {
         return new Item("Línea " + name, false, null,
                 new NewProduct(code, null, name, 1L, null, new BigDecimal(salePrice)),
                 new BigDecimal(quantity), new BigDecimal(units), new BigDecimal(amount), null,
-                new BigDecimal("19"), null, null);
+                new BigDecimal("19"), null, null, null);
     }
 
     private static Item existing(long productId, String quantity, String units, String amount) {
         return new Item("Línea " + amount, false, productId, null, new BigDecimal(quantity), new BigDecimal(units),
-                new BigDecimal(amount), null, new BigDecimal("19"), null, null);
+                new BigDecimal(amount), null, new BigDecimal("19"), null, null, null);
+    }
+
+    private static Item repriced(long productId, String quantity, String amount, String salePrice) {
+        return new Item("Línea " + amount, false, productId, null, new BigDecimal(quantity), BigDecimal.ONE,
+                new BigDecimal(amount), null, new BigDecimal("19"), null, null, new BigDecimal(salePrice));
     }
 
     private static List<InvoicePhoto> photos() {

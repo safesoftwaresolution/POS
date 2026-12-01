@@ -579,6 +579,16 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
 
     @Override
     @Transactional
+    public void updatePrices(Long id, BigDecimal purchasePrice, BigDecimal salePrice) {
+        Product product = requireOwnProduct(id);
+        validatePrices(purchasePrice, salePrice);
+        product.setPurchasePrice(purchasePrice);
+        product.setSalePrice(salePrice);
+        productRepository.save(product);
+    }
+
+    @Override
+    @Transactional
     public void updatePurchasePrice(Long id, BigDecimal newPrice) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Producto no encontrado con ID: " + id));

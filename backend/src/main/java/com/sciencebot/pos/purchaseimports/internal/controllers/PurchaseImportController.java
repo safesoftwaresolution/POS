@@ -2,6 +2,8 @@ package com.sciencebot.pos.purchaseimports.internal.controllers;
 
 import com.sciencebot.pos.purchaseimports.InvoiceDraftDto;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand;
+import com.sciencebot.pos.purchaseimports.InvoiceCostsCommand;
+import com.sciencebot.pos.purchaseimports.InvoiceCostsDto;
 import com.sciencebot.pos.purchaseimports.PurchaseImportSettingsDto;
 import com.sciencebot.pos.purchases.PurchaseDto;
 import com.sciencebot.pos.purchaseimports.InvoiceMatchDto;
@@ -86,6 +88,14 @@ class PurchaseImportController {
         return contents;
     }
 
+    @PostMapping("/costs")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Calcular el costo por unidad de una revisión",
+            description = "Usa la misma cuenta y la regla de costo de la confirmación. No guarda nada.")
+    InvoiceCostsDto costs(@RequestBody InvoiceCostsCommand command) {
+        return imports.previewCosts(command);
+    }
+
     @PostMapping("/match")
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     @Operation(summary = "Sugerir proveedor y productos de un borrador",
@@ -98,6 +108,11 @@ class PurchaseImportController {
     @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
     ResponseEntity<Map<String, String>> missingHeader() {
         return ResponseEntity.badRequest().body(Map.of("message", "Falta el header Idempotency-Key"));
+    }
+
+    @ExceptionHandler(com.sciencebot.pos.purchaseimports.InvoiceReadingDisabledException.class)
+    ResponseEntity<Map<String, String>> disabledForStore(RuntimeException refusal) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", refusal.getMessage()));
     }
 
     @ExceptionHandler(InvoiceReaderException.class)

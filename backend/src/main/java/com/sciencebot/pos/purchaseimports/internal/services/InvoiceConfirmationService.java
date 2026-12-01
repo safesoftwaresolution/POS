@@ -1,10 +1,14 @@
 package com.sciencebot.pos.purchaseimports.internal.services;
 
 import com.sciencebot.pos.products.CreateProductCommand;
+import com.sciencebot.pos.products.ProductDto;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand.Item;
 import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand.NewProduct;
+import com.sciencebot.pos.purchaseimports.ConfirmInvoiceCommand.NewSupplier;
+import com.sciencebot.pos.purchaseimports.InvoiceCostsCommand;
+import com.sciencebot.pos.purchaseimports.InvoiceCostsDto;
 import com.sciencebot.pos.purchaseimports.InvoiceDraftDto;
 import com.sciencebot.pos.purchaseimports.InvoicePhoto;
 import com.sciencebot.pos.purchaseimports.internal.entities.InvoiceEvidencePhoto;
@@ -20,6 +24,8 @@ import com.sciencebot.pos.purchases.CreatePurchaseItemCommand;
 import com.sciencebot.pos.purchases.PurchaseDto;
 import com.sciencebot.pos.purchases.PurchaseFacade;
 import com.sciencebot.pos.storage.PrivateStorageFacade;
+import com.sciencebot.pos.suppliers.CreateSupplierCommand;
+import com.sciencebot.pos.suppliers.SupplierFacade;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -31,6 +37,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,12 +66,16 @@ class InvoiceConfirmationService {
     private final PurchaseInvoiceAuditRepository audits;
     private final PurchaseLineAliasRepository aliases;
     private final OrphanInvoiceFileRepository orphans;
+    private final InvoiceMatcher matcher;
+    private final SupplierFacade suppliers;
     private final TransactionTemplate transaction;
 
     InvoiceConfirmationService(ReadingTokens tokens, ImportSettings settings, ProductFacade products,
             PurchaseFacade purchases, PrivateStorageFacade storage, PurchaseInvoiceAuditRepository audits,
             PurchaseLineAliasRepository aliases, OrphanInvoiceFileRepository orphans,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager, InvoiceMatcher matcher, SupplierFacade suppliers) {
+        this.matcher = matcher;
+        this.suppliers = suppliers;
         this.tokens = tokens;
         this.settings = settings;
         this.products = products;
@@ -77,6 +89,8 @@ class InvoiceConfirmationService {
 
     /** A line ready to enter stock. */
     private record PricedItem(Item item, int units, int unitsPerPackage, BigDecimal unitCost) {}
+
+    private record Reprice(BigDecimal unitCost, BigDecimal salePrice) {}
 
     private record Confirmed(PurchaseDto purchase, List<String> keys) {}
 
@@ -102,11 +116,10 @@ class InvoiceConfirmationService {
             throw new IllegalStateException("La regla de costo de la tienda cambió: revisa la factura de nuevo");
         }
         List<PricedItem> priced = price(command, costIncludesTax);
+        Map<Long, Reprice> repriced = reprice(command.items(), priced);
         String invoiceNumber = invoiceNumber(command.invoiceNumber());
-        if (command.supplierId() == null) {
-            throw new IllegalArgumentException("El proveedor es obligatorio");
-        }
-        if (invoiceNumber != null
+        validateSupplier(command);
+        if (invoiceNumber != null && command.supplierId() != null
                 && purchases.findBySupplierInvoice(command.supplierId(), invoiceNumber).isPresent()) {
             throw new IllegalStateException("Esta factura ya está registrada para el proveedor");
         }
@@ -118,18 +131,22 @@ class InvoiceConfirmationService {
         List<String> keys = evidence.stream().map(InvoiceEvidencePhoto::getStorageKey).toList();
         try {
             return transaction.execute(status -> save(storeId, command, invoiceNumber, key, costIncludesTax,
-                    priced, reading, evidence));
+                    priced, repriced, reading, evidence));
         } catch (RuntimeException failure) {
             return recover(storeId, key, keys, failure);
         }
     }
 
     private PurchaseDto save(Long storeId, ConfirmInvoiceCommand command, String invoiceNumber, String key,
-            boolean costIncludesTax, List<PricedItem> priced, InvoiceDraftDto reading,
+            boolean costIncludesTax, List<PricedItem> priced, Map<Long, Reprice> repriced, InvoiceDraftDto reading,
             List<InvoiceEvidencePhoto> evidence) {
         if (purchases.findByIdempotencyKey(key).isPresent()) {
             throw new IllegalStateException("La clave de idempotencia ya se usó en otra compra");
         }
+        Long supplierId = command.supplierId() != null ? command.supplierId() : createSupplier(command.newSupplier());
+        // The typed sale prices go first: the purchase rejects a cost above the sale price.
+        repriced.forEach((productId, price) ->
+                products.updatePrices(productId, price.unitCost(), price.salePrice()));
         var lines = new ArrayList<CreatePurchaseItemCommand>();
         var remembered = new LinkedHashMap<String, Map.Entry<Long, Integer>>();
         for (PricedItem line : priced) {
@@ -143,8 +160,8 @@ class InvoiceConfirmationService {
             }
         }
         PurchaseDto purchase = purchases.registerPurchase(
-                new CreatePurchaseCommand(command.supplierId(), invoiceNumber, lines), key);
-        remember(storeId, command.supplierId(), remembered);
+                new CreatePurchaseCommand(supplierId, invoiceNumber, lines), key);
+        remember(storeId, supplierId, remembered);
 
         var audit = new PurchaseInvoiceAudit();
         audit.setStoreId(storeId);
@@ -160,7 +177,32 @@ class InvoiceConfirmationService {
 
     private static ConfirmInvoiceCommand withoutToken(ConfirmInvoiceCommand command) {
         return new ConfirmInvoiceCommand(null, command.supplierId(), command.invoiceNumber(),
-                command.costIncludesTax(), command.amountsIncludeTax(), command.invoiceDiscount(), command.items());
+                command.costIncludesTax(), command.amountsIncludeTax(), command.invoiceDiscount(), command.items(),
+                command.newSupplier());
+    }
+
+    /** Either an existing supplier or the complete data of one that does not look registered yet. */
+    private void validateSupplier(ConfirmInvoiceCommand command) {
+        NewSupplier supplier = command.newSupplier();
+        if ((command.supplierId() == null) == (supplier == null)) {
+            throw new IllegalArgumentException("Elige un proveedor o crea uno nuevo");
+        }
+        if (supplier == null) {
+            return;
+        }
+        if (isBlank(supplier.companyName()) || isBlank(supplier.taxId()) || supplier.companyName().strip().length() > 100
+                || supplier.taxId().strip().length() > 50) {
+            throw new IllegalArgumentException("El proveedor nuevo necesita nombre (hasta 100) y NIT (hasta 50)");
+        }
+        matcher.alreadyRegistered(supplier.companyName(), supplier.taxId()).ifPresent(found -> {
+            throw new IllegalStateException("Ya existe el proveedor \"" + found.companyName() + "\""
+                    + (found.active() ? ": elígelo en la lista" : ", pero está inactivo"));
+        });
+    }
+
+    private Long createSupplier(NewSupplier supplier) {
+        return suppliers.createSupplier(new CreateSupplierCommand(supplier.companyName().strip(),
+                supplier.taxId().strip(), null, null, null, null)).id();
     }
 
     /** The stock of a new product comes only from the purchase, so it is born with none. */
@@ -175,7 +217,7 @@ class InvoiceConfirmationService {
         if (lines.isEmpty()) {
             return;
         }
-        var existing = new java.util.HashMap<String, PurchaseLineAlias>();
+        var existing = new HashMap<String, PurchaseLineAlias>();
         aliases.findByStoreIdAndSupplierIdAndDescriptionKeyIn(storeId, supplierId, lines.keySet())
                 .forEach(alias -> existing.put(alias.getDescriptionKey(), alias));
         lines.forEach((description, target) -> {
@@ -189,13 +231,151 @@ class InvoiceConfirmationService {
         });
     }
 
-    private List<PricedItem> price(ConfirmInvoiceCommand command, boolean costIncludesTax) {
+    /**
+     * The cost of each line of a review that may still be incomplete: a line gets null while it cannot be
+     * calculated. It shares the arithmetic of the confirmation, so what is shown is what gets saved.
+     */
+    InvoiceCostsDto preview(InvoiceCostsCommand command, boolean costIncludesTax) {
         List<Item> items = command.items();
+        requireLines(items);
+        var result = new ArrayList<BigDecimal>(Collections.nCopies(items.size(), (BigDecimal) null));
+        var unknown = new InvoiceCostsDto(costIncludesTax, result, null);
+        if (command.amountsIncludeTax() == null) {
+            return unknown;
+        }
+        BigDecimal invoiceDiscount = command.invoiceDiscount() == null ? BigDecimal.ZERO : command.invoiceDiscount();
+        var nets = new ArrayList<BigDecimal>();
+        boolean complete = true;
+        for (Item item : items) {
+            BigDecimal net = BigDecimal.ZERO;
+            try {
+                net = netAmount(item);
+                complete &= item.excluded() || item.amount() != null;
+            } catch (IllegalArgumentException invalid) {
+                complete = false;
+            }
+            nets.add(net);
+        }
+        // An invoice discount is split among every line: one unknown value would change all the shares.
+        BigDecimal total = nets.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (invoiceDiscount.signum() < 0
+                || (invoiceDiscount.signum() > 0 && (!complete || invoiceDiscount.compareTo(total) > 0))) {
+            return unknown;
+        }
+        List<BigDecimal> shares = CostCalculator.spread(invoiceDiscount, nets);
+        BigDecimal purchaseTotal = BigDecimal.ZERO;
+        int missing = 0;
+        for (int i = 0; i < items.size(); i++) {
+            Item item = items.get(i);
+            if (item.excluded()) {
+                continue;
+            }
+            if (item.amount() == null) {
+                missing++;
+                continue;
+            }
+            try {
+                netAmount(item);
+                PricedItem line = cost(item, nets.get(i).subtract(shares.get(i)), command.amountsIncludeTax(),
+                        costIncludesTax, "");
+                result.set(i, line.unitCost());
+                // Same sum as the purchase: rounded unit cost times units.
+                purchaseTotal = purchaseTotal.add(line.unitCost().multiply(BigDecimal.valueOf(line.units())));
+            } catch (IllegalArgumentException incomplete) {
+                // The review is still being filled in; the confirmation explains what is wrong.
+                missing++;
+            }
+        }
+        boolean receivesSomething = items.stream().anyMatch(item -> !item.excluded());
+        return new InvoiceCostsDto(costIncludesTax, result,
+                missing == 0 && receivesSomething ? purchaseTotal : null);
+    }
+
+    private static void requireLines(List<Item> items) {
         if (items == null || items.isEmpty() || items.size() > DraftNormalizer.MAX_LINES
                 || items.stream().anyMatch(java.util.Objects::isNull)) {
             throw new IllegalArgumentException("La factura debe tener entre 1 y " + DraftNormalizer.MAX_LINES
                     + " líneas");
         }
+    }
+
+    private static PricedItem cost(Item item, BigDecimal netAmount, boolean amountsIncludeTax,
+            boolean costIncludesTax, String label) {
+        if (item.taxRate() != null
+                && (item.taxRate().signum() < 0 || item.taxRate().compareTo(MAX_TAX_RATE) > 0)) {
+            throw new IllegalArgumentException(label + "el IVA debe estar entre 0 y 100");
+        }
+        int quantity = wholeNumber(item.quantity(), label + "la cantidad");
+        int perPackage = item.unitsPerPackage() == null ? 1
+                : wholeNumber(item.unitsPerPackage(), label + "las unidades por empaque");
+        if ((long) quantity * perPackage > MAX_UNITS) {
+            throw new IllegalArgumentException(label + "son demasiadas unidades");
+        }
+        BigDecimal unitCost = CostCalculator.unitCost(netAmount, amountsIncludeTax, costIncludesTax,
+                item.taxRate(), quantity * perPackage);
+        return new PricedItem(item, quantity * perPackage, perPackage, unitCost);
+    }
+
+    /**
+     * Every cost of an existing product must stay at or below its sale price, either the current one or the one
+     * typed in the review. Checked before uploading anything, so the person can fix it in the same review.
+     *
+     * @return the typed sale prices, each with the highest cost of that product
+     */
+    private Map<Long, Reprice> reprice(List<Item> items, List<PricedItem> priced) {
+        var typed = new HashMap<Long, BigDecimal>();
+        for (PricedItem line : priced) {
+            Long productId = line.item().productId();
+            BigDecimal salePrice = line.item().newSalePrice();
+            if (salePrice == null) {
+                continue;
+            }
+            String label = label(items, line.item());
+            if (productId == null) {
+                throw new IllegalArgumentException(label + "el precio de un producto nuevo va en sus datos");
+            }
+            if (salePrice.signum() < 0 || salePrice.compareTo(MAX_AMOUNT) > 0) {
+                throw new IllegalArgumentException(label + "revisa el precio de venta");
+            }
+            BigDecimal other = typed.put(productId, salePrice);
+            if (other != null && other.compareTo(salePrice) != 0) {
+                throw new IllegalArgumentException(label + "el mismo producto tiene dos precios de venta distintos");
+            }
+        }
+        var repriced = new LinkedHashMap<Long, Reprice>();
+        for (PricedItem line : priced) {
+            Long productId = line.item().productId();
+            if (productId == null) {
+                continue;
+            }
+            BigDecimal salePrice = typed.containsKey(productId) ? typed.get(productId)
+                    : products.getById(productId).map(ProductDto::salePrice).orElse(null);
+            if (salePrice != null && salePrice.compareTo(line.unitCost()) < 0) {
+                throw new IllegalArgumentException(label(items, line.item()) + "el precio de venta ("
+                        + salePrice.toPlainString() + ") queda por debajo del costo ("
+                        + line.unitCost().toPlainString() + "): escribe uno nuevo");
+            }
+            if (typed.containsKey(productId)) {
+                repriced.merge(productId, new Reprice(line.unitCost(), salePrice),
+                        (a, b) -> a.unitCost().compareTo(b.unitCost()) >= 0 ? a : b);
+            }
+        }
+        return repriced;
+    }
+
+    /** Position in the invoice, by identity: two lines may carry the same data. */
+    private static String label(List<Item> items, Item item) {
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i) == item) {
+                return "Línea " + (i + 1) + ": ";
+            }
+        }
+        return "";
+    }
+
+    private List<PricedItem> price(ConfirmInvoiceCommand command, boolean costIncludesTax) {
+        List<Item> items = command.items();
+        requireLines(items);
         if (command.amountsIncludeTax() == null) {
             throw new IllegalArgumentException("Indica si los valores de la factura incluyen IVA");
         }
@@ -211,6 +391,10 @@ class InvoiceConfirmationService {
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
             if (item.excluded()) {
+                if (item.newSalePrice() != null) {
+                    throw new IllegalArgumentException("Línea " + (i + 1)
+                            + ": no puede cambiar el precio de venta porque no entra al inventario");
+                }
                 continue;
             }
             String label = "Línea " + (i + 1) + ": ";
@@ -220,20 +404,10 @@ class InvoiceConfirmationService {
             if (item.amount() == null) {
                 throw new IllegalArgumentException(label + "escribe el valor de la línea");
             }
-            if (item.taxRate() != null
-                    && (item.taxRate().signum() < 0 || item.taxRate().compareTo(MAX_TAX_RATE) > 0)) {
-                throw new IllegalArgumentException(label + "el IVA debe estar entre 0 y 100");
-            }
-            int quantity = wholeNumber(item.quantity(), label + "la cantidad");
-            int perPackage = item.unitsPerPackage() == null ? 1
-                    : wholeNumber(item.unitsPerPackage(), label + "las unidades por empaque");
-            if ((long) quantity * perPackage > MAX_UNITS) {
-                throw new IllegalArgumentException(label + "son demasiadas unidades");
-            }
-            BigDecimal unitCost = CostCalculator.unitCost(nets.get(i).subtract(shares.get(i)),
-                    command.amountsIncludeTax(), costIncludesTax, item.taxRate(), quantity * perPackage);
-            validateNewProduct(item.newProduct(), unitCost, label);
-            priced.add(new PricedItem(item, quantity * perPackage, perPackage, unitCost));
+            PricedItem line = cost(item, nets.get(i).subtract(shares.get(i)), command.amountsIncludeTax(),
+                    costIncludesTax, label);
+            validateNewProduct(item.newProduct(), line.unitCost(), label);
+            priced.add(line);
         }
         if (priced.isEmpty()) {
             throw new IllegalArgumentException("No hay líneas para ingresar al inventario");

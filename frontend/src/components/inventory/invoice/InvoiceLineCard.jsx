@@ -1,6 +1,7 @@
 import React from 'react';
 import ProductPicker from '../ProductPicker';
 import PackChoice from './PackChoice';
+import LinePrice from './LinePrice';
 import { Badge, Button, Input, Select } from '../../ui';
 import { cx } from '../../ui/cx';
 import { money } from '../../../utils/format';
@@ -8,7 +9,9 @@ import { money } from '../../../utils/format';
 const SOURCE_LABELS = { REMEMBERED: 'Recordado de este proveedor', EXACT_NAME: 'Nombre idéntico' };
 
 /** Una línea leída: qué producto es, cuántas unidades entran y cuánto costó. */
-export default function InvoiceLineCard({ index, row, product, categories, alerts, adjustsAmounts, onChange }) {
+export default function InvoiceLineCard({
+  index, row, product, categories, alerts, adjustsAmounts, cost, salePrice, onChange,
+}) {
   // Cualquier decisión de la persona marca la fila: una nueva sugerencia ya no la pisa.
   const decide = (patch) => onChange({ ...row, ...patch, touched: true });
   const edit = (patch) => onChange({ ...row, ...patch });
@@ -41,7 +44,9 @@ export default function InvoiceLineCard({ index, row, product, categories, alert
               <ProductPicker
                 value={product}
                 activeOnly
-                onChange={(next) => decide({ productId: next?.id ?? null, mode: next ? 'existing' : '', source: null, picked: next })}
+                onChange={(next) => decide({
+                  productId: next?.id ?? null, mode: next ? 'existing' : '', source: null, picked: next, newSalePrice: '',
+                })}
               />
               {row.source && <Badge tone="info">{SOURCE_LABELS[row.source]}</Badge>}
               {!product && row.candidates.length > 0 && (
@@ -52,7 +57,9 @@ export default function InvoiceLineCard({ index, row, product, categories, alert
                       key={candidate.productId}
                       variant="soft"
                       size="sm"
-                      onClick={() => decide({ productId: candidate.productId, mode: 'existing', source: null, picked: null })}
+                      onClick={() => decide({
+                        productId: candidate.productId, mode: 'existing', source: null, picked: null, newSalePrice: '',
+                      })}
                     >
                       {candidate.name}
                     </Button>
@@ -60,7 +67,7 @@ export default function InvoiceLineCard({ index, row, product, categories, alert
                 </div>
               )}
               {!product && (
-                <Button variant="outline" size="sm" onClick={() => decide({ mode: 'new', productId: null, source: null })}>
+                <Button variant="outline" size="sm" onClick={() => decide({ mode: 'new', productId: null, source: null, newSalePrice: '' })}>
                   Crear producto nuevo
                 </Button>
               )}
@@ -75,7 +82,6 @@ export default function InvoiceLineCard({ index, row, product, categories, alert
                 <option value="">Elige una categoría</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
-              <Input label="Precio de venta por unidad" type="number" min="0" step="any" value={row.newProduct.salePrice} onChange={(e) => editNew({ salePrice: e.target.value })} />
               <Input label="Código de barras (opcional)" value={row.newProduct.barcode} maxLength={50} onChange={(e) => editNew({ barcode: e.target.value })} />
               <div className="flex items-end">
                 <Button variant="ghost" size="sm" onClick={() => decide({ mode: '' })}>Usar un producto existente</Button>
@@ -86,7 +92,8 @@ export default function InvoiceLineCard({ index, row, product, categories, alert
           {row.packSize && (
             <PackChoice
               row={row}
-              product={row.mode === 'existing' ? product : null}
+              // El aviso compara con el precio con el que va a quedar el producto.
+              product={row.mode === 'existing' && product ? { ...product, salePrice: salePrice ?? product.salePrice } : null}
               adjustsAmounts={adjustsAmounts}
               onChoose={(units) => edit({ unitsPerPackage: units, unitsChosen: true })}
             />
@@ -101,6 +108,17 @@ export default function InvoiceLineCard({ index, row, product, categories, alert
           </div>
           {Number.isInteger(units) && units > 0 && (
             <p className="text-[11px] font-bold text-ink-soft">Entran {units} unidades al inventario.</p>
+          )}
+
+          {(row.mode === 'new' || (row.mode === 'existing' && product)) && (
+            <LinePrice
+              row={row}
+              product={row.mode === 'existing' ? product : null}
+              cost={cost}
+              salePrice={salePrice}
+              onNewPrice={(value) => editNew({ salePrice: value })}
+              onExistingPrice={(value) => decide({ newSalePrice: value })}
+            />
           )}
         </>
       )}

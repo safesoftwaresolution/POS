@@ -1,8 +1,7 @@
 import React from 'react';
 import { cx } from '../../ui/cx';
 import { packOptions } from '../../../utils/invoiceImport';
-
-const cop = (value) => `$${Number(value).toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
+import { moneyExact } from '../../../utils/format';
 
 /** La descripción menciona un empaque: la persona elige si cada cantidad es una unidad o el paquete completo. */
 export default function PackChoice({ row, product, adjustsAmounts, onChoose }) {
@@ -33,7 +32,7 @@ export default function PackChoice({ row, product, adjustsAmounts, onChoose }) {
               {option.totalUnits !== null && (
                 <span className="block text-[11px] font-semibold text-ink-soft">
                   {option.totalUnits === 1 ? 'Entra 1 unidad' : `Entran ${option.totalUnits} unidades`}
-                  {option.unitValue !== null && ` a ${cop(option.unitValue)} cada una`}
+                  {option.unitValue !== null && ` a ${moneyExact(option.unitValue)} cada una`}
                 </span>
               )}
               {aboveSalePrice && (
@@ -45,11 +44,6 @@ export default function PackChoice({ row, product, adjustsAmounts, onChoose }) {
           );
         })}
       </div>
-      {product && (
-        <p className="text-[11px] text-ink-muted">
-          Tu producto hoy: costo {cop(product.purchasePrice ?? 0)} · venta {cop(product.salePrice ?? 0)}
-        </p>
-      )}
       {adjustsAmounts && (
         <p className="text-[11px] text-ink-muted">Valores de la factura, antes de ajustar IVA o el descuento general.</p>
       )}

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand, productForRow,
-  clearSuggestions, NEW_SUPPLIER, detectPackSize, packOptions,
+  clearSuggestions, NEW_SUPPLIER, detectPackSize, packOptions, costsRequest, salePriceOf, priceProblem, gainOf,
 } from './invoiceImport';
 
 const draftLine = (extra = {}) => ({
@@ -288,5 +288,93 @@ describe('buildCommand', () => {
     expect(command.items[1].newProduct).toEqual({
       internalCode: 'F-1', name: 'Cola', categoryId: 2, subcategoryId: null, salePrice: 1500, barcode: null,
     });
+  });
+});
+
+describe('sale prices during the review', () => {
+  const product = { id: 5, salePrice: 1500 };
+  const productOf = () => product;
+  const newRow = (salePrice) => ready({
+    mode: 'new', productId: null,
+    newProduct: { internalCode: 'F-1', name: 'Cola', categoryId: '2', salePrice, barcode: '' },
+  });
+
+  it('starts empty: the person types every price', () => {
+    const [row] = buildRows({ lines: [draftLine()] });
+    expect(row.newSalePrice).toBe('');
+    expect(row.newProduct.salePrice).toBe('');
+  });
+
+  it('keeps the current price of an existing product unless another one is typed', () => {
+    expect(salePriceOf(ready(), [ready()], product)).toBe(1500);
+    expect(salePriceOf(ready({ newSalePrice: '3000' }), [], product)).toBe(3000);
+    expect(salePriceOf(newRow(''), [], null)).toBeNull();
+    expect(salePriceOf(newRow('900'), [], null)).toBe(900);
+  });
+
+  it('applies a typed price to every line of the same product', () => {
+    const rows = [ready({ newSalePrice: '3000' }), ready()];
+    expect(salePriceOf(rows[1], rows, product)).toBe(3000);
+  });
+
+  it('does not borrow the price of an excluded or different product', () => {
+    const rows = [ready({ newSalePrice: '3000', excluded: true }), ready({ productId: 6, newSalePrice: '4000' }), ready()];
+    expect(salePriceOf(rows[2], rows, product)).toBe(1500);
+  });
+
+  it('blocks a price below the cost and names the line', () => {
+    expect(priceProblem([ready()], [2380], productOf)).toMatch(/Línea 1.*por debajo del costo/);
+    expect(priceProblem([ready({ newSalePrice: '3000' })], [2380], productOf)).toBeNull();
+    expect(priceProblem([newRow('900')], [1000], () => null)).toMatch(/Línea 1.*por debajo del costo/);
+    expect(priceProblem([newRow('1000')], [1000], () => null)).toBeNull();
+  });
+
+  it('does not judge a cost that is not known yet, nor an excluded line', () => {
+    expect(priceProblem([ready()], null, productOf)).toBeNull();
+    expect(priceProblem([ready()], [null], productOf)).toBeNull();
+    expect(priceProblem([ready({ excluded: true })], [9999], productOf)).toBeNull();
+  });
+
+  it('refuses two different prices for the same product', () => {
+    const rows = [ready({ newSalePrice: '3000' }), ready({ newSalePrice: '3500' })];
+    expect(priceProblem(rows, [10, 10], productOf)).toMatch(/Línea 2.*dos precios/);
+  });
+
+  it('refuses a negative new price', () => {
+    expect(reviewProblem(header, [ready({ newSalePrice: '-1' })])).toMatch(/Línea 1.*precio de venta/);
+  });
+
+  it('sends the new price only for an existing product that is received', () => {
+    const command = buildCommand('token', header, [
+      ready({ newSalePrice: '3000' }),
+      ready(),
+      ready({ newSalePrice: '3000', excluded: true }),
+      { ...newRow('1500'), newSalePrice: '3000' },
+    ]);
+    expect(command.items.map((item) => item.newSalePrice)).toEqual([3000, null, null, null]);
+  });
+
+  it('forgets a typed price when the suggested product changes', () => {
+    const rows = [ready({ newSalePrice: '3000' })];
+    const match = (productId) => ({ lines: [{ productId, unitsPerPackage: 1, candidates: [] }] });
+    expect(applyMatch(rows, match(6))[0].newSalePrice).toBe('');
+    expect(applyMatch(rows, match(5))[0].newSalePrice).toBe('3000');
+  });
+
+  it('asks for costs with only what the calculation needs', () => {
+    const request = costsRequest({ ...header, invoiceDiscount: '100' }, [newRow(''), ready({ excluded: true })]);
+    expect(request).toMatchObject({ amountsIncludeTax: false, invoiceDiscount: 100 });
+    expect(request.items).toEqual([
+      { excluded: false, quantity: 2, unitsPerPackage: 1, amount: 20000, discount: null, taxRate: 19 },
+      { excluded: true, quantity: null, unitsPerPackage: null, amount: 20000, discount: null, taxRate: 19 },
+    ]);
+  });
+
+  it('shows the gain over the cost', () => {
+    expect(gainOf(2600, 2000)).toEqual({ value: 600, percent: 30 });
+    expect(gainOf(1800, 2000)).toEqual({ value: -200, percent: -10 });
+    expect(gainOf(500, 0)).toEqual({ value: 500, percent: null });
+    expect(gainOf(null, 2000)).toBeNull();
+    expect(gainOf(2000, null)).toBeNull();
   });
 });

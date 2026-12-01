@@ -3,7 +3,7 @@ import { Camera } from 'lucide-react';
 import { Modal, Button, Input, Select } from '../../ui';
 import InvoiceLineCard from './InvoiceLineCard';
 import {
-  readInvoiceApi, matchInvoiceApi, confirmInvoiceApi, savePurchaseImportSettingsApi,
+  readInvoiceApi, matchInvoiceApi, confirmInvoiceApi, savePurchaseImportSettingsApi, previewInvoiceCostsApi,
 } from '../../../services/purchaseImportsApi';
 import useMissingProducts from './useMissingProducts';
 import { getCategoriesApi } from '../../../services/categoriesApi';
@@ -11,9 +11,10 @@ import { newIdempotencyKey } from '../../../services/http';
 import { prepareInvoicePhoto } from '../../../utils/image';
 import {
   buildRows, applyMatch, suggestedInvoiceDiscount, reviewProblem, buildCommand, productForRow,
-  clearSuggestions, NEW_SUPPLIER,
+  clearSuggestions, NEW_SUPPLIER, costsRequest, salePriceOf, priceProblem,
 } from '../../../utils/invoiceImport';
 import useLoad from '../../../hooks/useLoad';
+import useDebouncedValue from '../../../hooks/useDebouncedValue';
 import asList from '../../../utils/asList';
 import { money } from '../../../utils/format';
 
@@ -129,8 +130,27 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
   const fullHeader = header && { ...header, costIncludesTax };
   const findProduct = (id) => products.find((p) => p.id === id) || fetchedProducts[id] || null;
   const productFor = (row) => productForRow(row, findProduct);
+
+  // Todo lo que cambia un costo. La regla de la tienda va en la firma aunque la aplique el backend.
+  const costsSignature = fullHeader
+    ? JSON.stringify({ rule: costIncludesTax, request: costsRequest(fullHeader, rows) })
+    : '';
+  const settledSignature = useDebouncedValue(costsSignature, 400);
+  const { data: preview, error: costsError } = useLoad(
+    async () => {
+      const result = await previewInvoiceCostsApi(JSON.parse(settledSignature).request);
+      return { signature: settledSignature, unitCosts: result.unitCosts };
+    },
+    [settledSignature],
+    { enabled: Boolean(settledSignature), errorMessage: 'No se pudieron calcular los costos.' },
+  );
+  // Nunca se muestra el costo de una versión anterior de la revisión.
+  const costs = preview?.signature === costsSignature ? preview.unitCosts : null;
+
   // Solo se confirma lo que se está viendo: la misma consulta que pinta cada línea decide si está completa.
-  const problem = fullHeader ? reviewProblem(fullHeader, rows, (row) => productFor(row) !== null) : null;
+  const problem = fullHeader
+    ? reviewProblem(fullHeader, rows, (row) => productFor(row) !== null) || priceProblem(rows, costs, productFor)
+    : null;
 
   const confirm = () => run(async () => {
     const command = buildCommand(draft.readingToken, fullHeader, rows);
@@ -305,10 +325,13 @@ export default function InvoiceImportModal({ suppliers, products, costIncludesTa
               categories={categories}
               alerts={draft.alerts.filter((a) => a.line === index)}
               adjustsAmounts={header.amountsIncludeTax !== costIncludesTax || Number(header.invoiceDiscount) > 0}
+              cost={costs?.[index] ?? null}
+              salePrice={salePriceOf(row, rows, productFor(row))}
               onChange={(next) => setRows((current) => current.map((r, i) => (i === index ? next : r)))}
             />
           ))}
 
+          {costsError && <p role="alert" className="text-[11px] font-bold text-red-500">{costsError}</p>}
           {problem && <p className="text-[11px] font-bold text-ink-soft">{problem}</p>}
         </div>
       )}

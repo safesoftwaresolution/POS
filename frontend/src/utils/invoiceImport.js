@@ -81,6 +81,7 @@ export function buildRows(draft, stamp = Date.now()) {
     packSize: detectPackSize(line.description),
     unitsPerPackage: undecidedUnits(detectPackSize(line.description)),
     unitsChosen: false,
+    newSalePrice: '', // solo para un producto existente; vacío conserva el precio actual
     amount: asText(line.lineTotal),
     discount: pendingDiscount(line),
     readDiscount: line.discount || null,
@@ -115,6 +116,8 @@ export function applyMatch(rows, match) {
     return {
       ...row,
       productId,
+      // Un precio escrito era para el producto anterior.
+      newSalePrice: productId === row.productId ? row.newSalePrice : '',
       mode: productId ? 'existing' : '',
       source: suggestion.source ?? null,
       unitsPerPackage: suggestedUnits(row, suggestion),
@@ -166,6 +169,9 @@ function lineProblem(header, row, isShown) {
   if (row.readDiscount && row.discount === '') {
     return 'la factura muestra un descuento: escribe cuánto falta restar (0 si el valor ya lo tiene restado).';
   }
+  if (row.mode === 'existing' && asText(row.newSalePrice) !== '' && !isAmount(row.newSalePrice)) {
+    return 'revisa el precio de venta nuevo.';
+  }
   if (row.discount !== '' && (!isAmount(row.discount) || Number(row.discount) > Number(row.amount))) {
     return 'el descuento no puede ser mayor que el valor.';
   }
@@ -196,6 +202,63 @@ export function reviewProblem(header, rows, isShown = () => true) {
   return null;
 }
 
+const typedPrice = (row) => (!row.excluded && row.mode === 'existing' && isAmount(row.newSalePrice)
+  ? Number(row.newSalePrice) : null);
+
+/** Lo escrito en otras líneas del mismo producto; el backend aplica un solo precio por producto. */
+function typedPrices(rows, productId) {
+  return rows.filter((other) => other.productId === productId).map(typedPrice).filter((price) => price !== null);
+}
+
+/** El precio de venta con el que quedará el producto de una línea, o null si todavía no se sabe. */
+export function salePriceOf(row, rows, product) {
+  if (row.mode === 'new') return isAmount(row.newProduct.salePrice) ? Number(row.newProduct.salePrice) : null;
+  if (row.mode !== 'existing') return null;
+  return typedPrice(row) ?? typedPrices(rows, row.productId)[0] ?? product?.salePrice ?? null;
+}
+
+/** El primer precio que impide confirmar, o null. `costs` es null mientras no estén calculados. */
+export function priceProblem(rows, costs, productOf) {
+  for (const [index, row] of rows.entries()) {
+    if (row.excluded) continue;
+    const line = `Línea ${index + 1}: `;
+    // Se señala la línea que contradice a una anterior, como hace el backend.
+    if (row.mode === 'existing' && new Set(typedPrices(rows.slice(0, index + 1), row.productId)).size > 1) {
+      return `${line}el mismo producto tiene dos precios de venta distintos.`;
+    }
+    const cost = costs?.[index] ?? null;
+    const price = salePriceOf(row, rows, productOf(row));
+    if (cost !== null && price !== null && price < cost) {
+      return `${line}el precio de venta queda por debajo del costo.`;
+    }
+  }
+  return null;
+}
+
+/** Ganancia sobre el costo; sin porcentaje si el costo es cero. */
+export function gainOf(salePrice, cost) {
+  if (salePrice === null || cost === null || cost === undefined) return null;
+  const value = salePrice - cost;
+  return { value, percent: cost > 0 ? Math.round((value / cost) * 100) : null };
+}
+
+/** Los números de una línea tal como los recibe el backend. */
+const lineAmounts = (row) => ({
+  // Una línea excluida solo pesa en el reparto del descuento general.
+  quantity: row.excluded ? null : asNumber(row.quantity),
+  unitsPerPackage: row.excluded ? null : asNumber(row.unitsPerPackage),
+  amount: isAmount(row.amount) ? Number(row.amount) : null,
+  discount: isAmount(row.discount) ? Number(row.discount) : null,
+  taxRate: isAmount(row.taxRate) ? Number(row.taxRate) : null,
+});
+
+/** Lo que se envía para calcular los costos: el cálculo es del backend. */
+export const costsRequest = (header, rows) => ({
+  amountsIncludeTax: header.amountsIncludeTax,
+  invoiceDiscount: asNumber(header.invoiceDiscount),
+  items: rows.map((row) => ({ excluded: row.excluded, ...lineAmounts(row) })),
+});
+
 export function buildCommand(readingToken, header, rows) {
   return {
     readingToken,
@@ -223,14 +286,10 @@ export function buildCommand(readingToken, header, rows) {
           salePrice: Number(p.salePrice),
           barcode: p.barcode.trim() || null,
         } : null,
-        // Una línea excluida solo pesa en el reparto del descuento general.
-        quantity: row.excluded ? null : asNumber(row.quantity),
-        unitsPerPackage: row.excluded ? null : asNumber(row.unitsPerPackage),
-        amount: isAmount(row.amount) ? Number(row.amount) : null,
-        discount: isAmount(row.discount) ? Number(row.discount) : null,
-        taxRate: isAmount(row.taxRate) ? Number(row.taxRate) : null,
+        ...lineAmounts(row),
         expirationDate: null,
         lotCode: null,
+        newSalePrice: typedPrice(row),
       };
     }),
   };

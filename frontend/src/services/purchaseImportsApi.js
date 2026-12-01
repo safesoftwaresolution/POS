@@ -23,6 +23,11 @@ export async function matchInvoiceApi(command) {
   return await fetchApi('/purchase-imports/match', { method: 'POST', body: JSON.stringify(command) });
 }
 
+// Costo por unidad de cada línea de la revisión. No guarda nada.
+export async function previewInvoiceCostsApi(command) {
+  return await fetchApi('/purchase-imports/costs', { method: 'POST', body: JSON.stringify(command) });
+}
+
 // `photos` deben ser exactamente los mismos archivos que se leyeron: el backend compara sus huellas.
 export async function confirmInvoiceApi(command, photos, idempotencyKey) {
   const form = photosForm(photos);

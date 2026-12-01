@@ -962,3 +962,40 @@ pm run build\ en verde; en vivo: login/refresh solo con cookie, CORS rechaza \ht
 - **Resultado:** aprobado por el Reviewer tras 1 rechazo (PUT concurrentes del mismo plan: 500 y estados mezclados; corregido con bloqueo de fila y borrado masivo de paquetes, 520 ediciones simultáneas en 200). Migración V51 probada sobre datos realistas (54 tablas intactas fuera de `plans` y `plan_extra_packs`). Suites: backend 1613, frontend 304, lint y build.
 - **No cubierto:** PostgreSQL (solo H2); prueba en el navegador a cargo del usuario en su instancia; el concurrente multihilo en H2 pasa aun sin el bloqueo (lo guarda el test determinista).
 - **Abierto:** la referencia de pago de las solicitudes (obligatoria, sin validar ni única): decidir si pasa a opcional o con aviso por duplicados; supuesto A3 nunca confirmado por el usuario. Dos avisos menores del Reviewer (nombre de 50 caracteres con espacios, decimales truncados al reguardar un precio con decimales).
+
+## [2026-12-01] [LEADER] — Delegación de tarea (FEAT-036)
+- **Tarea:** FEAT-036 — aviso por referencia de pago repetida al aprobar una solicitud de plan. Pedido del usuario, verbatim: "Aviso por duplicados" (elegido frente a dejar la referencia opcional).
+- **Rama:** `feat/payment-reference-warning` (desde `origin/develop` en `e7ddba7`).
+- **Delegado a:** un Implementer (backend y frontend; el cambio es chico y el contrato lo comparten).
+- **Context Pack:** `backend/docs/modules/subscriptions/spec.md`; `backend/docs/_conventions.md`. Código: `SubscriptionServiceImpl` (approve), `BackofficeSubscriptionController`, `PlanRequestRepository`, `PlanRequestMapper`, `PlanRequestsBento.jsx` (+test), `services/backoffice/subscriptionsApi.js`.
+- **Decisiones del Leader:** coincidencia entre solicitudes APROBADAS, ignorando mayúsculas y espacios en los extremos; es un aviso, no un bloqueo; sin migración (tabla pequeña, sin índice nuevo); la marca queda en el detalle del evento. Riesgo: ninguno de los altos.
+
+## [2026-12-01] [IMPLEMENTER] — Implementación de FEAT-036
+- **Tarea:** FEAT-036 — aviso por referencia de pago repetida al aprobar una solicitud de plan
+- **Acción:** GET /api/v1/backoffice/plan-requests/reference-matches?reference=X (SUPER_ADMIN, solo lectura): solicitudes APROBADAS con la misma referencia ignorando mayúsculas y espacios en los extremos (JPQL, sin índice ni migración), hasta 10, la más reciente primero; en blanco o ausente da 400. `SubscriptionFacade.listReferenceMatches` + `ReferenceMatchDto`; `approveRequest` cuenta coincidencias tras el bloqueo del local y, si hay, agrega " | referencia repetida (n)" al detalle de REQUEST_APPROVED (efectos de la aprobación sin cambio). Frontend: el modal de aprobar consulta primero, avisa con las coincidencias y exige "Aprobar de todos modos"; si la consulta falla no aprueba; rechazar sin cambios. Spec de subscriptions v1.5 (RN-SUB-015).
+- **Archivos tocados:** backend subscriptions (ReferenceMatchDto nuevo, SubscriptionFacade, BackofficeSubscriptionController, PlanRequestMapper, PlanRequestRepository, SubscriptionServiceImpl), TenantScopedRepositoriesTest, PlanRequestApiIntegrationTest, PlanRequestServiceTest, docs/modules/subscriptions/spec.md; frontend PlanRequestsBento.jsx y su test, services/backoffice/subscriptionsApi.js
+- **Tests creados:** 9 de integración HTTP, 6 unitarios del servicio, 6 de frontend; mutaciones B1–B9 y F1–F4 detectadas.
+- **Validación:** ✅ backend 1628 tests (copia aislada), frontend 310 tests, lint 0, build OK, init.sh --skip-tests --frontend sano.
+- **Notas (registradas por el Leader):** concurrencia: el conteo se toma bajo el bloqueo del local, así que dos aprobaciones simultáneas de locales distintos con la misma referencia pueden no verse (es un aviso, no una garantía; documentado). Superficie verificada. El Leader borró la copia (con `.env`; sin enlaces).
+
+## [2026-12-01] [REVIEWER] — Aprobación de FEAT-036
+- **Decisión:** ✅ APROBADO
+- **Criterios cumplidos:** (1) GET /backoffice/plan-requests/reference-matches (SUPER_ADMIN; mayúsculas y espacios ignorados; en blanco/ausente 400; sin coincidencias `[]`; tope 10, la aprobación más reciente primero) — probado por HTTP en vivo y por tests. (2) El modal consulta primero; con coincidencias avisa y exige "Aprobar de todos modos", sin coincidencias aprueba en un paso; editar limpia el aviso; si la consulta falla no aprueba. (3) Aprobar con referencia repetida sigue dando 200; la marca ` | referencia repetida (n)` va en el detalle de REQUEST_APPROVED (contada tras el bloqueo del local, antes de modificar la solicitud). (4) Sin migración (no hay V nuevo). (5) Spec de subscriptions v1.5 (RN-SUB-015).
+- **Validación:** ✅ Verde. Backend `./mvnw test` en copia aislada: 1628 casos, 0 fallos/errores, 1 omitido (AlegraSandboxInvoiceE2ETest, preexistente). Frontend: lint exit 0, 310 tests, build OK. `bash .ai/init.sh --skip-tests`: ENTORNO SANO. Mutaciones backend (M1 sin filtro APPROVED, M2 sin lower, M3 sin trim de la columna, M4 conteo antes del bloqueo, M5 sin marca, M6 sin @PreAuthorize de método) y frontend (sin consulta, segunda pulsación consulta de nuevo, editar no limpia, error de consulta aprueba) detectadas todas por al menos un test.
+- **Notas:** el evento REQUEST_APPROVED no se expone por HTTP y la consola H2 no está mapeada (404): la marca se verificó solo con los tests de integración (y la mutación M5). No probado en PostgreSQL: `lower()` de no-ASCII depende del locale de la base (en H2 `ÁÑO-1` = `áño-1`; `ß` no se pliega a `ss`). Avisos menores sin bloqueo: `{error &&<p` sin espacio en PlanRequestsBento.jsx:103; el `@PreAuthorize` del método es redundante con el de clase (lo cubre un test por reflexión); una referencia de >8 KB en la URL da 400 HTML de Tomcat (infraestructura, no del cambio).
+
+## [2026-12-01] [LEADER] — Cierre de FEAT-036
+- **Tarea:** FEAT-036 — aviso por referencia de pago repetida. Estado `done` en `features.json`.
+- **Resultado:** aprobado por el Reviewer sin bloqueantes. Backend 1628 tests, frontend 310, lint y build. Traza en vivo: coincidencia sin mayúsculas ni espacios, `%` y `_` sin comodín, inyección inocua, 400 en blanco, 403 para otros roles, aprobación con referencia repetida sigue siendo 200.
+- **No cubierto:** PostgreSQL; navegador; la marca del evento solo se comprueba con tests de integración (la consola H2 no está mapeada).
+- **Avisos aceptados:** `@PreAuthorize` de método redundante con el de clase (cubierto por reflexión); un espacio de estilo en `PlanRequestsBento.jsx:103`.
+- **Siguiente:** commits con OK del usuario y entrega a `develop`.
+
+## [2026-12-01 11:07] [COMMITTER] — Integración de cambios de FEAT-036
+- **Tarea:** FEAT-036 — Aviso por referencia de pago repetida al aprobar una solicitud de plan
+- **Acción:** 2 commits locales en `feat/payment-reference-warning` (sobre `e7ddba7` = `origin/develop`), aprobados por el humano (pregunta del Leader: "¿Lo commiteo y lo subo a develop?"; respuesta: "Sí, commit y subir"); el Leader hace el fast-forward de `develop` y el push.
+- **Commits:**
+  - 68757aa feat(subscriptions): warn when a plan request payment reference was already used (13 archivos)
+  - (este registro) chore(harness): register and close FEAT-036 (2 archivos)
+- **Resultado:** Éxito (rama local, sin push ni merge).
+- **Notas:** `bash .ai/init.sh --skip-tests --frontend` en verde (ENTORNO SANO, lint 0 avisos) antes del primer commit; la suite Maven completa no se repitió. Las dos listas cubren los 15 caminos cambiados sin duplicados; `git diff --cached --name-only` igual a la lista antes de cada commit. FEAT-036 ya figura `done` en `features.json`. Quedan fuera, sin stagear: `.claude/agents/implementer.md`, `.agents/`, `.codex/`, `.codegraph/`, `AGENTS.md`, `.claude/agents/orchestrator.md`, `.claude/agents/researcher.md`.

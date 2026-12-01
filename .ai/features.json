@@ -469,6 +469,22 @@
       "assigned_to": "implementer",
       "notes": "Rama feat/plan-catalog desde origin/develop (fb8ee8f). Supuestos A1–A4 en el documento del feature. Aprobado por el Reviewer tras un rechazo (PUT concurrentes del mismo plan devolvían 500; corregido con bloqueo de fila y borrado masivo de paquetes). Suites: backend 1613, frontend 304, lint y build. No probado en PostgreSQL ni en el navegador por el Leader (el usuario probó en su instancia). Pendiente de decisión: la referencia de pago de las solicitudes sigue obligatoria y sin validar (opciones: opcional o aviso por duplicados).",
       "completed_at": "2026-12-01"
+    },
+    {
+      "id": "FEAT-036",
+      "title": "Aviso por referencia de pago repetida al aprobar una solicitud de plan",
+      "description": "Al aprobar una solicitud de plan, el back office avisa si la referencia de pago (texto libre, obligatoria) ya se usó en otra solicitud aprobada. Es un aviso: no bloquea ni agrega validaciones. Pedido del usuario: \"Aviso por duplicados\" (respuesta a si la referencia de pago debía dejarse opcional o avisar por duplicados).",
+      "acceptance_criteria": [
+        "GET /api/v1/backoffice/plan-requests/reference-matches?reference=X (solo SUPER_ADMIN) devuelve las solicitudes APROBADAS cuya referencia coincide ignorando mayúsculas y espacios en los extremos (local, plan, ciclo, fecha de aprobación); una referencia en blanco responde 400; sin coincidencias devuelve lista vacía",
+        "El modal de aprobar muestra un aviso con esas coincidencias y exige una segunda confirmación explícita para aprobar igual; sin coincidencias aprueba como hoy",
+        "Aprobar con una referencia repetida sigue permitido y deja en el evento REQUEST_APPROVED una marca de referencia repetida",
+        "Sin migración: la comparación es sobre plan_requests.payment_reference ya existente",
+        "Documentación actualizada: spec de subscriptions"
+      ],
+      "status": "done",
+      "assigned_to": "implementer",
+      "notes": "Rama feat/payment-reference-warning desde origin/develop (e7ddba7). Cambio aditivo y de solo lectura: sin migración, sin cambio de contrato existente. Aprobado por el Reviewer sin bloqueantes (10 mutaciones detectadas; traza en vivo con coincidencias, comodines, inyección y aprobación no bloqueada). Backend 1628 tests, frontend 310, lint y build. No verificado: PostgreSQL (el plegado de mayúsculas no ASCII de lower() depende de la base; el peor caso es un aviso que no sale) ni el navegador. Conocido: dos aprobaciones simultáneas de locales distintos con la misma referencia pueden no verse.",
+      "completed_at": "2026-12-01"
     }
   ]
 }

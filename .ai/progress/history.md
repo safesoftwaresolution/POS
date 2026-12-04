@@ -999,3 +999,46 @@ pm run build\ en verde; en vivo: login/refresh solo con cookie, CORS rechaza \ht
   - (este registro) chore(harness): register and close FEAT-036 (2 archivos)
 - **Resultado:** Éxito (rama local, sin push ni merge).
 - **Notas:** `bash .ai/init.sh --skip-tests --frontend` en verde (ENTORNO SANO, lint 0 avisos) antes del primer commit; la suite Maven completa no se repitió. Las dos listas cubren los 15 caminos cambiados sin duplicados; `git diff --cached --name-only` igual a la lista antes de cada commit. FEAT-036 ya figura `done` en `features.json`. Quedan fuera, sin stagear: `.claude/agents/implementer.md`, `.agents/`, `.codex/`, `.codegraph/`, `AGENTS.md`, `.claude/agents/orchestrator.md`, `.claude/agents/researcher.md`.
+
+## [2026-12-02] [LEADER] — Delegación de tarea
+- **Tarea:** FEAT-037 — Landing: sección de planes y facturación electrónica disponible
+- **Delegado a:** Implementer
+- **Context Pack:**
+  1. backend/src/main/resources/db/migration/V51__Plan_Catalog.sql (catálogo de planes)
+  2. landing/src/pages/index.astro
+  3. landing/src/components/Dian.astro
+  4. landing/src/lib/faq.js
+  5. landing/src/lib/site.js (más global.css para tokens de estilo)
+- **Instrucciones:** sección de planes estática, copy de facturación como disponible, FAQ y menú; `npm run build` en landing/.
+
+## [2026-12-02] [REVIEWER] — Rechazo de FEAT-037
+- **Tarea:** FEAT-037 — Landing: sección de planes y facturación electrónica disponible
+- **Decisión:** RECHAZADO (un bloqueante de contenido)
+- **Motivos:**
+  1. `landing/src/components/Steps.astro:15`: "envía tus documentos (RUT y Cámara de Comercio) para habilitar la facturación electrónica (incluida desde el plan Negocio)" es falso. La habilitación no depende de documentos (`backend/docs/modules/billing/spec.md:160` y `:221`; `backend/docs/modules/stores/spec.md:67`) y el local no tiene pantalla para subirlos (`frontend/src/constants/storeDocuments.js:3`; sin llamadas a `stores/me/documents` en `frontend/src`). La frase venía de antes, pero este cambio la editó y presenta la facturación como disponible.
+- **Acciones requeridas:** reescribir el paso 02 sin pedir documentos; describir el asistente de facturación (datos del RUT, habilitación ante la DIAN y numeración), desde el plan Negocio.
+- **Criterios cumplidos:** los 4 planes coinciden con V22/V51 (precios, usuarios, documentos, facturación, paquetes; sin precio anual); enlace "Planes" en el menú; sin textos de "en desarrollo/muy pronto" en `landing/` (fuentes, `public/`, `og.png`, `dist/index.html`); prueba de 8 días desde la aprobación (RN-SUB-002) y solicitud en "Mi plan" confirmadas.
+- **Validación:** `npm run build` en `landing/` en verde (10 páginas); `bash .ai/init.sh --skip-tests` ENTORNO SANO (0 errores, 1 advertencia: tests omitidos). Sin tests Maven (no hay cambio de backend). Sin revisión visual en navegador (la hace el Leader).
+- **Notas no bloqueantes:** `Steps.astro:15` "Carga tus productos y categorías": las categorías son globales, el local solo crea subcategorías; `landing/public/llms.txt` no menciona los planes; los precios de la landing son los de la migración (V51 no pisa precios ya cargados por el SUPER_ADMIN, producción no verificada); el plan no habilita ni bloquea la facturación en el sistema (RN-STORE-010).
+
+## [2026-12-02] [REVIEWER] — Aprobación de FEAT-037
+- **Tarea:** FEAT-037 — Landing: sección de planes y facturación electrónica disponible
+- **Decisión:** APROBADO (recheck limitado al bloqueante del rechazo anterior)
+- **Criterios cumplidos:** `landing/src/components/Steps.astro:15` ya no pide documentos; el asistente con datos del RUT, habilitación ante la DIAN y numeración coincide con `backend/docs/modules/billing/spec.md` ("Asistente de habilitación", "Flujo de habilitación (negocio)", RN-BILL-006). El resto de criterios quedó verificado en la revisión anterior.
+- **Validación:** `npm run build` en `landing/` en verde (10 páginas); `dist/index.html` muestra el texto nuevo y no quedan "envía tus documentos" ni "Cámara de Comercio" en la portada. No se repitió `init.sh` ni la revisión completa; sin navegador.
+- **Notas:** sin el token de producción de Alegra el asistente responde que la facturación aún no está disponible (spec, `PUT …/fiscal-profile`); producción no verificada.
+
+## [2026-12-02] [LEADER] — Cierre de FEAT-037
+- **Tarea:** FEAT-037 — Landing: sección de planes y facturación electrónica disponible. Estado `done` en `features.json`.
+- **Resultado:** aprobado por el Reviewer en la revalidación, tras un rechazo (paso 2 de "Cómo funciona"). `npm run build` en landing/ en verde (10 páginas). Vista local revisada por el Leader: sección de planes, sección de facturación, menú a 1024 px y menú móvil abierto.
+- **No cubierto:** producción (precios vigentes y token de Alegra); la landing no tiene tests.
+- **Pendiente:** commits con OK del usuario. A 375 px el botón del menú se sale de la barra (anterior a este cambio).
+
+## [2026-12-04] [COMMITTER] — Integración de cambios de FEAT-037
+- **Tarea:** FEAT-037 — Landing: sección de planes y facturación electrónica disponible
+- **Acción:** 2 commits atómicos en la rama nueva `feat/landing-plans` (creada desde 8f4646f), con aprobación del usuario ("Haz commit de los cambios del árbol de trabajo con un mensaje adecuado.").
+- **Commits:**
+  - a269be4 feat(landing): add plan pricing and present invoicing as available (9 archivos)
+  - (este registro) chore(harness): register and close FEAT-037 (2 archivos)
+- **Resultado:** Éxito (rama local, sin push ni merge).
+- **Notas:** `bash .ai/init.sh --skip-tests` ENTORNO SANO (0 errores, 1 advertencia: tests omitidos) y `npm run build` en `landing/` en verde (10 páginas) antes del primer commit; la suite Maven no se corrió (sin cambios de backend). La nota "Sin commit" de FEAT-037 en `features.json` describe el estado al cierre del Leader y queda superada por estos commits. Quedan fuera, sin stagear: `.claude/agents/implementer.md`, `.agents/`, `.codex/`, `.codegraph/`, `AGENTS.md`, `.claude/agents/orchestrator.md`, `.claude/agents/researcher.md`.

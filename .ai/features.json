@@ -485,6 +485,20 @@
       "assigned_to": "implementer",
       "notes": "Rama feat/payment-reference-warning desde origin/develop (e7ddba7). Cambio aditivo y de solo lectura: sin migración, sin cambio de contrato existente. Aprobado por el Reviewer sin bloqueantes (10 mutaciones detectadas; traza en vivo con coincidencias, comodines, inyección y aprobación no bloqueada). Backend 1628 tests, frontend 310, lint y build. No verificado: PostgreSQL (el plegado de mayúsculas no ASCII de lower() depende de la base; el peor caso es un aviso que no sale) ni el navegador. Conocido: dos aprobaciones simultáneas de locales distintos con la misma referencia pueden no verse.",
       "completed_at": "2026-12-01"
+    },
+    {
+      "id": "FEAT-037",
+      "title": "Landing: sección de planes y facturación electrónica disponible",
+      "description": "Pedido del usuario: \"Puedes hacer un cambio a la pagina de aterrizaje, para que quede con la info de los planes, y para que modifiques la pagina para mencionar que la facturacion ya esta disponible.\"",
+      "acceptance_criteria": [
+        "La landing muestra los 4 planes del catálogo (V51): nombre, precio mensual, usuarios, documentos electrónicos por año, facturación incluida y paquetes adicionales; hay enlace a la sección en el menú",
+        "La landing ya no dice que la facturación electrónica está en desarrollo o llega pronto; la presenta como disponible y aclara qué planes la incluyen",
+        "npm run build en landing/ termina sin errores"
+      ],
+      "status": "done",
+      "assigned_to": "implementer",
+      "notes": "Aprobado por el Reviewer tras un rechazo (el paso 2 de Cómo funciona pedía enviar RUT y Cámara de Comercio, que no se exigen). Sin commit. La landing copia el catálogo V51 en landing/src/lib/plans.js: si cambian los precios en el back office hay que actualizarlo y redesplegar. La disponibilidad de la facturación se publica según el usuario; producción no verificada (token de producción de Alegra). Pendiente anterior a este cambio: a 375 px el botón del menú se sale de la barra.",
+      "completed_at": "2026-12-02"
     }
   ]
 }

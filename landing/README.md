@@ -31,8 +31,8 @@ landing/
 ├── scripts/og.html         plantilla de public/og.png (1200×630)
 └── src/
     ├── layouts/Base.astro  <head> (SEO, Open Graph, tema) + scripts de tema, menú y animaciones
-    ├── components/         Hero, Features, Dian, Steps, Roles, Faq, FinalCta, Header, Footer…
-    ├── lib/                site.js (URLs), faq.js (preguntas), icons.js (lucide)
+    ├── components/         Hero, Features, Dian, Pricing, Steps, Roles, Faq, FinalCta, Header, Footer…
+    ├── lib/                site.js (URLs), plans.js (planes y precios), faq.js (preguntas), icons.js (lucide)
     ├── pages/
     │   ├── index.astro     la landing
     │   ├── 404.astro
@@ -41,7 +41,8 @@ landing/
 ```
 
 - **Diseño:** hereda `DESIGN.md` (tarjetas bento de 24 px, naranja `#FF5520`, Plus Jakarta Sans autoalojada, tema claro/oscuro). Texto sobre naranja en negro: blanco sobre `#FF5520` no llega a contraste AA.
-- **Contenido:** solo afirma lo que el sistema hace hoy. No hay precios, testimonios ni cifras reales; las cifras de las maquetas son ficticias y así se indica en la página.
+- **Contenido:** solo afirma lo que el sistema hace hoy. No hay testimonios ni cifras de uso reales; las cifras de las maquetas son ficticias y así se indica en la página.
+- **Planes y precios:** `src/lib/plans.js` es una copia estática del catálogo de planes del backend (`V51__Plan_Catalog.sql`). Si el `SUPER_ADMIN` cambia precios, usuarios, documentos o paquetes en el back office, hay que actualizar ese archivo y volver a desplegar.
 - **Redirecciones:** antes de que la landing ocupara `posbento.com`, el sistema vivía ahí. Los correos ya enviados (`/verify-email?token=…`, `/reset-password?token=…`) y los favoritos viejos llegan a esas rutas; las páginas de `pages/` los reenvían a `PUBLIC_APP_URL` conservando la ruta, el `?token=` y el `#hash`.
 - **Imagen para redes:** `public/og.png` se genera abriendo `scripts/og.html` a 1200×630 y capturando la página.
 

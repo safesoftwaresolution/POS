@@ -1,9 +1,17 @@
 // Preguntas frecuentes: las usan la seccion visible (Faq.astro) y el JSON-LD de SEO (index.astro).
 // Solo afirmaciones respaldadas por el sistema (README / DESIGN.md / specs de modulos).
+import { plans, TRIAL_DAYS } from './plans.js';
+
+const planPrices = new Intl.ListFormat('es-CO').format(plans.map((p) => `${p.name} (${p.price})`));
+
 export const faq = [
   {
     q: '¿Tengo que instalar algo?',
     a: 'No. PosBento funciona desde el navegador, en computador, tablet o celular. Si quieres, puedes instalarlo como aplicación en el celular desde el mismo navegador.',
+  },
+  {
+    q: '¿Qué planes hay y cuánto cuestan?',
+    a: `Hay cuatro planes con precio mensual por local, en pesos colombianos: ${planPrices}. La facturación electrónica está incluida desde el plan Negocio. Un local nuevo tiene ${TRIAL_DAYS} días de prueba desde que se aprueba, y el plan se elige y se solicita dentro del sistema, en «Mi plan».`,
   },
   {
     q: '¿Puedo usar un lector de código de barras?',
@@ -11,7 +19,7 @@ export const faq = [
   },
   {
     q: '¿Cómo funciona la facturación electrónica?',
-    a: 'Al cobrar, marcas que la venta lleva factura electrónica. La venta se cierra en el momento y la factura se emite en segundo plano ante la DIAN a través de un proveedor tecnológico. Ves su estado (pendiente, validada, rechazada o con error), puedes reintentar el envío y descargar el XML y el PDF. Para emitir, tu local debe estar habilitado: lo gestionas desde el sistema.',
+    a: 'Está disponible y viene incluida desde el plan Negocio. Al cobrar, marcas que la venta lleva factura electrónica. La venta se cierra en el momento y la factura se emite en segundo plano ante la DIAN a través de un proveedor tecnológico. Ves su estado (pendiente, validada, rechazada o con error), puedes reintentar el envío y descargar el XML y el PDF. Para emitir, tu local debe estar habilitado: lo gestionas desde el sistema.',
   },
   {
     q: '¿Qué pasa si falla el envío de una factura?',
@@ -23,7 +31,7 @@ export const faq = [
   },
   {
     q: '¿Mis datos están seguros?',
-    a: 'Cada local solo ve su información. La sesión usa cookies protegidas (HttpOnly) y tokens de corta duración, el acceso depende del rol y las credenciales de facturación de cada local se guardan cifradas.',
+    a: 'Cada local solo ve sus propios datos y documentos. La sesión usa cookies protegidas (HttpOnly) y tokens de corta duración, y el acceso depende del rol.',
   },
   {
     q: '¿Funciona sin internet?',

@@ -4,6 +4,7 @@ import Hero from '../components/Hero.astro';
 import Capabilities from '../components/Capabilities.astro';
 import Features from '../components/Features.astro';
 import Dian from '../components/Dian.astro';
+import Pricing from '../components/Pricing.astro';
 import Steps from '../components/Steps.astro';
 import Roles from '../components/Roles.astro';
 import Faq from '../components/Faq.astro';
@@ -14,7 +15,8 @@ import { SITE_URL, SITE_NAME } from '../lib/site.js';
 const description =
   'Punto de venta, inventario en tiempo real y facturación electrónica DIAN en un solo sistema. Cobra rápido, controla tu stock y factura sin frenar la caja.';
 
-// Datos estructurados para buscadores (sin precios ni calificaciones: no inventamos datos).
+// Datos estructurados para buscadores (sin ofertas ni calificaciones: no inventamos datos). Los precios solo
+// aparecen como texto en las preguntas frecuentes.
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -59,6 +61,7 @@ const jsonLd = {
   <Capabilities />
   <Features />
   <Dian />
+  <Pricing />
   <Steps />
   <Roles />
   <Faq />

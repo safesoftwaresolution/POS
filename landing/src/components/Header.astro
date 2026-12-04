@@ -11,9 +11,9 @@ import { links, nav } from '../lib/site.js';
       <Brand />
     </a>
 
-    <nav aria-label="Principal" class="hidden items-center gap-1 md:flex">
+    <nav aria-label="Principal" class="hidden items-center gap-1 lg:flex">
       {nav.map((l) => (
-        <a href={l.href} class="rounded-full px-3.5 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-page hover:text-ink">
+        <a href={l.href} class="whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-page hover:text-ink xl:px-3.5">
           {l.label}
         </a>
       ))}
@@ -34,7 +34,7 @@ import { links, nav } from '../lib/site.js';
       <button
         type="button"
         data-menu-btn
-        class="group grid size-9 place-items-center rounded-full border border-line text-ink-soft transition-colors hover:bg-page hover:text-ink md:hidden"
+        class="group grid size-9 place-items-center rounded-full border border-line text-ink-soft transition-colors hover:bg-page hover:text-ink lg:hidden"
         aria-label="Abrir menú"
         aria-controls="mobile-menu"
         aria-expanded="false"
@@ -48,7 +48,7 @@ import { links, nav } from '../lib/site.js';
   <div
     id="mobile-menu"
     hidden
-    class="mx-auto mt-2 max-w-[1200px] rounded-3xl border border-line bg-card/95 p-2 shadow-[0_12px_40px_rgba(0,0,0,0.12)] backdrop-blur-xl md:hidden"
+    class="mx-auto mt-2 max-w-[1200px] rounded-3xl border border-line bg-card/95 p-2 shadow-[0_12px_40px_rgba(0,0,0,0.12)] backdrop-blur-xl lg:hidden"
   >
     <nav aria-label="Menú móvil" class="flex flex-col">
       {nav.map((l) => (

@@ -15,6 +15,7 @@ export const links = {
 export const nav = [
   { href: '/#funciones', label: 'Funciones' },
   { href: '/#facturacion', label: 'Facturación DIAN' },
+  { href: '/#planes', label: 'Planes' },
   { href: '/#como-funciona', label: 'Cómo funciona' },
   { href: '/#preguntas', label: 'Preguntas' },
 ];

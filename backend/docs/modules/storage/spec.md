@@ -3,7 +3,7 @@
 
 ## Dependencias
 - **Requiere**: ninguno (usa el SDK S3 de AWS contra el endpoint compatible de Cloudflare R2).
-- **Requerido por**: `stores` (documentos KYC, en almacenamiento privado), `purchaseimports` (fotos de facturas), `settings` (logo del negocio, carpeta `logos`) y el frontend (imágenes de productos y logos vía `POST /api/v1/storage/upload`).
+- **Requerido por**: `stores` (documentos KYC, en almacenamiento privado), `purchaseimports` (fotos de facturas), `brochures` (catálogo del local, carpeta `brochure/tienda-{id}/`), `settings` (logo del negocio, carpeta `logos`) y el frontend (imágenes de productos y logos vía `POST /api/v1/storage/upload`).
 
 ## Bounded Context
 Subida y borrado de archivos en un bucket R2. No guarda metadatos en base de datos: quien sube un archivo guarda la `url` y la `key` que devuelve.

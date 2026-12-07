@@ -31,6 +31,10 @@ class TenantScopedRepositoriesTest {
 
     /** "Repositorio.metodo" que a proposito no filtra por local. Cada entrada lleva su motivo. */
     private static final Set<String> PLATFORM_WIDE = Set.of(
+            // Pagina publica del catalogo (GET /public/brochures/{code}): sin sesion, el local sale del codigo aleatorio unico.
+            "StoreBrochureLinkRepository.findByPublicCode",
+            // Limpiador diario de huerfanos de R2 (BrochureOrphanCleaner): compara los objetos del bucket con las claves de TODOS los locales.
+            "StoreBrochureFileRepository.findAllFileKeys",
             // Job de plataforma (InvoiceRetryJob): reintenta facturas de CUALQUIER local; fija el local de cada una
             // antes de emitir y omite los locales sin facturación activa.
             "ElectronicInvoiceRepository.findDueForRetry",

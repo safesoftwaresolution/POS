@@ -142,6 +142,9 @@ public class StorePurgeDao {
         delete("DELETE FROM billing_company_profile WHERE store_id = :storeId", storeId);
         delete("DELETE FROM settings WHERE id = :storeId", storeId);
         delete("DELETE FROM purchase_import_settings WHERE store_id = :storeId", storeId);
+        // Catalog files and public code; the R2 objects are left to the brochure orphan cleaner.
+        delete("DELETE FROM store_brochure_files WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM store_brochure_links WHERE store_id = :storeId", storeId);
         // Suscripción del local (módulo subscriptions): solicitudes, historial y período, antes que el local.
         delete("DELETE FROM plan_requests WHERE store_id = :storeId", storeId);
         delete("DELETE FROM subscription_events WHERE store_id = :storeId", storeId);

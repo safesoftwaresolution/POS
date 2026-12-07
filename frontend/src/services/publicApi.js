@@ -27,3 +27,8 @@ export async function createSupportTicketApi({ type, priority, title, descriptio
 export async function trackSupportTicketApi(ticketNumber) {
   return await fetchApi(`/support/tickets/track/${encodeURIComponent(ticketNumber.trim())}`);
 }
+
+// Página pública del catálogo de un local, por el código aleatorio de su dirección (/catalogo/<código>).
+export async function getPublicBrochureApi(code) {
+  return await fetchApi(`/public/brochures/${encodeURIComponent(code)}`);
+}

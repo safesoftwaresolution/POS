@@ -5,6 +5,7 @@ import { Save, Store, Key, AlertCircle, ImagePlus, Mail, Phone, MapPin, Hash, Gl
 import { getSettingsApi, updateSettingsApi, uploadCompanyLogoApi } from '../services/settingsApi';
 import { getOwnStoreApi, updateOwnStoreApi } from '../services/storesApi';
 import usePermissions from '../hooks/usePermissions';
+import BrochureManager from '../components/settings/BrochureManager';
 
 const EMPTY_CONFIG = { businessName: '', taxId: '', address: '', phone: '', email: '', logoUrl: '' };
 const EMPTY_STORE_FORM = { name: '', phone: '', website: '', address: '', taxId: '' };
@@ -396,6 +397,9 @@ export default function SettingsBento() {
             </button>
             )}
           </form>
+
+          {/* Catálogo / brochure: archivos en R2 y página pública del local (solo ADMINISTRATOR) */}
+          {isAdmin && <BrochureManager />}
         </div>
       )}
     </div>

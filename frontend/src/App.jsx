@@ -44,6 +44,7 @@ const UsersBento = lazy(() => import('./pages/UsersBento'));
 const PlanBento = lazy(() => import('./pages/PlanBento'));
 const LegalPage = lazy(() => import('./pages/public/LegalPage'));
 const SupportPage = lazy(() => import('./pages/public/SupportPage'));
+const BrochurePage = lazy(() => import('./pages/public/BrochurePage'));
 const BusinessBento = lazy(() => import('./pages/BusinessBento'));
 const StoresBento = lazy(() => import('./pages/backoffice/StoresBento'));
 const BillingBento = lazy(() => import('./pages/backoffice/BillingBento'));
@@ -309,6 +310,7 @@ export default function App() {
               <Route path="/reset-password" element={<ResetPasswordBento />} />
               <Route path="/legal/:slug" element={<LegalPage />} />
               <Route path="/support" element={<SupportPage />} />
+              <Route path="/catalogo/:code" element={<BrochurePage />} />
               <Route path="/onboarding/store" element={<StoreOnboardingBento />} />
               <Route path="/backoffice/*" element={<BackofficeProtectedLayout />} />
               <Route path="/*" element={<ProtectedLayout />} />

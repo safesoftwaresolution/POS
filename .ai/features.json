@@ -499,6 +499,20 @@
       "assigned_to": "implementer",
       "notes": "Aprobado por el Reviewer tras un rechazo (el paso 2 de Cómo funciona pedía enviar RUT y Cámara de Comercio, que no se exigen). Sin commit. La landing copia el catálogo V51 en landing/src/lib/plans.js: si cambian los precios en el back office hay que actualizarlo y redesplegar. La disponibilidad de la facturación se publica según el usuario; producción no verificada (token de producción de Alegra). Pendiente anterior a este cambio: a 375 px el botón del menú se sale de la barra.",
       "completed_at": "2026-12-02"
+    },
+    {
+      "id": "FEAT-038",
+      "title": "Catálogo / brochure del local con página pública",
+      "description": "Pedido del usuario: \"que se pueda compartir con la gente ... que mantenga la lógica de guardar en R2 en una carpeta de brochure y una subcarpeta del local ... en el apartado de config del local se pueda subir y tenga opciones de orden y eliminar, si se elimina pues se elimina del R2\"; \"página pública por local\"; \"código aleatorio\". Registro de la tarea: odd/tasks/store-brochures.md.",
+      "acceptance_criteria": [
+        "El ADMINISTRATOR sube PDF o imágenes (hasta 10 por local, 10 MB) desde Configuración; se guardan en R2 bajo brochure/tienda-{id}/",
+        "Puede ordenar los archivos y eliminarlos; eliminar borra el objeto de R2 tras confirmar la transacción y un limpiador diario recoge los huérfanos",
+        "La página pública /catalogo/<código aleatorio> muestra el nombre del local y sus archivos en orden sin iniciar sesión; el código se puede regenerar y el anterior deja de funcionar; un local no activo responde 404",
+        "Aislamiento por local verificado con pruebas; backend y frontend en verde"
+      ],
+      "status": "in_progress",
+      "assigned_to": "implementer",
+      "notes": "Implementado inline por el Leader; pendiente revisión del Reviewer y commits con OK del usuario. Rama feat/store-brochures. Migración V56."
     }
   ]
 }

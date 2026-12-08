@@ -2,11 +2,13 @@ package com.sciencebot.pos.products.internal.mappers;
 
 import com.sciencebot.pos.categories.CategoryFacade;
 import com.sciencebot.pos.categories.SubcategoryFacade;
+import com.sciencebot.pos.products.PosProductDto;
 import com.sciencebot.pos.products.ProductDto;
 import com.sciencebot.pos.products.internal.entities.Product;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.Map;
 
 @Component
 public class ProductMapper {
@@ -59,6 +61,21 @@ public class ProductMapper {
                 product.getCategoryId(),
                 product.getDescription(),
                 nextExpiration
+        );
+    }
+
+    /** Línea liviana del POS; los nombres de categoría llegan resueltos de una vez (evita una consulta por producto). */
+    public PosProductDto toPosDto(Product product, Map<Long, String> categoryNames) {
+        return new PosProductDto(
+                product.getId(),
+                product.getInternalCode(),
+                product.getBarcode(),
+                product.getName(),
+                categoryNames.getOrDefault(product.getCategoryId(), "Sin Categoría"),
+                product.getSalePrice(),
+                product.getQuantityAvailable(),
+                product.getMinStock(),
+                product.getImageUrl()
         );
     }
 }

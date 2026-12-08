@@ -1,6 +1,7 @@
 package com.sciencebot.pos.products.internal.controllers;
 
 import com.sciencebot.pos.products.CreateProductCommand;
+import com.sciencebot.pos.products.PosProductDto;
 import com.sciencebot.pos.products.ProductDto;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.products.ProductLotsDto;
@@ -68,6 +69,16 @@ public class ProductController {
         Pageable pageable = PageRequest.of(page, size);
         Page<ProductDto> products = productFacade.searchProducts(search, categoryId, active, pageable);
         return ResponseEntity.ok(products);
+    }
+
+    @GetMapping("/pos")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR', 'SELLER')")
+    @Operation(
+            summary = "Catálogo para la pantalla de ventas",
+            description = "Todos los productos activos del local en una sola respuesta, solo con los campos que usa el POS."
+    )
+    public ResponseEntity<java.util.List<PosProductDto>> listForPos() {
+        return ResponseEntity.ok(productFacade.listForPos());
     }
 
     @GetMapping("/{id}")

@@ -257,6 +257,14 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     }
 
     @Override
+    public List<PosProductDto> listForPos() {
+        Map<Long, String> categoryNames = categoryFacade.namesById();
+        return productRepository.findByStoreIdAndActiveTrueOrderByName(requireCurrentStoreId()).stream()
+                .map(product -> productMapper.toPosDto(product, categoryNames))
+                .toList();
+    }
+
+    @Override
     public List<ProductDto> findByInternalCodes(Collection<String> internalCodes) {
         return findInBatches(internalCodes, productRepository::findByStoreIdAndInternalCodeIn);
     }

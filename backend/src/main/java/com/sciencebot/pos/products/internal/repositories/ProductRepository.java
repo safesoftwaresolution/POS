@@ -39,6 +39,8 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     @Query("select p.quantityAvailable from Product p where p.id = :id")
     Integer findStockById(@Param("id") Long id);
 
+    List<Product> findByStoreIdAndActiveTrueOrderByName(Long storeId);
+
     Optional<Product> findByStoreIdAndInternalCode(Long storeId, String internalCode);
     Optional<Product> findByStoreIdAndBarcode(Long storeId, String barcode);
 

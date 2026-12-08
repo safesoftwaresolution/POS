@@ -15,6 +15,9 @@ public interface ProductFacade {
     void deleteProduct(Long id);
     Page<ProductDto> searchProducts(String search, Long categoryId, Boolean active, Pageable pageable);
 
+    /** Catálogo activo del local actual para la pantalla de ventas: una sola consulta, sin paginar y solo con lo que el POS usa. */
+    List<PosProductDto> listForPos();
+
     /** Productos del local actual (activos o no) cuyo código interno está en la lista. Coincidencia exacta. */
     List<ProductDto> findByInternalCodes(Collection<String> internalCodes);
 

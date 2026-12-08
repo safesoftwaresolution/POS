@@ -1042,3 +1042,48 @@ pm run build\ en verde; en vivo: login/refresh solo con cookie, CORS rechaza \ht
   - (este registro) chore(harness): register and close FEAT-037 (2 archivos)
 - **Resultado:** Éxito (rama local, sin push ni merge).
 - **Notas:** `bash .ai/init.sh --skip-tests` ENTORNO SANO (0 errores, 1 advertencia: tests omitidos) y `npm run build` en `landing/` en verde (10 páginas) antes del primer commit; la suite Maven no se corrió (sin cambios de backend). La nota "Sin commit" de FEAT-037 en `features.json` describe el estado al cierre del Leader y queda superada por estos commits. Quedan fuera, sin stagear: `.claude/agents/implementer.md`, `.agents/`, `.codex/`, `.codegraph/`, `AGENTS.md`, `.claude/agents/orchestrator.md`, `.claude/agents/researcher.md`.
+
+## [2026-12-04] [LEADER] — Registro y delegación de FEAT-038 (T1 y T3 en paralelo)
+- **Tarea:** FEAT-038 — Pago en línea de las solicitudes de plan con Wompi (`odd/tasks/wompi-plan-payments.md`, S1–S12, T1–T4). Rama `feat/wompi-plan-payments` desde `debd6b1`.
+- **Delegado a:** Implementer (T1 backend `payments`) e Implementer (T3 frontend "Mi plan"), superficies disjuntas.
+- **Context Pack T1:**
+  1. odd/tasks/wompi-plan-payments.md (hasta `## Log`)
+  2. backend/docs/_architecture.md, backend/docs/_conventions.md, backend/docs/_database-schema.md, backend/docs/_security.md
+  3. backend/src/main/java/com/sciencebot/pos/config/security/SecurityConfig.java, config/http/OutboundHttp.java, billing/internal/adapters/alegra/AlegraClientHelper.java, billing/internal/config/BillingProviderStartupValidator.java, subscriptions/internal/services/SubscriptionReminderJob.java
+- **Context Pack T3:**
+  1. odd/tasks/wompi-plan-payments.md (S5, S8, S11)
+  2. frontend/src/pages/PlanBento.jsx, PlanBento.test.jsx, services/subscriptionsApi.js (+ test), hooks/useLoad.js, pages/VerifyEmailBento.jsx (patrón de query param)
+- **Instrucciones:** implementar solo las specs de su tarea, test primero, y reportar qué `S#` cubrió con la evidencia de los comandos.
+
+## [2026-12-04] [IMPLEMENTER] — Implementación de FEAT-038 / T1 (módulo `payments`)
+- **Tarea:** FEAT-038 T1 (S2, S3, S4, S6, S7, S9 y S12 parte payments; también la parte de `payments` de S5 y S8 en `PaymentFacade`).
+- **Acción:** módulo `payments` (PaymentFacade, PaymentApprovedEvent, DTOs, WompiProperties + WompiStartupValidator, WompiSignatures, WompiClient, PaymentApplier con bloqueo pesimista, webhook público, PaymentReconciliationJob), V52, `permitAll` POST del webhook antes de `/api/v1/**`, propiedades main/test, variables en `backend/docker-compose.prod.yml`, docs (spec payments, _index, _database-schema, _security, _roadmap, CLAUDE.md).
+- **Archivos tocados:** backend/src/main/java/com/sciencebot/pos/payments/**, config/security/SecurityConfig.java, db/migration/V52__Payment_Attempts.sql, application.properties (main y test), backend/docker-compose.prod.yml, backend/docs/** (listados), CLAUDE.md; tests en backend/src/test/java/com/sciencebot/pos/payments/**.
+- **Tests creados:** firmas (checksum del ejemplo, orden del evento, integridad), validador de arranque (ApplicationContextRunner), cliente Wompi (MockRestServiceServer), integración (idempotencia, MISMATCH, concurrencia con 6 hilos reales, rollback si falla el listener, checkout, sync, webhook 401/400/200/404, seguridad), job (elegibles y aislamiento de fallos), V52 en H2.
+- **Validación:** payments + SecurityConfigTest en verde (51 + 2); la suite completa falla solo en `TenantScopedRepositoriesTest` (requiere 2 entradas en PLATFORM_WIDE, fuera de mi superficie). Sin `.env.example` editado (denegado por permisos).
+
+## [2026-12-04] [IMPLEMENTER] — Implementación de FEAT-038 / T2 (subscriptions: pago en línea)
+- **Tarea:** FEAT-038 T2 (S5, S8, S10, S11 backend, S12 parte subscriptions)
+- **Acción:** `POST /subscriptions/me/requests/{id}/checkout` y `POST /subscriptions/me/payments/sync` (sync sin transacción), listener síncrono `PaymentApprovedListener` -> `approveByPayment` con actor `wompi` (camino único `approve(...)` compartido con la aprobación manual), evento `PAYMENT_UNAPPLIED`, `StoreFacade.changePlan(storeId, planCode, actor)` (el de 2 args delega), `StoreSubscriptionDto.onlinePaymentAvailable`, `lockByReference`/`findReconcilable` en `PLATFORM_WIDE`, docs (subscriptions, stores, _roadmap).
+- **Archivos tocados:** subscriptions/{SubscriptionFacade,StoreSubscriptionDto,PlanPaymentSyncDto,SyncPlanPaymentCommand}, subscriptions/internal/{controllers/SubscriptionController, entities/SubscriptionEventType, mappers/*, services/SubscriptionServiceImpl, services/PaymentApprovedListener}, stores/{StoreFacade, internal/services/StoreServiceImpl}, tests (subscriptions, stores, TenantScopedRepositoriesTest), docs de subscriptions/stores y _roadmap.
+- **Tests creados:** PlanPaymentIntegrationTest (20: checkout, sync, webhook e2e, UNAPPLIED, concurrencia webhook+sync con hilos), PlanPaymentDisabledIntegrationTest (3), PlanPaymentReadOnlyIntegrationTest (1, JWT real), PaymentApprovedListenerTest (4), StoreServiceImplTest (+3 changePlan con actor).
+- **Validación:** ✅ `./mvnw -o test` completo 1710 tests, 0 fallos, 1 omitido; `init.sh --skip-tests` sano.
+
+## [2026-12-04] [REVIEWER] — Rechazo de FEAT-038
+- **Decisión:** ❌ RECHAZADO (un solo bloqueante, corrección pequeña)
+- **Motivos:** 1) Regresión en la eliminación de locales: `V52` crea `FK_payment_attempts_store` hacia `stores(id)`, pero `StorePurgeDao.purge` (stores/internal/repositories/StorePurgeDao.java:132-135) no borra `payment_attempts` antes de `DELETE FROM stores`. Un local que alguna vez inició un checkout (aunque lo haya abandonado) ya no se puede eliminar desde el back office: violación de FK. Los tests no lo ven porque el perfil `test` crea el esquema con Hibernate (la entidad no tiene `@ManyToOne`, así que no hay FK) y ningún test de purga inserta intentos.
+- **Acciones requeridas:** decidir (Leader/usuario) entre (a) borrar `payment_attempts` del local en `purge` antes de `stores`, o (b) negar la eliminación si el local tiene intentos `APPROVED` (como las facturas validadas) y purgar el resto; agregar el test de regresión en `NativeSqlDaosTest` (esquema Flyway): local con un intento `PENDING` → `purge` no lanza y no deja filas en `payment_attempts`.
+- **No bloqueantes:** S11 el error de "Pagar en línea" se muestra debajo de la tarjeta, no dentro; con `statusMessage` nulo el texto queda "El pago no se aprobó: null. ..."; el job no filtra por `environment` del intento; `backend/.env.example` sin las variables WOMPI_* (permiso denegado, lo edita el usuario).
+- **Validación:** ✅ backend `-Dtest=payments/subscriptions/stores/...` (corrió 221 suites: 1709 tests, 0 fallos, 0 errores, 1 omitido); frontend `npm test` 322/322, `npm run lint` sin avisos. SHA-256 del ejemplo de la doc verificado: `5a18ec5e…aefbe`.
+
+## [2026-12-04] [REVIEWER] — Aprobación de FEAT-038 (recheck limitado)
+- **Decisión:** ✅ APROBADO
+- **Criterios cumplidos:** S4: `StorePurgeDao.purge` borra `payment_attempts` (StorePurgeDao.java:132) antes de `DELETE FROM stores` (:136); regresión `storePurge_alsoRemovesThePaymentAttemptsOfTheStore_leavingOthersUntouched` sobre esquema Flyway (NativeSqlDaosTest.java:207-222, verifica victim 0 filas, store borrado, keep 1 fila); RN-STORE-009 lista `payment_attempts` (stores/spec.md:23). S11: el error del checkout se pinta dentro de la tarjeta de solicitud pendiente (PlanBento.jsx:210, dentro de `<Card>` 198-211); `actionError` de cancelar sin cambios (:214). `planPayment.js:13-21`: mensaje genérico con `statusMessage` nulo/en blanco y formato exacto con mensaje.
+- **Validación:** ✅ backend `NativeSqlDaosTest` 11/0/0/0 y `StoreServiceImplTest` 68/0/0/0 (surefire), salida 0; frontend `npm test` 48 archivos, 323/323; `npm run lint` salida 0 sin avisos.
+- **Notas:** no hay test que fije la ubicación de `data-testid="checkout-error"` dentro de la tarjeta (solo se verificó por lectura); el filtro por `environment` en el job y `.env.example` WOMPI_* siguen como no bloqueantes anteriores.
+
+## [2026-12-04] [LEADER] — Cierre de FEAT-038
+- **Tarea:** FEAT-038 — Pago en línea de las solicitudes de plan con Wompi. Estado `done` en `features.json`.
+- **Resultado:** T1–T3 implementadas; Reviewer rechazó una vez (purga del local sin borrar `payment_attempts`) y aprobó en el recheck limitado. Backend 1709 tests 0 fallos (revisión), frontend 323/323, lint 0.
+- **No cubierto:** prueba real contra el sandbox de Wompi; `WOMPI_*` en `backend/.env.example` (permiso denegado); el job de conciliación no filtra por `environment`.
+- **Pendiente:** commits con OK del usuario.

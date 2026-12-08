@@ -499,6 +499,24 @@
       "assigned_to": "implementer",
       "notes": "Aprobado por el Reviewer tras un rechazo (el paso 2 de Cómo funciona pedía enviar RUT y Cámara de Comercio, que no se exigen). Sin commit. La landing copia el catálogo V51 en landing/src/lib/plans.js: si cambian los precios en el back office hay que actualizarlo y redesplegar. La disponibilidad de la facturación se publica según el usuario; producción no verificada (token de producción de Alegra). Pendiente anterior a este cambio: a 375 px el botón del menú se sale de la barra.",
       "completed_at": "2026-12-02"
+    },
+    {
+      "id": "FEAT-038",
+      "title": "Pago en línea de las solicitudes de plan con Wompi",
+      "description": "Paso 3 del diseño de suscripciones (proveedor de pago). El ADMINISTRATOR paga su solicitud de plan PENDING con Wompi Web Checkout (pago único por período) y el sistema la aprueba cuando Wompi confirma el pago (webhook firmado, consulta al volver y job de conciliación). Módulo nuevo payments; la aprobación manual sigue como respaldo. Especificación completa y tareas T1–T4 en odd/tasks/wompi-plan-payments.md.",
+      "acceptance_criteria": [
+        "V52 crea payment_attempts (probado con Flyway sobre H2)",
+        "Con Wompi habilitado y llaves inválidas o de otro ambiente el arranque falla nombrando la propiedad; deshabilitado arranca sin llaves",
+        "El checkout firma la integridad en el servidor y funciona con el local en solo lectura",
+        "El webhook público valida el checksum con las propiedades del evento (ejemplo de la doc de Wompi como test), es idempotente y responde 401 con firma inválida",
+        "Un pago aprobado aprueba la solicitud una sola vez con actor wompi aunque webhook, retorno y job lleguen a la vez; si no se puede aplicar queda PAYMENT_UNAPPLIED",
+        "Mi plan: botón Pagar en línea, retorno con ?id= y mensajes de resultado",
+        "Documentación: spec de payments y subscriptions, _index.md, _database-schema.md, _security.md, _roadmap.md y CLAUDE.md"
+      ],
+      "status": "done",
+      "assigned_to": "implementer",
+      "notes": "Rama feat/wompi-plan-payments desde develop (debd6b1). Supuestos A1–A5 en el documento de la feature. FEAT-033 figura pending aunque sus commits (33a06f9, cdceeeb, 68757aa) ya están en develop: no se tocó, falta que el usuario decida. Aprobado por el Reviewer en el recheck del rechazo 1 (bloqueante: purga del local sin borrar payment_attempts). Sin commit. Abiertos: WOMPI_* en backend/.env.example (permiso denegado, lo agrega el usuario); el job de conciliación no filtra por environment; sin prueba real en sandbox de Wompi (el checksum del ejemplo de la doc no cuadra: confirmar con un evento real).",
+      "completed_at": "2026-12-04"
     }
   ]
 }

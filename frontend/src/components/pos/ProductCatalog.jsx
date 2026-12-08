@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { memo, useCallback, useEffect, useRef } from 'react';
 import { Search, Package, Plus, ScanLine, Sparkles } from 'lucide-react';
 import { cartKey, isService } from '../../utils/cartItem';
 
-function ProductCard({ product, onAdd }) {
+const ProductCard = memo(function ProductCard({ product, onAdd }) {
   const service = isService(product);
   const stockVal = product.quantityAvailable ?? product.stock ?? 0;
   const isLowStock = !service && stockVal <= (product.minStock || 5);
@@ -13,7 +13,8 @@ function ProductCard({ product, onAdd }) {
     <button
       onClick={() => !isOut && onAdd(product)}
       disabled={isOut}
-      className={`group relative flex flex-col justify-between text-left p-3 rounded-2xl bg-card border border-line hover:border-ink transition-all duration-150 shadow-[0_2px_12px_rgba(0,0,0,0.02)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.05)] active:scale-[0.98] ${
+      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 260px' }}
+      className={`group relative flex flex-col justify-between text-left p-3 rounded-2xl bg-card border border-line hover:border-ink active:scale-[0.98] ${
         isOut ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
@@ -22,7 +23,9 @@ function ProductCard({ product, onAdd }) {
           <img
             src={product.imageUrl}
             alt={product.name}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
@@ -40,7 +43,7 @@ function ProductCard({ product, onAdd }) {
           ) : isLowStock ? (
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-500 text-white shadow-sm">Stock: {stockVal}</span>
           ) : (
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-white/90 dark:bg-black/60 backdrop-blur-sm text-ink shadow-xs">
+            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-white/90 dark:bg-black/60 text-ink shadow-xs">
               Stock: {stockVal}
             </span>
           )}
@@ -48,7 +51,7 @@ function ProductCard({ product, onAdd }) {
 
         {product.categoryName && (
           <div className="absolute bottom-1.5 left-1.5">
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-[#0A0A0A]/80 text-white backdrop-blur-sm">
+            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-[#0A0A0A]/80 text-white">
               {product.categoryName}
             </span>
           </div>
@@ -74,7 +77,7 @@ function ProductCard({ product, onAdd }) {
       </div>
     </button>
   );
-}
+});
 
 /** Columna izquierda del POS: buscador / lector de códigos, chips de categoría y grilla de productos. */
 export default function ProductCatalog({
@@ -82,6 +85,11 @@ export default function ProductCatalog({
   categories, selectedCategory, onSelectCategory,
   products, loading, onAdd, onOpenScanner,
 }) {
+  // `onAdd` cambia con cada cambio del ticket; las tarjetas reciben una función estable para no redibujarse.
+  const onAddRef = useRef(onAdd);
+  useEffect(() => { onAddRef.current = onAdd; }, [onAdd]);
+  const stableOnAdd = useCallback((product) => onAddRef.current(product), []);
+
   return (
     <div className="flex flex-col gap-4 lg:h-full lg:overflow-hidden lg:pt-8 lg:pl-8 lg:pr-4">
       <div className="flex gap-2 shrink-0">
@@ -144,7 +152,7 @@ export default function ProductCatalog({
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-            {products.map(product => <ProductCard key={cartKey(product)} product={product} onAdd={onAdd} />)}
+            {products.map(product => <ProductCard key={cartKey(product)} product={product} onAdd={stableOnAdd} />)}
           </div>
         )}
       </div>

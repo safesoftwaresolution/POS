@@ -27,6 +27,14 @@ export async function getAllProductsApi(active = true, pageSize = 200) {
   return all;
 }
 
+/**
+ * Catálogo activo para pantallas que solo dibujan, buscan o cuentan (POS, alerta de stock bajo): una sola petición
+ * liviana, sin paginar y sin costos ni descripciones. Para editar productos use `getAllProductsApi`.
+ */
+export async function getPosCatalogApi() {
+  return await fetchApi('/products/pos');
+}
+
 export async function getProductApi(id) {
   return await fetchApi(`/products/${id}`);
 }

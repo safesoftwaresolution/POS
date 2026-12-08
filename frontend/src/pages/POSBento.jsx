@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { ShoppingCart } from 'lucide-react';
-import { getAllProductsApi } from '../services/productsApi';
+import { getPosCatalogApi } from '../services/productsApi';
 import { getServicesApi } from '../services/servicesApi';
 import { getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
@@ -28,24 +28,26 @@ import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
 import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, toSaleLine } from '../utils/cartItem';
 import { defaultCreditDueDate } from '../utils/credit';
 import { stockOf, stockShortages } from '../utils/stockCheck';
+import reuseUnchanged from '../utils/reuseUnchanged';
 
 export default function POSBento() {
   const { notify } = useModal();
   // Stock y precios se refrescan solos sin tocar el carrito ni el cliente elegido.
   // El catálogo del POS junta productos y servicios activos; un fallo al listar servicios no frena la venta de productos.
   const { data: productsList, loading: productsLoading, reload: reloadProducts } = useLoad(
-    async () => {
+    async (previous) => {
       const [products, services] = await Promise.all([
-        asList(getAllProductsApi()),
+        asList(getPosCatalogApi()),
         asList(getServicesApi()).catch(() => []),
       ]);
-      return [
+      // Los ítems que no cambiaron conservan su objeto, así sus tarjetas no se vuelven a dibujar en cada refresco.
+      return reuseUnchanged(previous, [
         ...products.map((p) => ({ ...p, itemType: ITEM_PRODUCT })),
         ...services.map((s) => ({ ...s, itemType: ITEM_SERVICE })),
-      ];
+      ], cartKey);
     },
     [],
-    { initial: [], autoRefresh: true },
+    { initial: [], autoRefresh: 30000 },
   );
   const { data: customersList, loading: customersLoading, reload: reloadCustomers, setData: setCustomersList } = useLoad(
     () => asList(getCustomersApi()),

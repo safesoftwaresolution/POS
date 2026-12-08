@@ -75,7 +75,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
         { path: '/pos', label: 'Punto de Venta', icon: ShoppingCart },
         ...(features.appointments ? [{ path: '/appointments', label: 'Citas', icon: CalendarDays }] : []),
         { path: '/sales', label: 'Ventas', icon: Receipt },
-        ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/cash', label: 'Caja', icon: Wallet }] : []),
+        { path: '/cash', label: 'Caja', icon: Wallet },
         ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/finance', label: 'Finanzas', icon: PiggyBank }] : []),
         { path: '/products', label: 'Productos', icon: Tag },
         { path: '/services', label: 'Servicios', icon: Sparkles },

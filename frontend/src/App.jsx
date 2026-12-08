@@ -209,7 +209,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
             <Route path="/credit" element={<CreditBento />} />
             <Route path="/invoicing" element={<InvoicingBento />} />
             <Route path="/sales" element={<SalesBento />} />
-            <Route path="/cash" element={<RequireRole roles={['ADMINISTRATOR']}><CashBento /></RequireRole>} />
+            <Route path="/cash" element={<RequireRole roles={['ADMINISTRATOR', 'SUPERVISOR', 'SELLER']}><CashBento /></RequireRole>} />
             <Route path="/finance" element={<RequireRole roles={['ADMINISTRATOR']}><FinanceBento /></RequireRole>} />
             <Route path="/reports" element={<Navigate to="/" replace />} />
             <Route path="/returns" element={<Navigate to="/inventory?tab=returns" replace />} />

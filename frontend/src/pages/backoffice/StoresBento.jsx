@@ -16,12 +16,14 @@ import {
   Users,
   CreditCard,
   Trash2,
-  ScanLine
+  ScanLine,
+  Wallet
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { storeUpdatePayload } from '../../utils/storePayload';
 import TemplateChips from '../../components/backoffice/TemplateChips';
 import InvoiceReadingModal from '../../components/backoffice/InvoiceReadingModal';
+import CashRegisterModal from '../../components/backoffice/CashRegisterModal';
 import StoreSubscriptionModal from '../../components/backoffice/StoreSubscriptionModal';
 import {
   getBackofficeMetricsApi,
@@ -113,6 +115,7 @@ export default function StoresBento() {
   const [subscriptionStore, setSubscriptionStore] = useState(null);
   const [docsStore, setDocsStore] = useState(null);
   const [readingStore, setReadingStore] = useState(null);
+  const [cashStore, setCashStore] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [docsLoading, setDocsLoading] = useState(false);
   const [rejectingDoc, setRejectingDoc] = useState(null);
@@ -480,6 +483,14 @@ export default function StoresBento() {
                           <ScanLine className="w-4 h-4" />
                         </button>
                         <button
+                          onClick={() => setCashStore(s)}
+                          title="Caja obligatoria"
+                          aria-label={`Caja obligatoria de ${s.name}`}
+                          className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <Wallet className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => openEditStore(s)}
                           title="Editar local"
                           className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
@@ -670,6 +681,7 @@ export default function StoresBento() {
 
       {/* Documents Modal */}
       {readingStore && <InvoiceReadingModal store={readingStore} onClose={() => setReadingStore(null)} />}
+      {cashStore && <CashRegisterModal store={cashStore} onClose={() => setCashStore(null)} />}
 
       {docsStore && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">

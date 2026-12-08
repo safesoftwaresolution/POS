@@ -11,6 +11,7 @@ import ProductCatalog from '../components/pos/ProductCatalog';
 import VoiceAssistantBar from '../components/pos/VoiceAssistantBar';
 import AgentConfirmation from '../components/pos/AgentConfirmation';
 import CartPanel from '../components/pos/CartPanel';
+import CashSessionBar from '../components/pos/CashSessionBar';
 // zxing pesa ~480 kB: solo se descarga al abrir la cámara.
 const LazyBarcodeScanner = lazy(() => import('../components/scanner/BarcodeScanner'));
 function BarcodeScanner(props) {
@@ -353,6 +354,7 @@ export default function POSBento() {
   return (
     <div className="relative">
       <ScanToasts toasts={scanToasts} />
+      <CashSessionBar />
 
       {/* Escáner incrustado arriba: queda fijo mientras se desplaza el catálogo y se cierra con la X.
           Con el ticket abierto pasa a mostrarse dentro del ticket (una sola cámara a la vez). */}

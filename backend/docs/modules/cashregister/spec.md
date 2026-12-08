@@ -1,7 +1,7 @@
-<!-- spec-version: 0.2 (decisiones cerradas, sin implementar) | last-updated: 2026-12-08 -->
+<!-- spec-version: 1.0 (fase 1 implementada) | last-updated: 2026-12-08 -->
 # Módulo: Turnos de Caja (Cash Register)
 
-> **Estado: propuesta, sin implementar.** Hoy el sistema no tiene caja como entidad: solo el reporte `GET /reports/cash-closing`, que suma ventas en efectivo por rango de fechas (ver `reports/spec.md`, RF-REP-006, y `_project.md`: "una sola caja por local"). Este documento define cómo pasar a **un turno de caja por vendedor**, con consolidado para el administrador.
+> **Estado: fase 1 implementada (`V57`).** Antes el sistema no tenía caja como entidad: solo el reporte `GET /reports/cash-closing`, que suma ventas en efectivo por rango de fechas (`reports/spec.md`, RF-REP-006); ese reporte se conserva sin cambios. Este módulo añade **un turno de caja por usuario**, con consolidado para el administrador y el supervisor. Queda para la fase 2 que los ingresos y egresos manuales de `finance` entren al turno; el modo offline está fuera de alcance.
 
 Cada usuario que vende abre su propio turno (con fondo inicial), vende contra él y lo cierra contando el efectivo. El administrador ve cada turno y el consolidado del local.
 
@@ -12,14 +12,15 @@ Cada usuario que vende abre su propio turno (con fondo inicial), vende contra é
 ## Reglas de Negocio
 
 ### RN-CAJ-001 — Un Turno Abierto por Usuario
-- Un usuario tiene como máximo un turno `OPEN` a la vez (índice único parcial sobre `user_id` donde `status = 'OPEN'`). Dos vendedores del mismo local pueden tener turnos abiertos simultáneamente; cada uno es independiente.
+- Un usuario tiene como máximo un turno `OPEN` a la vez (`cash_sessions.open_user_id` vale el `user_id` mientras el turno está abierto y `NULL` al cerrarlo, con restricción `UNIQUE`: es portable a PostgreSQL y H2, que no comparten índices parciales). Dos vendedores del mismo local pueden tener turnos abiertos simultáneamente; cada uno es independiente.
 - Abrir un turno exige fondo inicial `openingFloat >= 0` (puede ser 0).
 - Abrir cuando ya hay uno abierto responde 409 con el turno existente (no crea otro).
 
 ### RN-CAJ-002 — Vender Exige Turno Abierto
 - `POST /sales` y el cobro de abonos de fiado en efectivo exigen que quien opera tenga un turno `OPEN`; la venta queda con `cash_session_id` de ese turno. Sin turno, 409 `CashSessionRequired`.
-- Aplica al flag de configuración `cash-register.required` (por local, por defecto `false` en la fase de transición): con `false` se comporta como hoy y `cash_session_id` queda nulo.
-- Las ventas y abonos de un turno **no cambian de turno** una vez registrados. Una devolución se imputa al turno abierto de quien la procesa, no al de la venta original.
+- Aplica al requisito por local `cash_register_settings.required` (por defecto `false`; lo cambia solo `SUPER_ADMIN` con `PUT /backoffice/stores/{storeId}/cash-register`). Con `false` se comporta como hoy: si el usuario tiene un turno abierto la venta se vincula a él, y si no, `cash_session_id` queda nulo.
+- Solo los abonos de fiado en efectivo (`CASH`) exigen turno; los abonos por otro método no se vinculan. Una devolución exige turno solo si saca efectivo del cajón (`sale_returns.cash_refund > 0`).
+- Las ventas y abonos de un turno **no cambian de turno** una vez registrados. Una devolución se imputa al turno abierto de quien la procesa, no al de la venta original. El efectivo que sale es `sale_returns.cash_refund`: el total devuelto en una venta `CASH`; en una venta a fiado, lo que el cliente ya había pagado de esa parte (total devuelto menos lo que bajó la deuda); en tarjeta, Nequi o transferencia, cero.
 
 ### RN-CAJ-003 — Efectivo Esperado del Turno
 - `expectedCash = openingFloat + ventas CASH del turno + abonos de fiado CASH del turno − devoluciones pagadas en efectivo` (fase 1). En la fase 2 se suman además `+ ingresos manuales CASH − egresos manuales CASH`.
@@ -42,7 +43,7 @@ Cada usuario que vende abre su propio turno (con fondo inicial), vende contra é
 
 ### RN-CAJ-006 — Turno Olvidado
 - Un turno `OPEN` más antiguo que `cash-register.max-open-hours` (por defecto 24) aparece marcado como `stale` en los listados. El `ADMINISTRATOR` puede cerrarlo con `POST /cash-sessions/{id}/force-close`, indicando el efectivo contado y una nota obligatoria; queda `closed_by` distinto de `user_id` y se audita.
-- Mientras un turno está `stale`, el usuario dueño puede cerrarlo pero no abrir uno nuevo hasta cerrarlo.
+- Un turno `stale` sigue abierto y el dueño puede cerrarlo; mientras no lo cierre, abrir otro responde 409 con el aviso de que debe cerrarlo (ya hay uno abierto, RN-CAJ-001).
 
 ### RN-CAJ-007 — Consolidado del Local
 - `GET /cash-sessions/summary` suma, para un rango, los turnos del local: total vendido por método, efectivo esperado, efectivo contado, diferencia neta y desglose por vendedor y por turno. Los turnos aún abiertos se incluyen con su `expectedCash` parcial, marcados `open`.
@@ -51,8 +52,8 @@ Cada usuario que vende abre su propio turno (con fondo inicial), vende contra é
 ### RN-CAJ-008 — Concurrencia
 - Los totales del turno **no se mantienen en una columna que se actualice por venta** (contención entre ventas y riesgo de pérdida de actualizaciones). Se calculan al cerrar y en los listados con `SUM` sobre `sales`/`credit_movements` filtrados por `cash_session_id`, y al cerrar se congelan.
 - Abrir: el índice único parcial (RN-CAJ-001) resuelve la carrera de doble clic o doble pestaña; la violación se traduce a 409, no a 500.
-- Cerrar: `UPDATE ... WHERE id = :id AND status = 'OPEN'` atómico; si afecta 0 filas, se relee y se responde idempotente (RN-CAJ-004). No usar `SELECT ... FOR UPDATE` + mutar la entidad (mismo motivo que `adjustStock`, ver `CLAUDE.md`).
-- Una venta concurrente con el cierre del mismo turno: la venta valida el turno `OPEN` dentro de su transacción y el cierre congela con una consulta posterior al `UPDATE` de estado; una venta que no alcanzó a confirmar antes del cambio de estado falla con 409 `CashSessionClosed` y no queda en el cierre.
+- Cerrar: `UPDATE ... SET status='CLOSED', open_user_id=NULL WHERE id = :id AND status = 'OPEN'` atómico; si afecta 0 filas, se relee y se responde idempotente (RN-CAJ-004). Los totales se calculan **después** de ese `UPDATE` y se congelan (`expected_cash`, `counted_cash`, `difference` y `cash_session_totals`). Una diferencia sin nota lanza la excepción y revierte todo el cierre: el turno sigue abierto. No usar `SELECT ... FOR UPDATE` + mutar la entidad (mismo motivo que `adjustStock`, ver `CLAUDE.md`).
+- Venta contra cierre: toda venta, abono en efectivo o devolución en efectivo llama a `CashRegisterFacade.attachToOpenSession(userId)` dentro de su transacción. Eso ejecuta `UPDATE cash_sessions SET last_activity_at = now WHERE id = :id AND status = 'OPEN'`, que toma el bloqueo de la fila del turno hasta que la transacción termina. Un cierre simultáneo espera ese bloqueo y, al continuar, sus totales ya incluyen la venta; una venta que llega después del cierre ve 0 filas y falla con 409 `CashSessionClosed`, revirtiendo el stock. Como cada usuario tiene un solo turno abierto, el bloqueo solo serializa las operaciones de ese mismo cajero. Lo prueba `CashRegisterSalesIntegrationTest.closingWhileSalesKeepComingNeverLosesASaleFromTheFrozenCash`.
 
 ### RN-CAJ-009 — Migración de Datos Existentes
 - Las ventas anteriores a la activación conservan `cash_session_id = NULL` y siguen contando en el reporte `cash-closing` por rango de fechas, que se mantiene como está (compatibilidad). No se genera ningún turno retroactivo.
@@ -92,42 +93,42 @@ Base: `/api/v1/cash-sessions`
 - **Query params**: `dateFrom`, `dateTo`
 - **Response 200**: `CashSummaryDto { totalByPaymentMethod, expectedCash, countedCash, netDifference, sessions[] }` (RN-CAJ-007).
 
-## Modelo de Datos (propuesto)
+### GET / PUT /api/v1/backoffice/stores/{storeId}/cash-register
+- **Permisos**: solo `SUPER_ADMIN`. `PUT` recibe `{ "required": true }` (el campo es obligatorio: si falta responde 400 y no apaga el requisito por accidente). Responde `{ "required": boolean }`.
 
-### Tabla: `cash_sessions` (`V57`, la siguiente versión libre; confirmar contra `main` y `develop` antes de fijarla)
+## Modelo de Datos
+
+### Tabla: `cash_sessions` (`V57`)
 | Campo | Tipo | Restricciones |
 |---|---|---|
 | id | BIGINT | PK, Auto-increment |
 | store_id | BIGINT | FK → stores(id), NOT NULL |
 | user_id | BIGINT | FK → users(id), NOT NULL |
 | status | VARCHAR(10) | NOT NULL, `OPEN`/`CLOSED` |
-| opening_float | DECIMAL(12,2) | NOT NULL, ≥ 0 |
+| open_user_id | BIGINT | `user_id` mientras está abierta, `NULL` al cerrar; `UNIQUE` (`UK_cash_sessions_open_user`) |
+| opening_float | DECIMAL(12,2) | NOT NULL |
 | opened_at | TIMESTAMP | NOT NULL |
-| closed_at | TIMESTAMP | NULL |
-| closed_by_user_id | BIGINT | FK → users(id), NULL (distinto de `user_id` en cierre forzado) |
-| expected_cash | DECIMAL(12,2) | NULL hasta cerrar |
-| counted_cash | DECIMAL(12,2) | NULL hasta cerrar |
-| difference | DECIMAL(12,2) | NULL hasta cerrar |
+| last_activity_at | TIMESTAMP | NOT NULL; la actualiza cada venta/abono/devolución en efectivo (RN-CAJ-008) |
+| closed_at / closed_by_user_id | TIMESTAMP / BIGINT | NULL hasta cerrar; `closed_by_user_id` distinto de `user_id` en un cierre forzado |
+| expected_cash, counted_cash, difference | DECIMAL(12,2) | NULL hasta cerrar |
 | note | VARCHAR(500) | NULL |
 
-**Índices**: único parcial `(user_id) WHERE status = 'OPEN'`; `(store_id, opened_at)`; `(store_id, user_id, opened_at)`.
+**Índices**: `(store_id, opened_at)` y `(store_id, user_id, opened_at)`.
 
-### Cambios en tablas existentes
-- `sales.cash_session_id BIGINT NULL` FK → `cash_sessions(id)`, con índice.
-- `credit_movements.cash_session_id BIGINT NULL` FK → `cash_sessions(id)`, solo para `PAYMENT` en efectivo.
-- Ambas columnas son nulas para filas históricas (RN-CAJ-009).
-
-> **Compatibilidad H2**: el índice único parcial no existe en H2 (perfil `dev`/`test`) con esta sintaxis. Resolverlo con una columna generada (`open_user_id = CASE WHEN status='OPEN' THEN user_id END`) con índice único, que funciona igual en PostgreSQL y H2. Validar con un `V57MigrationSqlTest` como los existentes.
+### Otras tablas y columnas (`V57`)
+- `cash_session_totals(session_id, payment_method, amount)`: total vendido por método, congelado al cerrar (PK compuesta).
+- `cash_register_settings(store_id PK, required, updated_at)`: requisito por local, `FALSE` por defecto.
+- `sales.cash_session_id`, `credit_movements.cash_session_id` (solo abonos en efectivo) y `sale_returns.cash_session_id` + `sale_returns.cash_refund` (efectivo devuelto, por defecto 0). Todas nulas en las filas anteriores a `V57` (RN-CAJ-009).
 
 ## Estructura del Módulo
 - Raíz pública: `CashRegisterFacade`, `CashSessionDto`, `CashSummaryDto`, `OpenCashSessionCommand`, `CloseCashSessionCommand`.
 - `sales` y `credit` consumen **solo** `CashRegisterFacade` (p. ej. `requireOpenSessionId(userId)`); nunca el repositorio ni la entidad.
-- Lectura del consolidado: `CashRegisterReadDao` con `JdbcClient` (patrón de `reports`).
+- Lectura de turnos y consolidado: `CashRegisterReadDao` con `JdbcClient` y SQL nativo (patrón de `reports`). El consolidado lista hasta 5000 turnos del rango.
 
-## Frontend (propuesto)
-- Antes de vender, el POS consulta `/current`; sin turno muestra "Abrir caja" con el fondo inicial. Con turno, muestra una barra con el efectivo esperado en vivo y el botón "Cerrar caja" (arqueo con diferencia).
-- `/cash` (hoy solo `ADMINISTRATOR`): lista de turnos y consolidado; el vendedor ve solo su turno y su historial.
-- Servicio `services/cashRegisterApi.js` sobre `http.js`; hook `useCashSession` con `useLoad`. Las rutas respetan `RequireRole` y `usePermissions`.
+## Frontend
+- `/cash` la ven los tres roles de venta: "Mi caja" (abrir con fondo inicial, ver lo que va y cerrar con el arqueo), los turnos del período y, para administrador y supervisor, el consolidado; el administrador además conserva el cierre por período de `reports` y puede cerrar turnos ajenos. El POS muestra una franja con el estado de la caja y un botón para abrirla.
+- `SUPER_ADMIN` activa la caja obligatoria por tienda desde la lista de locales del back office (`CashRegisterModal`).
+- Servicio `services/cashRegisterApi.js`, hook `hooks/useCashSession.js` (sobre `useLoad`) y utilidades con tests en `utils/cashSession.js`.
 
 ## Concurrencia y conectividad (alcance y límites)
 - Muchas cajas vendiendo a la vez no se bloquean entre sí: cada venta toca solo el stock (atómico, ya garantizado) y su fila de venta.
@@ -136,8 +137,8 @@ Base: `/api/v1/cash-sessions`
 
 ## Pruebas requeridas (RED primero)
 - Un test por regla RN-CAJ-001..009, incluido: dos usuarios con turno abierto a la vez; doble `open` concurrente (uno 201, otro 409); `close` doble idempotente; venta concurrente con cierre; venta sin turno con el flag activo y apagado; aislamiento por local.
-- Tests de preservación: `POST /sales` y `GET /reports/cash-closing` se comportan igual con el flag apagado (diff de respuesta contra la base).
-- `V57MigrationSqlTest` sobre H2 propio.
+- Hecho: `V57MigrationSqlTest`, `CashRegisterServiceIntegrationTest`, `CashRegisterSalesIntegrationTest` (incluye la carrera venta contra cierre y la venta sin requisito, que queda como antes) y `CashRegisterAccessTest`.
+- Falta: una prueba de carga con varios vendedores simultáneos sobre PostgreSQL real (los tests corren sobre H2).
 
 ## Pendientes y decisiones abiertas
 1. ~~¿`SUPERVISOR` ve el consolidado o solo turnos?~~ Resuelto: el `SUPERVISOR` ve turnos y consolidado (RN-CAJ-005).

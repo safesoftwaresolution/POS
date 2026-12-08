@@ -48,6 +48,9 @@ class ProductServiceImplTest {
     @Mock
     private StorageFacade storageFacade;
 
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher events;
+
     @InjectMocks
     private ProductServiceImpl productService;
 

@@ -6,6 +6,8 @@ import com.sciencebot.pos.products.ProductDto;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.products.ProductLotsDto;
 import com.sciencebot.pos.products.UpdateProductCommand;
+import com.sciencebot.pos.products.internal.services.StockStreamRegistry;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -31,9 +33,11 @@ import java.util.Map;
 public class ProductController {
 
     private final ProductFacade productFacade;
+    private final StockStreamRegistry stockStreams;
 
-    public ProductController(ProductFacade productFacade) {
+    public ProductController(ProductFacade productFacade, StockStreamRegistry stockStreams) {
         this.productFacade = productFacade;
+        this.stockStreams = stockStreams;
     }
 
     @GetMapping
@@ -69,6 +73,24 @@ public class ProductController {
         Pageable pageable = PageRequest.of(page, size);
         Page<ProductDto> products = productFacade.searchProducts(search, categoryId, active, pageable);
         return ResponseEntity.ok(products);
+    }
+
+    @GetMapping(value = "/stock-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR', 'SELLER')")
+    @Operation(
+            summary = "Cambios de stock en tiempo real",
+            description = "Flujo de eventos (SSE) con el stock actual de cada producto del local que cambia: "
+                    + "`event: stock`, `data: {productId, quantityAvailable}`. 429 si el local ya tiene demasiadas pantallas conectadas."
+    )
+    public SseEmitter stockStream(jakarta.servlet.http.HttpServletResponse response) {
+        Long storeId = com.sciencebot.pos.config.tenant.TenantContext.getStoreId();
+        if (storeId == null) {
+            throw new IllegalStateException("No hay un local activo para abrir el flujo de stock");
+        }
+        // Sin buffer en el proxy: cada evento tiene que salir al instante.
+        response.setHeader("X-Accel-Buffering", "no");
+        response.setHeader("Cache-Control", "no-cache");
+        return stockStreams.open(storeId);
     }
 
     @GetMapping("/pos")

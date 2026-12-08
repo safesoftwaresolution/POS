@@ -57,6 +57,7 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     private final SubcategoryFacade subcategoryFacade;
     private final ProductMapper productMapper;
     private final StorageFacade storageFacade;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -64,13 +65,15 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             @org.springframework.context.annotation.Lazy CategoryFacade categoryFacade,
             @org.springframework.context.annotation.Lazy SubcategoryFacade subcategoryFacade,
             ProductMapper productMapper,
-            StorageFacade storageFacade) {
+            StorageFacade storageFacade,
+            org.springframework.context.ApplicationEventPublisher events) {
         this.productRepository = productRepository;
         this.productLotRepository = productLotRepository;
         this.storageFacade = storageFacade;
         this.categoryFacade = categoryFacade;
         this.subcategoryFacade = subcategoryFacade;
         this.productMapper = productMapper;
+        this.events = events;
     }
 
     @Override
@@ -582,7 +585,12 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
                     .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Producto no encontrado con ID: " + id));
             throw new IllegalArgumentException("No hay suficiente stock para el producto: " + product.getName());
         }
-        return productRepository.findStockById(id);
+        int stock = productRepository.findStockById(id);
+        Long eventStoreId = storeId != null ? storeId : productRepository.findById(id).map(Product::getStoreId).orElse(null);
+        if (eventStoreId != null) {
+            events.publishEvent(new StockChangedEvent(eventStoreId, id));
+        }
+        return stock;
     }
 
     @Override

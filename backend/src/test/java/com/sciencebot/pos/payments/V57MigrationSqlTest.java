@@ -15,10 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** V52 creates payment_attempts: unique reference and provider transaction id, FK to stores, both indexes. */
-class V52MigrationSqlTest {
+/** V57 creates payment_attempts: unique reference and provider transaction id, FK to stores, both indexes. */
+class V57MigrationSqlTest {
 
-    private static final String URL = "jdbc:h2:mem:v52_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+    private static final String URL = "jdbc:h2:mem:v57_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
 
     private static void insertStore(Statement st) throws Exception {
         st.executeUpdate("INSERT INTO stores (name, email, tax_id, status, email_verified, plan_code, created_at, updated_at) "
@@ -34,7 +34,7 @@ class V52MigrationSqlTest {
 
     @Test
     void createsTheTable_withUniquenessForeignKeyAndIndexes() throws Exception {
-        Flyway.configure().dataSource(URL, "sa", "").locations("classpath:db/migration").target("52").load().migrate();
+        Flyway.configure().dataSource(URL, "sa", "").locations("classpath:db/migration").target("57").load().migrate();
         try (Connection conn = DriverManager.getConnection(URL, "sa", ""); Statement st = conn.createStatement()) {
             // H2 2.4.x fails validating a CHECK ... IN (...) from a connection other than the one that created it.
             st.executeUpdate("ALTER TABLE stores DROP CONSTRAINT IF EXISTS CK_stores_status");

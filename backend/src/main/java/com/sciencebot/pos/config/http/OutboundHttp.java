@@ -30,6 +30,11 @@ public final class OutboundHttp {
      * Sirve cuando la URL ya se validó contra una lista de hosts y un redireccionamiento podría llevar a otro.
      */
     public static RestClient noRedirectsRestClient() {
+        return noRedirectsRestClient(READ_TIMEOUT);
+    }
+
+    /** Sin redirecciones y con un límite de lectura propio, para proveedores que tardan más en responder. */
+    public static RestClient noRedirectsRestClient(Duration readTimeout) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory() {
             @Override
             protected void prepareConnection(HttpURLConnection connection, String httpMethod) throws IOException {
@@ -38,7 +43,7 @@ public final class OutboundHttp {
             }
         };
         factory.setConnectTimeout(CONNECT_TIMEOUT);
-        factory.setReadTimeout(READ_TIMEOUT);
+        factory.setReadTimeout(readTimeout);
         return RestClient.builder().requestFactory(factory).build();
     }
 

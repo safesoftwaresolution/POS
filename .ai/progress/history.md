@@ -1087,3 +1087,21 @@ pm run build\ en verde; en vivo: login/refresh solo con cookie, CORS rechaza \ht
 - **Resultado:** T1–T3 implementadas; Reviewer rechazó una vez (purga del local sin borrar `payment_attempts`) y aprobó en el recheck limitado. Backend 1709 tests 0 fallos (revisión), frontend 323/323, lint 0.
 - **No cubierto:** prueba real contra el sandbox de Wompi; `WOMPI_*` en `backend/.env.example` (permiso denegado); el job de conciliación no filtra por `environment`.
 - **Pendiente:** commits con OK del usuario.
+
+## [2026-12-07] [LEADER] — Integración de origin/develop en feat/wompi-plan-payments y renumeración de Wompi
+- **Motivo:** en `origin/develop` FEAT-038 es el catálogo/brochure del local y V52–V56 ya existen (`V52__Purchase_Line_Aliases` … `V56__Store_Brochures`). Wompi pasa a **FEAT-039** y su migración de `V52__Payment_Attempts.sql` a `V57__Payment_Attempts.sql`. Las entradas anteriores de este historial que dicen "FEAT-038" para Wompi se refieren a FEAT-039.
+- **Leader:** `git merge --no-ff --no-commit origin/develop`; conflicto de `.ai/features.json` resuelto (FEAT-038 catálogo, FEAT-039 Wompi).
+- **Delegado a implementer:** conflictos de `CLAUDE.md` y `backend/docs/_database-schema.md`, renombrar la migración y su test a V57, actualizar referencias (V52/FEAT-038 de Wompi → V57/FEAT-039) y correr la suite del backend y del frontend.
+- **Context Pack:** `CLAUDE.md`, `backend/docs/_database-schema.md`, `backend/docs/_roadmap.md`, `backend/docs/modules/payments/spec.md`, `odd/tasks/wompi-plan-payments.md`; código: `db/migration/V52__Payment_Attempts.sql`, `payments/V52MigrationSqlTest.java`.
+
+## [2026-12-08] [REVIEWER] — Rechazo de la integración de origin/develop en FEAT-039 (Wompi)
+- **Decisión:** ❌ RECHAZADO (solo documentación; el código está bien)
+- **Verificado en verde:** sin archivos en conflicto ni marcadores; `features.json` válido (FEAT-038 = catálogo sin cambios frente a develop, FEAT-039 = Wompi); `CLAUDE.md` lista `purchaseimports`, `brochures` y `payments` y la línea Flyway termina en V57 (la siguiente es V58); migraciones V1–V57 únicas y contiguas; `V57__Payment_Attempts.sql` idéntico byte a byte al antiguo V52; sin choques de tablas con V52–V56; `payments/V57MigrationSqlTest` usa `target("57")`; `schema/V52MigrationSqlTest` de develop sin cambios; `StorePurgeDao` borra `purchase_line_aliases`, `purchase_import_settings`, `store_brochure_*` y `payment_attempts` antes de `stores`; SecurityConfig, StoreFacade/StoreServiceImpl, application.properties, docker-compose.prod.yml y los 3 tests solo suman lo de Wompi sobre develop. `bash .ai/init.sh --skip-tests`: ENTORNO SANO. Suite completa: evidencia del Leader (1843 tests, 0 fallos).
+- **Motivos:** quedan referencias de Wompi sin renumerar (punto 5 del encargo): 1) `backend/docs/_database-schema.md:285` "(módulo payments, V52)" y `:287` "`V52__Payment_Attempts.sql`" (contradice la fila V57 de la línea 94 y choca con el V52 de compras); 2) `backend/docs/_roadmap.md:37` "T2 de FEAT-038"; 3) `backend/docs/modules/stores/spec.md:59` "(T2 de FEAT-038)".
+- **Acciones requeridas:** cambiar esas tres por V57 / `V57__Payment_Attempts.sql` / FEAT-039. Opcional: `odd/tasks/wompi-plan-payments.md:2` "Tarea del arnés: FEAT-038" → FEAT-039 (las entradas históricas del Log pueden quedarse).
+
+## [2026-12-08] [REVIEWER] — Aprobación (recheck) de la integración de origin/develop en FEAT-039 (Wompi)
+- **Decisión:** ✅ APROBADO
+- **Criterios cumplidos:** recheck limitado a los 4 bloqueantes del rechazo anterior y al punto no bloqueante: `_database-schema.md:285` (V57) y `:287` (`V57__Payment_Attempts.sql`), `_roadmap.md:37` y `modules/stores/spec.md:59` ("T2 de FEAT-039") y `odd/tasks/wompi-plan-payments.md:2` (FEAT-039). Sin rutas sin fusionar ni marcadores de conflicto.
+- **Validación:** ✅ `bash .ai/init.sh --skip-tests`: ENTORNO SANO, 0 errores. La única advertencia es `Tests omitidos (--skip-tests)`, que sale por el propio flag y no por la integración. Suite completa: evidencia del Leader (1843 tests, 0 fallos).
+- **Notas:** el merge sigue sin commit; commitearlo es decisión del usuario.

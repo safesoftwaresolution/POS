@@ -56,6 +56,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/forgot-password", "/api/v1/auth/reset-password").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/v1/legal/**").permitAll()
+                        .requestMatchers("/api/v1/public/**").permitAll()
                         .requestMatchers("/api/v1/support/tickets").permitAll()
                         .requestMatchers("/api/v1/support/tickets/track/**").permitAll()
                         // Wompi webhook: no JWT; the event signature is its only authentication (see _security.md).

@@ -1,6 +1,9 @@
 /** Pesos colombianos sin decimales: 12500 → "$12.500". */
 export const money = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
 
+/** Pesos con centavos cuando los hay, para costos por unidad: 991.67 → "$991,67". */
+export const moneyExact = (n) => `$${Number(n || 0).toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
+
 /** Fecha local `YYYY-MM-DD` de hace `days` días (0 = hoy), sin el desfase de UTC de `toISOString`. */
 export function isoDaysAgo(days = 0) {
   const d = new Date();

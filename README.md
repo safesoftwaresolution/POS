@@ -336,8 +336,10 @@ Puedes personalizar la configuración del backend mediante variables de entorno 
 | `R2_ACCOUNT_ID` | *(vacío)* | ID de cuenta de Cloudflare (define el endpoint `https://<id>.r2.cloudflarestorage.com`). |
 | `R2_ACCESS_KEY_ID` | *(vacío)* | Access Key ID del token API de Cloudflare R2. |
 | `R2_SECRET_ACCESS_KEY` | *(vacío)* | Secret Access Key del token API de Cloudflare R2. |
-| `R2_BUCKET_NAME` | `pos-storage` | Nombre del bucket de R2. Dentro conviven las carpetas `documentos`, `imagenes-productos` e `imagenes-logos`. |
+| `R2_BUCKET_NAME` | `pos-storage` | Nombre del bucket de R2. Dentro conviven las carpetas `imagenes-productos` e `imagenes-logos`; `documentos` solo contiene archivos antiguos pendientes de traslado. |
 | `R2_PUBLIC_URL` | *(vacío)* | **Obligatoria para subir archivos.** URL pública del bucket (Public Development URL o dominio propio conectado en R2) con la que se arma la URL de cada archivo. Si falta (o conserva el valor de ejemplo `pub-example.r2.dev`), la subida falla con un error claro en vez de guardar un enlace roto. |
+| `R2_PRIVATE_BUCKET_NAME` | *(vacío)* | Bucket **sin acceso público** para documentos KYC y fotos de facturas; distinto de `R2_BUCKET_NAME`. |
+| `STORE_DOCUMENT_RELOCATION_MODE` | `off` | Traslado de documentos KYC antiguos al bucket privado (`dry-run`, `copy`, `delete-public`); ver `backend/docs/modules/stores/spec.md`. |
 
 > **Alegra**: el token es de plataforma (variable de entorno); cada local es una empresa asociada y el `SUPER_ADMIN` carga su `company.id` con
 > `PUT /api/v1/backoffice/stores/{storeId}/billing/company-id`. La guía de alta de una empresa está en `backend/docs/modules/billing/spec.md`.

@@ -43,10 +43,15 @@ public class StorePurgeDao {
         return withData;
     }
 
-    /** Claves/URLs de los documentos KYC del local, para borrar también los archivos del bucket. */
-    public List<String> findDocumentUrls(Long storeId) {
-        return jdbcClient.sql("SELECT document_url FROM store_documents WHERE store_id = :storeId")
-                .param("storeId", storeId).query(String.class).list();
+    /** Where a KYC document lives: a legacy public URL, a private key, or both once relocated. */
+    public record DocumentFiles(String url, String key) {}
+
+    /** Archivos de los documentos KYC del local, para borrarlos también de los buckets. */
+    public List<DocumentFiles> findDocumentFiles(Long storeId) {
+        return jdbcClient.sql("SELECT document_url, document_key FROM store_documents WHERE store_id = :storeId")
+                .param("storeId", storeId)
+                .query((rs, row) -> new DocumentFiles(rs.getString("document_url"), rs.getString("document_key")))
+                .list();
     }
 
     /** Nombre del negocio del que este local es la sucursal principal, si lo es (el negocio depende de ella). */
@@ -67,6 +72,12 @@ public class StorePurgeDao {
                     .param("storeId", storeId).query(Long.class).single();
         }
         return total;
+    }
+
+    /** Compras registradas desde fotos: sus fotos y registros son evidencia de auditoría y la aplicación no los borra. */
+    public long countPurchaseInvoiceEvidence(Long storeId) {
+        return jdbcClient.sql("SELECT COUNT(*) FROM purchase_invoice_audits WHERE store_id = :storeId")
+                .param("storeId", storeId).query(Long.class).single();
     }
 
     /** Facturas electrónicas ya validadas ante la DIAN: son documentos fiscales y deben conservarse. */
@@ -101,6 +112,8 @@ public class StorePurgeDao {
         delete("DELETE FROM inventory_movements WHERE store_id = :storeId", storeId);
         delete("DELETE FROM sales WHERE store_id = :storeId", storeId);
         delete("DELETE FROM purchases WHERE store_id = :storeId", storeId);
+        // Antes que productos y proveedores, a los que apuntan las equivalencias.
+        delete("DELETE FROM purchase_line_aliases WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
         delete("DELETE FROM products WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_subcategories WHERE store_id = :storeId", storeId);
@@ -128,6 +141,10 @@ public class StorePurgeDao {
         delete("DELETE FROM store_billing_config WHERE store_id = :storeId", storeId);
         delete("DELETE FROM billing_company_profile WHERE store_id = :storeId", storeId);
         delete("DELETE FROM settings WHERE id = :storeId", storeId);
+        delete("DELETE FROM purchase_import_settings WHERE store_id = :storeId", storeId);
+        // Catalog files and public code; the R2 objects are left to the brochure orphan cleaner.
+        delete("DELETE FROM store_brochure_files WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM store_brochure_links WHERE store_id = :storeId", storeId);
         // Suscripción del local (módulo subscriptions): solicitudes, historial y período, antes que el local.
         delete("DELETE FROM payment_attempts WHERE store_id = :storeId", storeId);
         delete("DELETE FROM plan_requests WHERE store_id = :storeId", storeId);

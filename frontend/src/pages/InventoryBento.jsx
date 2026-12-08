@@ -12,7 +12,9 @@ import {
   PackageX,
   FileSpreadsheet,
   History,
-  ArrowLeftRight
+  ArrowLeftRight,
+  Camera,
+  Images
 } from 'lucide-react';
 import { getAllProductsApi } from '../services/productsApi';
 import { getSuppliersApi } from '../services/suppliersApi';
@@ -26,6 +28,9 @@ import StockMovementModal from '../components/inventory/StockMovementModal';
 import MovementsPanel from '../components/inventory/MovementsPanel';
 import ReturnsBento from './ReturnsBento';
 import SuppliersBento from './SuppliersBento';
+import InvoiceImportModal from '../components/inventory/invoice/InvoiceImportModal';
+import InvoiceEvidenceModal from '../components/inventory/invoice/InvoiceEvidenceModal';
+import { getPurchaseImportSettingsApi } from '../services/purchaseImportsApi';
 import useLoad from '../hooks/useLoad';
 import asList from '../utils/asList';
 
@@ -52,6 +57,12 @@ export default function InventoryBento() {
     { initial: [], autoRefresh: true },
   );
   const { data: suppliers } = useLoad(() => asList(getSuppliersApi()), [], { initial: [], autoRefresh: true, enabled: isStoreManager });
+  // Con la lectura de facturas apagada en el backend esta consulta falla y el botón no aparece.
+  const { data: importSettings, reload: reloadImportSettings } = useLoad(
+    getPurchaseImportSettingsApi, [], { initial: null, enabled: canModifyStock },
+  );
+  const [showInvoiceImport, setShowInvoiceImport] = useState(false);
+  const [showInvoices, setShowInvoices] = useState(false);
   const [search, setSearch] = useState('');
   // null = cerrado; { product } = abierto (product puede ser null: el producto se elige dentro del modal).
   const [moveModal, setMoveModal] = useState(null);
@@ -80,6 +91,20 @@ export default function InventoryBento() {
             {isStoreManager && <ExpiringPdfButton />}
             {canModifyStock && (
               <>
+                <button
+                  onClick={() => setShowInvoices(true)}
+                  className="px-4 py-2.5 border border-line hover:border-line-strong text-ink bg-card rounded-2xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-all"
+                >
+                  <Images className="w-4 h-4" /> Facturas con foto
+                </button>
+                {importSettings && (
+                  <button
+                    onClick={() => setShowInvoiceImport(true)}
+                    className="px-4 py-2.5 bg-brand hover:bg-brand-hover text-white rounded-2xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-all"
+                  >
+                    <Camera className="w-4 h-4" /> Ingresar con foto
+                  </button>
+                )}
                 <button
                   onClick={() => setShowCountModal(true)}
                   className="px-4 py-2.5 border border-line hover:border-line-strong text-ink bg-card rounded-2xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-all"
@@ -261,6 +286,19 @@ export default function InventoryBento() {
           onGoToSuppliers={() => { setMoveModal(null); setActiveTab('suppliers'); }}
         />
       )}
+
+      {showInvoiceImport && importSettings && (
+        <InvoiceImportModal
+          suppliers={suppliers}
+          products={productsList}
+          costIncludesTax={importSettings.costIncludesTax}
+          onCostRuleChange={() => reloadImportSettings()}
+          onClose={() => setShowInvoiceImport(false)}
+          onDone={() => reloadInventory()}
+        />
+      )}
+
+      {showInvoices && <InvoiceEvidenceModal onClose={() => setShowInvoices(false)} />}
 
       {showCountModal && (
         <ProductImportModal mode="count" onClose={() => setShowCountModal(false)} onImported={() => reloadInventory()} />

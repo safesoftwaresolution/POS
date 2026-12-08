@@ -18,6 +18,9 @@ public interface PurchaseFacade {
     /** Recupera una compra por su clave de idempotencia (para resolver reenvios concurrentes). */
     Optional<PurchaseDto> findByIdempotencyKey(String idempotencyKey);
 
+    /** Compra del local actual con ese proveedor y número de factura, sin distinguir espacios ni mayúsculas. */
+    Optional<PurchaseDto> findBySupplierInvoice(Long supplierId, String invoiceNumber);
+
     Optional<PurchaseDto> getById(Long id);
     Page<PurchaseDto> searchPurchases(
             Long supplierId,

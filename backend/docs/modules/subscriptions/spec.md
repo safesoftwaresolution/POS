@@ -1,7 +1,7 @@
 <!-- spec-version: 1.6 | last-updated: 2026-12-04 -->
 # Módulo: Suscripciones (Subscriptions)
 
-Cada local (sucursal) tiene una sola suscripción propia. Un local nuevo arranca con una prueba; si el período vence sin pago tiene unos días de gracia y después queda en solo lectura. El plan vigente sigue siendo `stores.plan_code` y solo lo cambia `StoreFacade.changePlan`. Este spec cubre lo entregado en las tareas T1 a T4 de FEAT-033 (`odd/tasks/store-subscriptions.md`) y el pago en línea de las solicitudes de plan con Wompi (T2 de FEAT-038, `odd/tasks/wompi-plan-payments.md`: RN-SUB-016 a RN-SUB-018).
+Cada local (sucursal) tiene una sola suscripción propia. Un local nuevo arranca con una prueba; si el período vence sin pago tiene unos días de gracia y después queda en solo lectura. El plan vigente sigue siendo `stores.plan_code` y solo lo cambia `StoreFacade.changePlan`. Este spec cubre lo entregado en las tareas T1 a T4 de FEAT-033 (`odd/tasks/store-subscriptions.md`) y el pago en línea de las solicitudes de plan con Wompi (T2 de FEAT-039, `odd/tasks/wompi-plan-payments.md`: RN-SUB-016 a RN-SUB-018).
 
 ## Dependencias
 - **Requiere**: `stores` (`StoreFacade.getById` para el nombre y el plan del local, `StoreFacade.listPlans` para el nombre y los precios del plan solicitado, `StoreFacade.changePlan` al aprobar), `notifications` (`NotificationFacade.createNotification` al aprobar o rechazar), `payments` (solo `PaymentFacade` y `PaymentApprovedEvent`: iniciar y confirmar el pago en línea de una solicitud, RN-SUB-016 a RN-SUB-018) y `config.tenant.TenantContext` (el local de la sesión).

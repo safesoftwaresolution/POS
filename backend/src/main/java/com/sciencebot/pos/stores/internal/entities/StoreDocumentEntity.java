@@ -15,8 +15,12 @@ public class StoreDocumentEntity {
     private Long storeId;
     @Column(name = "document_type", nullable = false, length = 50)
     private String documentType;
-    @Column(name = "document_url", nullable = false, length = 500)
+    /** Legacy public link of documents uploaded before private storage; never returned by the API. */
+    @Column(name = "document_url", length = 500)
     private String documentUrl;
+    /** Key in private storage; null while a legacy document has not been relocated. */
+    @Column(name = "document_key", length = 500)
+    private String documentKey;
     @Column(nullable = false, length = 20)
     private String status = "PENDING";
     @Column(name = "rejection_reason", length = 255)

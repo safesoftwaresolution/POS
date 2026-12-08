@@ -15,11 +15,13 @@ import {
   Building2,
   Users,
   CreditCard,
-  Trash2
+  Trash2,
+  ScanLine
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { storeUpdatePayload } from '../../utils/storePayload';
 import TemplateChips from '../../components/backoffice/TemplateChips';
+import InvoiceReadingModal from '../../components/backoffice/InvoiceReadingModal';
 import StoreSubscriptionModal from '../../components/backoffice/StoreSubscriptionModal';
 import {
   getBackofficeMetricsApi,
@@ -29,6 +31,7 @@ import {
   changeBackofficeStoreStatusApi,
   verifyBackofficeStoreEmailApi,
   getBackofficeStoreDocumentsApi,
+  downloadBackofficeStoreDocumentApi,
   reviewBackofficeStoreDocumentApi,
   getBackofficeStoreCategoriesApi,
   getPlansApi,
@@ -40,6 +43,8 @@ import useModal from '../../hooks/useModal';
 import useLoad from '../../hooks/useLoad';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import asList from '../../utils/asList';
+import { deliverBlob } from '../../utils/downloadBlob';
+import storeDocumentFilename from '../../utils/storeDocumentFilename';
 import { DOC_TYPE_LABELS, DOC_STATUS_STYLES } from '../../constants/storeDocuments';
 
 const STATUSES = ['ACTIVE', 'INACTIVE', 'PENDING_VERIFICATION', 'SUSPENDED'];
@@ -107,6 +112,7 @@ export default function StoresBento() {
 
   const [subscriptionStore, setSubscriptionStore] = useState(null);
   const [docsStore, setDocsStore] = useState(null);
+  const [readingStore, setReadingStore] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [docsLoading, setDocsLoading] = useState(false);
   const [rejectingDoc, setRejectingDoc] = useState(null);
@@ -244,6 +250,15 @@ export default function StoresBento() {
       setDocuments([]);
     } finally {
       setDocsLoading(false);
+    }
+  };
+
+  const handleDownloadDoc = async (doc) => {
+    try {
+      const blob = await downloadBackofficeStoreDocumentApi(docsStore.id, doc.id);
+      deliverBlob(blob, storeDocumentFilename(doc, blob.type));
+    } catch (err) {
+      notify('Error descargando documento: ' + err.message);
     }
   };
 
@@ -457,6 +472,14 @@ export default function StoresBento() {
                           <FileText className="w-4 h-4" />
                         </button>
                         <button
+                          onClick={() => setReadingStore(s)}
+                          title="Lectura de facturas con IA"
+                          aria-label={`Lectura de facturas con IA de ${s.name}`}
+                          className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <ScanLine className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => openEditStore(s)}
                           title="Editar local"
                           className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
@@ -646,6 +669,8 @@ export default function StoresBento() {
       )}
 
       {/* Documents Modal */}
+      {readingStore && <InvoiceReadingModal store={readingStore} onClose={() => setReadingStore(null)} />}
+
       {docsStore && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bento-card max-w-lg w-full bg-card p-6 rounded-3xl shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
@@ -676,14 +701,13 @@ export default function StoresBento() {
                       <span className="font-extrabold text-xs text-ink">{DOC_TYPE_LABELS[doc.documentType] || doc.documentType}</span>
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${DOC_STATUS_STYLES[doc.status] || ''}`}>{doc.status}</span>
                     </div>
-                    <a
-                      href={doc.documentUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[11px] text-brand dark:text-brand font-semibold underline break-all"
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadDoc(doc)}
+                      className="text-[11px] text-brand font-semibold underline cursor-pointer"
                     >
-                      Ver documento
-                    </a>
+                      Descargar documento
+                    </button>
                     {doc.rejectionReason && (
                       <p className="text-[11px] text-red-500 dark:text-red-400 font-semibold">Motivo de rechazo: {doc.rejectionReason}</p>
                     )}

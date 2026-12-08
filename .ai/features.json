@@ -502,10 +502,24 @@
     },
     {
       "id": "FEAT-038",
+      "title": "Catálogo / brochure del local con página pública",
+      "description": "Pedido del usuario: \"que se pueda compartir con la gente ... que mantenga la lógica de guardar en R2 en una carpeta de brochure y una subcarpeta del local ... en el apartado de config del local se pueda subir y tenga opciones de orden y eliminar, si se elimina pues se elimina del R2\"; \"página pública por local\"; \"código aleatorio\". Registro de la tarea: odd/tasks/store-brochures.md.",
+      "acceptance_criteria": [
+        "El ADMINISTRATOR sube PDF o imágenes (hasta 10 por local, 10 MB) desde Configuración; se guardan en R2 bajo brochure/tienda-{id}/",
+        "Puede ordenar los archivos y eliminarlos; eliminar borra el objeto de R2 tras confirmar la transacción y un limpiador diario recoge los huérfanos",
+        "La página pública /catalogo/<código aleatorio> muestra el nombre del local y sus archivos en orden sin iniciar sesión; el código se puede regenerar y el anterior deja de funcionar; un local no activo responde 404",
+        "Aislamiento por local verificado con pruebas; backend y frontend en verde"
+      ],
+      "status": "in_progress",
+      "assigned_to": "implementer",
+      "notes": "Implementado inline por el Leader; pendiente revisión del Reviewer y commits con OK del usuario. Rama feat/store-brochures. Migración V56."
+    },
+    {
+      "id": "FEAT-039",
       "title": "Pago en línea de las solicitudes de plan con Wompi",
       "description": "Paso 3 del diseño de suscripciones (proveedor de pago). El ADMINISTRATOR paga su solicitud de plan PENDING con Wompi Web Checkout (pago único por período) y el sistema la aprueba cuando Wompi confirma el pago (webhook firmado, consulta al volver y job de conciliación). Módulo nuevo payments; la aprobación manual sigue como respaldo. Especificación completa y tareas T1–T4 en odd/tasks/wompi-plan-payments.md.",
       "acceptance_criteria": [
-        "V52 crea payment_attempts (probado con Flyway sobre H2)",
+        "V57 crea payment_attempts (probado con Flyway sobre H2)",
         "Con Wompi habilitado y llaves inválidas o de otro ambiente el arranque falla nombrando la propiedad; deshabilitado arranca sin llaves",
         "El checkout firma la integridad en el servidor y funciona con el local en solo lectura",
         "El webhook público valida el checksum con las propiedades del evento (ejemplo de la doc de Wompi como test), es idempotente y responde 401 con firma inválida",
@@ -515,7 +529,7 @@
       ],
       "status": "done",
       "assigned_to": "implementer",
-      "notes": "Rama feat/wompi-plan-payments desde develop (debd6b1). Supuestos A1–A5 en el documento de la feature. FEAT-033 figura pending aunque sus commits (33a06f9, cdceeeb, 68757aa) ya están en develop: no se tocó, falta que el usuario decida. Aprobado por el Reviewer en el recheck del rechazo 1 (bloqueante: purga del local sin borrar payment_attempts). Sin commit. Abiertos: WOMPI_* en backend/.env.example (permiso denegado, lo agrega el usuario); el job de conciliación no filtra por environment; sin prueba real en sandbox de Wompi (el checksum del ejemplo de la doc no cuadra: confirmar con un evento real).",
+      "notes": "Rama feat/wompi-plan-payments desde develop (debd6b1). Renumerada de FEAT-038 a FEAT-039 y su migración de V52 a V57 al integrar origin/develop (allí FEAT-038 es el catálogo y V52–V56 ya existen). Supuestos A1–A5 en el documento de la feature. FEAT-033 figura pending aunque sus commits (33a06f9, cdceeeb, 68757aa) ya están en develop: no se tocó, falta que el usuario decida. Aprobado por el Reviewer en el recheck del rechazo 1 (bloqueante: purga del local sin borrar payment_attempts). Commits 6e81419, 580ef24, 4444675, 7ec662c. Abiertos: WOMPI_* en backend/.env.example (permiso denegado, lo agrega el usuario); el job de conciliación no filtra por environment; sin prueba real en sandbox de Wompi (el checksum del ejemplo de la doc no cuadra: confirmar con un evento real).",
       "completed_at": "2026-12-04"
     }
   ]

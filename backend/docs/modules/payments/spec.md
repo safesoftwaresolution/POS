@@ -1,14 +1,14 @@
 <!-- spec-version: 1.0 | last-updated: 2026-12-04 -->
 # Módulo: Pagos en línea (Payments)
 
-Cobra en línea, con la cuenta Wompi de la plataforma (Web Checkout por redirección, pago único), lo que otros módulos le piden. Hoy solo cobra las solicitudes de plan (`plan_requests`, módulo `subscriptions`). Es el único módulo que conoce Wompi (llaves, firmas, HTTP). Este spec cubre T1 de FEAT-038 (`odd/tasks/wompi-plan-payments.md`); los endpoints y el listener de `subscriptions` son T2.
+Cobra en línea, con la cuenta Wompi de la plataforma (Web Checkout por redirección, pago único), lo que otros módulos le piden. Hoy solo cobra las solicitudes de plan (`plan_requests`, módulo `subscriptions`). Es el único módulo que conoce Wompi (llaves, firmas, HTTP). Este spec cubre T1 de FEAT-039 (`odd/tasks/wompi-plan-payments.md`); los endpoints y el listener de `subscriptions` son T2.
 
 Fuera de alcance: cobros de ventas del POS, cobro automático/recurrente, guardar tarjetas y reembolsos (se hacen a mano en el panel de Wompi).
 
 ## Dependencias
 - **Requiere**: nada de otros módulos (`stores` solo por la FK `payment_attempts.store_id`). No conoce `subscriptions`: le avisa con `PaymentApprovedEvent`.
 - **Requerido por**: `subscriptions` (usa solo `PaymentFacade` y escucha `PaymentApprovedEvent`).
-- **Datos propios**: `payment_attempts` (V52).
+- **Datos propios**: `payment_attempts` (V57).
 
 ## Configuración
 Propiedades en `application.properties`, cada una con su variable de entorno. Los secretos nunca van en el repositorio ni en la base, y nunca se loguean ni se devuelven.
@@ -85,7 +85,7 @@ Activo con `payments.wompi.enabled=true` y `payments.wompi.reconcile.enabled=tru
 Los endpoints que usan la fachada (iniciar el pago y volver de Wompi) viven en `subscriptions` (`/api/v1/subscriptions/me/...`, T2).
 
 ## Modelo de Datos
-`payment_attempts` (V52), tabla nueva sin `CHECK` por el bug de H2 2.4.x; ver `_database-schema.md`.
+`payment_attempts` (V57), tabla nueva sin `CHECK` por el bug de H2 2.4.x; ver `_database-schema.md`.
 
 ## Permisos
 El webhook no usa JWT. El resto del módulo no expone HTTP propio: los controladores que llamen a `PaymentFacade` imponen sus roles.

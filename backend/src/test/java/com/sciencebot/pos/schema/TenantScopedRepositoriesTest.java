@@ -31,6 +31,10 @@ class TenantScopedRepositoriesTest {
 
     /** "Repositorio.metodo" que a proposito no filtra por local. Cada entrada lleva su motivo. */
     private static final Set<String> PLATFORM_WIDE = Set.of(
+            // Pagina publica del catalogo (GET /public/brochures/{code}): sin sesion, el local sale del codigo aleatorio unico.
+            "StoreBrochureLinkRepository.findByPublicCode",
+            // Limpiador diario de huerfanos de R2 (BrochureOrphanCleaner): compara los objetos del bucket con las claves de TODOS los locales.
+            "StoreBrochureFileRepository.findAllFileKeys",
             // Job de plataforma (InvoiceRetryJob): reintenta facturas de CUALQUIER local; fija el local de cada una
             // antes de emitir y omite los locales sin facturación activa.
             "ElectronicInvoiceRepository.findDueForRetry",
@@ -65,6 +69,9 @@ class TenantScopedRepositoriesTest {
             // Job de plataforma (OrphanProductImageCleaner): necesita saber qué fotos usa CUALQUIER local para
             // no borrar de R2 la foto de otro. Solo devuelve URLs, no se expone por ningún endpoint.
             "ProductRepository.findAllImageUrls",
+            // Job de plataforma (StoreDocumentRelocationJob): traslada al almacenamiento privado los documentos
+            // KYC de TODOS los locales. Actualiza por id una fila que el propio job leyo; no se expone por endpoint.
+            "StoreDocumentRepository.linkPrivateKey",
             // invoice_seq es una secuencia global a proposito: el numero FACT-%06d es unico en toda la plataforma.
             // Un rango es de un local, pero con NIT compartido las sucursales emiten contra el rango de la principal y
             // sus asignaciones quedan a nombre de cada sucursal; las guardas del rango (en uso, el consecutivo no

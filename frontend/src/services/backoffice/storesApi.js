@@ -1,4 +1,4 @@
-import { fetchApi } from '../http';
+import { fetchApi, downloadFileApi } from '../http';
 
 export async function getBackofficeMetricsApi() {
   return await fetchApi('/backoffice/metrics');
@@ -92,10 +92,27 @@ export async function getBackofficeStoreDocumentsApi(storeId) {
   return await fetchApi(`/backoffice/stores/${storeId}/documents`);
 }
 
+// El archivo vive en almacenamiento privado: solo se obtiene a través del backend, con la sesión.
+export async function downloadBackofficeStoreDocumentApi(storeId, docId) {
+  return await downloadFileApi(`/backoffice/stores/${storeId}/documents/${docId}/file`);
+}
+
 export async function reviewBackofficeStoreDocumentApi(storeId, docId, status, rejectionReason = null) {
   return await fetchApi(`/backoffice/stores/${storeId}/documents/${docId}`, {
     method: 'PATCH',
     body: JSON.stringify({ status, rejectionReason }),
+  });
+}
+
+// Activación por tienda de la lectura de facturas (solo SUPER_ADMIN).
+export async function getStoreInvoiceReadingApi(storeId) {
+  return await fetchApi(`/backoffice/stores/${storeId}/invoice-reading`);
+}
+
+export async function setStoreInvoiceReadingApi(storeId, enabled) {
+  return await fetchApi(`/backoffice/stores/${storeId}/invoice-reading`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
   });
 }
 

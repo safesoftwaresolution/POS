@@ -1,7 +1,7 @@
 <!-- doc-version: 1.8 | last-updated: 2026-11-06 -->
 # Esquema de Base de Datos — Vista Global
 
-Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V44`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
+Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V55`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
 el DDL columna a columna vive en las migraciones y, para los módulos con tablas propias complejas, en su `spec.md`.
 
 ## Diagrama Entidad-Relación
@@ -91,7 +91,7 @@ erDiagram
 | subscriptions | `store_subscriptions` | V50 | PK/FK = `store_id` (una por local); `kind` TRIAL/PAID/COURTESY; `current_period_end` nulo = cortesía sin vencimiento; `last_notified_*` para el job de avisos (T4) |
 | subscriptions | `subscription_events` | V50 | Historial de solo inserción (`event_type`, `detail`, `performed_by`) |
 | stores | `plan_extra_packs` | V51 | Paquetes adicionales de documentos de un plan (solo catálogo); único `(plan_code, documents)`; catálogo global, sin `store_id` |
-| payments | `payment_attempts` | V52 | Intentos de pago en línea con Wompi; `reference` y `provider_transaction_id` únicos; FK `store_id`; índices `(purpose, purpose_id)` y `(status, updated_at)` |
+| payments | `payment_attempts` | V57 | Intentos de pago en línea con Wompi; `reference` y `provider_transaction_id` únicos; FK `store_id`; índices `(purpose, purpose_id)` y `(status, updated_at)` |
 | subscriptions | `plan_requests` | V50 | Solicitudes de plan del local; `amount` fijado al solicitar; índices `(status, created_at)` y `(store_id, status)` |
 
 `backoffice` y `storage` no tienen tablas propias (`backoffice` opera sobre `users` y `stores`; `storage` guarda en Cloudflare R2).
@@ -196,6 +196,19 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 | performed_by | VARCHAR(100) | Usuario autenticado que ejecutó la acción |
 | created_at | TIMESTAMP | |
 
+## Compras desde fotos de factura (módulo purchaseimports, V52–V53)
+- `purchase_line_aliases`: por local, proveedor y descripción normalizada, a qué producto corresponde la línea y cuántas unidades trae el empaque (única por los tres primeros campos; unidades ≥ 1).
+- `purchase_import_settings`: regla de costo por local (`cost_includes_tax`, por defecto `TRUE`) y activación de la lectura (`reading_enabled`, por defecto `FALSE`, `V55`).
+- `purchase_invoice_audits` (una por compra) y `purchase_invoice_photos`: quién confirmó, cuándo, lo leído, lo confirmado y por foto su clave privada y huella SHA-256. La aplicación no las actualiza ni borra.
+- `purchase_invoice_orphan_files`: archivos de una confirmación fallida pendientes de limpieza manual.
+
+## Catálogo / brochure del local (módulo brochures, V56)
+- `store_brochure_links`: una fila por local (PK `store_id`) con el código aleatorio de su página pública (`public_code`, único).
+- `store_brochure_files`: archivos del catálogo por local (`title`, `file_key` único, `file_url`, `content_type`, `size_bytes`, `position`). Los objetos viven en R2 bajo `brochure/tienda-{id}/`.
+
+## Columna `document_key` en `store_documents` (módulo stores, V54)
+Clave del archivo en el almacenamiento privado. `document_url` pasa a ser opcional: solo la tienen los documentos subidos antes del traslado, y la API no la devuelve.
+
 ## Convenciones
 - Motor: PostgreSQL 16 (prod), H2 en modo PostgreSQL (dev, **en archivo** `./data/app_db`; tests, en memoria).
 - Normalización: 3FN.
@@ -254,7 +267,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V53`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V58`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.
@@ -269,9 +282,9 @@ V44 crea `billing_company_registration`, con reserva por local/entorno/proveedor
 
 Las migraciones de facturación se renumeraron de V33–V39 a V38–V44 para ir después de las V33–V37 de `main`; la actualización desde la historia de `main` se probó en H2 (modo PostgreSQL). Ver [preproducción](modules/billing/preproduction.md).
 
-## Tabla `payment_attempts` (módulo payments, V52)
+## Tabla `payment_attempts` (módulo payments, V57)
 
-`V52__Payment_Attempts.sql`. Sin `CHECK` (los valores se validan en la aplicación, por el bug de H2 2.4.x al validar `CHECK … IN (…)`). Reglas en `modules/payments/spec.md`.
+`V57__Payment_Attempts.sql`. Sin `CHECK` (los valores se validan en la aplicación, por el bug de H2 2.4.x al validar `CHECK … IN (…)`). Reglas en `modules/payments/spec.md`.
 
 | Columna | Detalle |
 |---|---|

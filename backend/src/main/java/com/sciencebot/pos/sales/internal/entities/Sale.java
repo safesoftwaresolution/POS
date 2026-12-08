@@ -51,6 +51,10 @@ public class Sale {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
+    /** Cash session this sale was rung against; null when the store does not use sessions or before they existed. */
+    @Column(name = "cash_session_id")
+    private Long cashSessionId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

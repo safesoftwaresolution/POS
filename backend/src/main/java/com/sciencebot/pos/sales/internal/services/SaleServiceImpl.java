@@ -11,6 +11,7 @@ import com.sciencebot.pos.sales.internal.repositories.SaleRepository;
 import com.sciencebot.pos.sales.internal.repositories.SaleReturnRepository;
 import com.sciencebot.pos.sales.internal.mappers.SaleMapper;
 import com.sciencebot.pos.sales.internal.mappers.SaleReturnMapper;
+import com.sciencebot.pos.cashregister.CashRegisterFacade;
 import com.sciencebot.pos.credit.CreditFacade;
 import com.sciencebot.pos.customers.CreateCustomerCommand;
 import com.sciencebot.pos.customers.CustomerFacade;
@@ -53,6 +54,7 @@ public class SaleServiceImpl implements SaleFacade {
     private final CreditFacade creditFacade;
     private final InventoryFacade inventoryFacade;
     private final UserFacade userFacade;
+    private final CashRegisterFacade cashRegisterFacade;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     public SaleServiceImpl(
@@ -67,6 +69,7 @@ public class SaleServiceImpl implements SaleFacade {
             @Lazy CreditFacade creditFacade,
             @Lazy InventoryFacade inventoryFacade,
             @Lazy UserFacade userFacade,
+            @Lazy CashRegisterFacade cashRegisterFacade,
             org.springframework.context.ApplicationEventPublisher eventPublisher
     ) {
         this.saleRepository = saleRepository;
@@ -80,6 +83,7 @@ public class SaleServiceImpl implements SaleFacade {
         this.creditFacade = creditFacade;
         this.inventoryFacade = inventoryFacade;
         this.userFacade = userFacade;
+        this.cashRegisterFacade = cashRegisterFacade;
         this.eventPublisher = eventPublisher;
     }
 
@@ -191,6 +195,9 @@ public class SaleServiceImpl implements SaleFacade {
         sale.setCashChange(onCredit ? BigDecimal.ZERO : command.cashReceived().subtract(total));
         sale.setItems(items);
         sale.setIdempotencyKey(key);
+        // Links the sale to the seller's open cash session (409 if the store requires one and there is none). It takes
+        // the session's row lock until this transaction ends, so a concurrent close cannot miss this sale.
+        cashRegisterFacade.attachToOpenSession(userId).ifPresent(sale::setCashSessionId);
 
         // saveAndFlush fuerza la validacion de la restriccion unica (idempotency_key) ANTES
         // de facturar: si otro reenvio concurrente gano la carrera, la violacion aborta esta
@@ -385,11 +392,22 @@ public class SaleServiceImpl implements SaleFacade {
         saleReturn.setTotalRefund(totalRefund);
         saleReturn.setItems(items);
 
-        SaleReturn saved = saleReturnRepository.save(saleReturn);
+        BigDecimal cashRefund = BigDecimal.ZERO;
         if (CREDIT_PAYMENT_METHOD.equals(sale.getPaymentMethod())) {
-            // Venta a fiado: la devolución baja la deuda en lugar de devolver dinero (RN-SALE-006).
-            creditFacade.registerReturn(sale.getCustomerId(), saleId, totalRefund);
+            // Venta a fiado: la devolución baja la deuda en lugar de devolver dinero (RN-SALE-006); lo que el
+            // cliente ya había pagado de esa parte se le devuelve en dinero.
+            BigDecimal applied = creditFacade.registerReturn(sale.getCustomerId(), saleId, totalRefund);
+            cashRefund = totalRefund.subtract(applied == null ? BigDecimal.ZERO : applied);
+        } else if ("CASH".equals(sale.getPaymentMethod())) {
+            cashRefund = totalRefund;
         }
+        saleReturn.setCashRefund(cashRefund);
+        if (cashRefund.signum() > 0) {
+            // The cash leaves the drawer of whoever processes the return, never the one of the original sale.
+            cashRegisterFacade.attachToOpenSession(userId).ifPresent(saleReturn::setCashSessionId);
+        }
+
+        SaleReturn saved = saleReturnRepository.save(saleReturn);
         return saleReturnMapper.toDto(saved, sale.getInvoiceNumber());
     }
 

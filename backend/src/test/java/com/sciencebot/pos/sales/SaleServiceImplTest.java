@@ -71,6 +71,9 @@ class SaleServiceImplTest {
     private UserFacade userFacade;
 
     @Mock
+    private com.sciencebot.pos.cashregister.CashRegisterFacade cashRegisterFacade;
+
+    @Mock
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @InjectMocks

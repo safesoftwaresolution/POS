@@ -1,0 +1,250 @@
+package com.sciencebot.pos.cashregister;
+
+import com.sciencebot.pos.categories.CategoryFacade;
+import com.sciencebot.pos.config.tenant.TenantContext;
+import com.sciencebot.pos.credit.CreditFacade;
+import com.sciencebot.pos.credit.RegisterPaymentCommand;
+import com.sciencebot.pos.customers.CreateCustomerCommand;
+import com.sciencebot.pos.customers.CustomerFacade;
+import com.sciencebot.pos.inventory.InventoryFacade;
+import com.sciencebot.pos.products.CreateProductCommand;
+import com.sciencebot.pos.products.ProductFacade;
+import com.sciencebot.pos.sales.*;
+import com.sciencebot.pos.users.CreateUserCommand;
+import com.sciencebot.pos.users.UserFacade;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Sales, cash credit payments and returns against cash sessions, with real beans on H2. */
+@SpringBootTest
+class CashRegisterSalesIntegrationTest {
+
+    private static final AtomicLong STORE_IDS = new AtomicLong(9700);
+    private static final BigDecimal PRICE = new BigDecimal("3000");
+
+    @Autowired private CashRegisterFacade cashRegister;
+    @Autowired private SaleFacade saleFacade;
+    @Autowired private CreditFacade creditFacade;
+    @Autowired private CustomerFacade customerFacade;
+    @Autowired private ProductFacade productFacade;
+    @Autowired private InventoryFacade inventoryFacade;
+    @Autowired private CategoryFacade categoryFacade;
+    @Autowired private UserFacade userFacade;
+    @Autowired private JdbcTemplate jdbc;
+
+    private Long storeId;
+    private String ana;
+    private String admin;
+    private Long productId;
+
+    @BeforeEach
+    void setUp() {
+        // The test profile builds the schema with Hibernate, which does not know the invoice sequence of V1.
+        jdbc.execute("create sequence if not exists invoice_seq start with 80000");
+        storeId = STORE_IDS.incrementAndGet();
+        TenantContext.setStoreId(storeId);
+        ana = createUser("ana", "SELLER");
+        admin = createUser("admin", "ADMINISTRATOR");
+        loginAs(admin, "ADMINISTRATOR");
+        Long categoryId = categoryFacade.listAll().stream()
+                .filter(c -> c.name().equals("Alimentos y Abarrotes")).findFirst().orElseThrow().id();
+        productId = productFacade.createProduct(new CreateProductCommand("CJ-1", null, "Arroz caja", categoryId, null,
+                BigDecimal.valueOf(2000), PRICE, 5, 0, null, null, BigDecimal.ZERO, null)).id();
+        inventoryFacade.registerMovement(productId, "ENTRY", 1000, "stock inicial");
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("delete from sale_return_items where sale_return_id in (select id from sale_returns where store_id = ?)", storeId);
+        jdbc.update("delete from sale_returns where store_id = ?", storeId);
+        jdbc.update("delete from credit_movements where store_id = ?", storeId);
+        jdbc.update("delete from credit_accounts where store_id = ?", storeId);
+        jdbc.update("delete from sale_items where sale_id in (select id from sales where store_id = ?)", storeId);
+        jdbc.update("delete from sales where store_id = ?", storeId);
+        jdbc.update("delete from cash_session_totals where session_id in (select id from cash_sessions where store_id = ?)", storeId);
+        jdbc.update("delete from cash_sessions where store_id = ?", storeId);
+        jdbc.update("delete from cash_register_settings where store_id = ?", storeId);
+        jdbc.update("delete from audit_log where store_id = ?", storeId);
+        jdbc.update("delete from inventory_movements where store_id = ?", storeId);
+        jdbc.update("delete from customers where store_id = ?", storeId);
+        jdbc.update("delete from products where store_id = ?", storeId);
+        jdbc.update("delete from users where store_id = ?", storeId);
+        SecurityContextHolder.clearContext();
+        TenantContext.clear();
+    }
+
+    private String createUser(String prefix, String role) {
+        String username = prefix + "-" + storeId;
+        userFacade.createUser(new CreateUserCommand(prefix + " tester", username, username + "@test.local",
+                "Password123", role, storeId));
+        return username;
+    }
+
+    private static void loginAs(String username, String role) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                username, null, List.of(new SimpleGrantedAuthority("ROLE_" + role))));
+    }
+
+    private void requireSessions() {
+        jdbc.update("insert into cash_register_settings(store_id, required, updated_at) values (?, true, current_timestamp)", storeId);
+    }
+
+    private SaleDto sell(int quantity, String method) {
+        BigDecimal total = PRICE.multiply(BigDecimal.valueOf(quantity));
+        return saleFacade.registerSale(new CreateSaleCommand(null, total, false,
+                List.of(new CreateSaleItemCommand(productId, quantity)), method));
+    }
+
+    private Long sessionOf(Long saleId) {
+        return jdbc.query("select cash_session_id from sales where id = ?", rs -> rs.next() ? (Long) rs.getObject(1) : null, saleId);
+    }
+
+    private static boolean same(String expected, BigDecimal actual) {
+        return new BigDecimal(expected).compareTo(actual) == 0;
+    }
+
+    @Test
+    void aCashSaleIsLinkedToTheSellersSessionAndOnlyCashCountsAsExpectedCash() {
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("10000")));
+
+        SaleDto cash = sell(2, "CASH");
+        SaleDto card = sell(1, "CARD");
+
+        assertEquals(open.id(), sessionOf(cash.id()));
+        assertEquals(open.id(), sessionOf(card.id()));
+        CashSessionDto live = cashRegister.current().orElseThrow();
+        assertTrue(same("16000", live.expectedCash()));
+        assertTrue(same("6000", live.totalByPaymentMethod().get("CASH")));
+        assertTrue(same("3000", live.totalByPaymentMethod().get("CARD")));
+        assertEquals(2, live.salesCount());
+    }
+
+    @Test
+    void aCashCreditPaymentEntersTheCashiersSessionButATransferDoesNot() {
+        loginAs(admin, "ADMINISTRATOR");
+        Long maria = customerFacade.createCustomer(new CreateCustomerCommand("Maria Lopez", "1001-" + storeId, null, null, null)).id();
+        saleFacade.registerSale(new CreateSaleCommand(maria, BigDecimal.ZERO, false,
+                List.of(new CreateSaleItemCommand(productId, 3)), "CREDIT"));
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("1000")));
+
+        creditFacade.registerPayment(maria, new RegisterPaymentCommand(new BigDecimal("2000"), "CASH", null));
+        creditFacade.registerPayment(maria, new RegisterPaymentCommand(new BigDecimal("1500"), "TRANSFER", null));
+
+        assertTrue(same("3000", cashRegister.current().orElseThrow().expectedCash()));
+        assertEquals(1, jdbc.queryForObject("select count(*) from credit_movements where cash_session_id = ?", Integer.class, open.id()));
+    }
+
+    @Test
+    void aCashReturnLeavesTheDrawerOfTheUserWhoProcessesItNotTheOneOfTheSale() {
+        loginAs(ana, "SELLER");
+        CashSessionDto anas = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("1000")));
+        SaleDto sale = sell(2, "CASH");
+        CashSessionDto anasClosed = cashRegister.close(anas.id(), new CloseCashSessionCommand(new BigDecimal("7000"), null));
+
+        loginAs(admin, "ADMINISTRATOR");
+        CashSessionDto admins = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("500")));
+        saleFacade.registerReturn(sale.id(), new CreateSaleReturnCommand("Se equivocó",
+                List.of(new CreateSaleReturnItemCommand(sale.items().get(0).id(), 1))));
+
+        assertTrue(same("-2500", cashRegister.getById(admins.id()).expectedCash()),
+                "the 3.000 refund leaves the administrator's drawer (500 - 3000)");
+        assertTrue(same("7000", cashRegister.getById(anas.id()).expectedCash()), "a closed session never changes");
+        assertEquals(anasClosed.closedAt(), cashRegister.getById(anas.id()).closedAt());
+    }
+
+    @Test
+    void whenTheStoreRequiresItASaleWithoutSessionIsRejectedAndTheStockIsUntouched() {
+        requireSessions();
+        loginAs(ana, "SELLER");
+
+        assertThrows(CashSessionRequiredException.class, () -> sell(2, "CASH"));
+
+        assertEquals(1000, productFacade.getById(productId).orElseThrow().quantityAvailable());
+        assertEquals(0, jdbc.queryForObject("select count(*) from sales where store_id = ?", Integer.class, storeId));
+    }
+
+    @Test
+    void withoutTheRequirementSalesWorkExactlyAsBeforeAndStayUnlinked() {
+        loginAs(ana, "SELLER");
+
+        SaleDto sale = sell(1, "CASH");
+
+        assertNull(sessionOf(sale.id()));
+        assertEquals(999, productFacade.getById(productId).orElseThrow().quantityAvailable());
+    }
+
+    @Test
+    void aSaleAfterTheSessionWasClosedIsRejectedWhenTheStoreRequiresSessions() {
+        requireSessions();
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(BigDecimal.ZERO));
+        sell(1, "CASH");
+        cashRegister.close(open.id(), new CloseCashSessionCommand(new BigDecimal("3000"), null));
+
+        assertThrows(CashSessionRequiredException.class, () -> sell(1, "CASH"));
+    }
+
+    @Test
+    void closingWhileSalesKeepComingNeverLosesASaleFromTheFrozenCash() throws Exception {
+        requireSessions();
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("1000")));
+        AtomicInteger sold = new AtomicInteger();
+        AtomicBoolean stop = new AtomicBoolean();
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        Future<?> seller = pool.submit(() -> {
+            TenantContext.setStoreId(storeId);
+            loginAs(ana, "SELLER");
+            try {
+                while (!stop.get()) {
+                    sell(1, "CASH");
+                    sold.incrementAndGet();
+                }
+            } catch (CashSessionRequiredException | CashSessionClosedException expected) {
+                // the close won: no more sales can enter this session
+            } finally {
+                SecurityContextHolder.clearContext();
+                TenantContext.clear();
+            }
+        });
+
+        long deadline = System.currentTimeMillis() + 15_000;
+        while (sold.get() < 5 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        CashSessionDto closed = cashRegister.close(open.id(), new CloseCashSessionCommand(new BigDecimal("1000"), "arqueo con ventas en curso"));
+        stop.set(true);
+        seller.get(30, TimeUnit.SECONDS);
+        pool.shutdown();
+
+        BigDecimal linked = jdbc.queryForObject(
+                "select coalesce(sum(total_amount), 0) from sales where cash_session_id = ? and payment_method = 'CASH'",
+                BigDecimal.class, open.id());
+        assertTrue(sold.get() >= 5, "some sales must have happened before the close");
+        assertEquals(0, new BigDecimal("1000").add(linked).compareTo(closed.expectedCash()),
+                "every sale committed into the session is inside the frozen expected cash");
+        assertEquals(0, new BigDecimal("1000").add(linked).compareTo(cashRegister.getById(open.id()).expectedCash()));
+    }
+}

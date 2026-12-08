@@ -1,16 +1,19 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import PlanBento from './PlanBento';
 import { getMyPlansApi } from '../services/storesApi';
 import { getUserQuotaApi } from '../services/usersApi';
-import { cancelPlanRequestApi, createPlanRequestApi, getMySubscriptionApi } from '../services/subscriptionsApi';
+import {
+  cancelPlanRequestApi, createPlanRequestApi, getMySubscriptionApi, startPlanCheckoutApi, syncPlanPaymentApi,
+} from '../services/subscriptionsApi';
 
 vi.mock('../services/storesApi', () => ({ getMyPlansApi: vi.fn() }));
 vi.mock('../services/usersApi', () => ({ getUserQuotaApi: vi.fn() }));
 vi.mock('../services/subscriptionsApi', () => ({
   getMySubscriptionApi: vi.fn(), createPlanRequestApi: vi.fn(), cancelPlanRequestApi: vi.fn(),
+  startPlanCheckoutApi: vi.fn(), syncPlanPaymentApi: vi.fn(),
 }));
 const confirm = vi.fn();
 vi.mock('../hooks/useModal', () => ({ default: () => ({ confirm }) }));
@@ -20,7 +23,14 @@ const plans = [
   { code: 'PRO', name: 'Pro', maxAdditionalUsers: 5, maxActiveUsers: 6, monthlyPrice: null, yearlyPrice: 0 },
 ];
 
-const renderPage = () => render(<MemoryRouter><PlanBento /></MemoryRouter>);
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="search">{location.search}</span>;
+}
+
+const renderPage = (url = '/plan') => render(
+  <MemoryRouter initialEntries={[url]}><PlanBento /><LocationProbe /></MemoryRouter>,
+);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -225,4 +235,126 @@ it('keeps the page working when the subscription lookup fails and shows the new 
   expect(await screen.findByText('Pro')).toBeTruthy();
   expect(screen.getByText(/Después de solicitar el plan, nuestro equipo te contactará para el pago y lo activará\./)).toBeTruthy();
   expect(screen.getByText('soporte').getAttribute('href')).toBe('/support');
+});
+
+const payable = { ...trial, pendingRequest: pending, onlinePaymentAvailable: true };
+const pendingResult = { reference: 'PLAN-5-x', status: 'PENDING', statusMessage: null, planRequestStatus: 'PENDING' };
+const PROCESS_MESSAGE = 'Tu pago está en proceso. Te avisaremos cuando Wompi lo confirme.';
+
+it('hides "Pagar en línea" when online payment is not available or the flag is absent', async () => {
+  getMySubscriptionApi.mockResolvedValue({ ...trial, pendingRequest: pending, onlinePaymentAvailable: false });
+  const { unmount } = renderPage();
+  await screen.findByText(/^Solicitud pendiente/);
+  expect(screen.queryByText('Pagar en línea')).toBeNull();
+  unmount();
+  getMySubscriptionApi.mockResolvedValue({ ...trial, pendingRequest: pending });
+  renderPage();
+  await screen.findByText(/^Solicitud pendiente/);
+  expect(screen.queryByText('Pagar en línea')).toBeNull();
+});
+
+it('starts the checkout of the pending request and sends the browser to checkoutUrl', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign });
+  try {
+    getMySubscriptionApi.mockResolvedValue(payable);
+    startPlanCheckoutApi.mockResolvedValue({ reference: 'PLAN-5-x', checkoutUrl: 'https://checkout.wompi.co/p/?a=1', amountInCents: 50000000, currency: 'COP' });
+    renderPage();
+    fireEvent.click(await screen.findByText('Pagar en línea'));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.wompi.co/p/?a=1'));
+    expect(startPlanCheckoutApi).toHaveBeenCalledWith(5);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('shows the backend error on the card when the checkout fails', async () => {
+  getMySubscriptionApi.mockResolvedValue(payable);
+  startPlanCheckoutApi.mockRejectedValue(new Error('Ya hay un pago en proceso para esta solicitud'));
+  renderPage();
+  fireEvent.click(await screen.findByText('Pagar en línea'));
+  const error = await screen.findByText('Ya hay un pago en proceso para esta solicitud');
+  expect(screen.getByText(/^Solicitud pendiente/).closest('.space-y-2').contains(error)).toBe(true);
+});
+
+it('does not call the sync endpoint when the page opens without id', async () => {
+  renderPage();
+  await screen.findByText('Pro');
+  expect(syncPlanPaymentApi).not.toHaveBeenCalled();
+});
+
+it('on return with ?id= and APPROVED: shows the message, reloads and removes id from the URL', async () => {
+  syncPlanPaymentApi.mockResolvedValue({ ...pendingResult, status: 'APPROVED', planRequestStatus: 'APPROVED' });
+  renderPage('/plan?id=1234-5-6');
+  expect(await screen.findByText('Pago aprobado. Tu plan quedó activo.')).toBeTruthy();
+  expect(syncPlanPaymentApi).toHaveBeenCalledWith('1234-5-6');
+  await waitFor(() => expect(screen.getByTestId('search').textContent).toBe(''));
+  await waitFor(() => expect(getMySubscriptionApi).toHaveBeenCalledTimes(2));
+});
+
+it('shows the statusMessage of a DECLINED payment and the reference of a MISMATCH', async () => {
+  syncPlanPaymentApi.mockResolvedValue({ ...pendingResult, status: 'DECLINED', statusMessage: 'Fondos insuficientes' });
+  const { unmount } = renderPage('/plan?id=a1');
+  expect(await screen.findByText('El pago no se aprobó: Fondos insuficientes. Puedes intentarlo de nuevo.')).toBeTruthy();
+  unmount();
+  syncPlanPaymentApi.mockResolvedValue({ ...pendingResult, status: 'MISMATCH' });
+  renderPage('/plan?id=a2');
+  expect(await screen.findByText('No pudimos aplicar el pago. Escríbenos a soporte con la referencia PLAN-5-x.')).toBeTruthy();
+});
+
+it('shows the backend message when the sync fails and still removes id', async () => {
+  syncPlanPaymentApi.mockRejectedValue(new Error('No se pudo consultar el pago en Wompi'));
+  renderPage('/plan?id=a1');
+  expect(await screen.findByText('No se pudo consultar el pago en Wompi')).toBeTruthy();
+  await waitFor(() => expect(screen.getByTestId('search').textContent).toBe(''));
+});
+
+it('repeats every 3 s while PENDING and stops when it turns APPROVED', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    syncPlanPaymentApi
+      .mockResolvedValueOnce(pendingResult)
+      .mockResolvedValueOnce(pendingResult)
+      .mockResolvedValue({ ...pendingResult, status: 'APPROVED', planRequestStatus: 'APPROVED' });
+    renderPage('/plan?id=a1');
+    await waitFor(() => expect(syncPlanPaymentApi).toHaveBeenCalledTimes(1));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(syncPlanPaymentApi).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(await screen.findByText('Pago aprobado. Tu plan quedó activo.')).toBeTruthy();
+    expect(syncPlanPaymentApi).toHaveBeenCalledTimes(3);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+    expect(syncPlanPaymentApi).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('gives up after 20 PENDING answers with the in-process message', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    syncPlanPaymentApi.mockResolvedValue(pendingResult);
+    renderPage('/plan?id=a1');
+    await waitFor(() => expect(syncPlanPaymentApi).toHaveBeenCalledTimes(1));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000 * 25); });
+    expect(syncPlanPaymentApi).toHaveBeenCalledTimes(20);
+    expect(await screen.findByText(PROCESS_MESSAGE)).toBeTruthy();
+    expect(screen.getByTestId('search').textContent).toBe('');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('stops polling when the page unmounts', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    syncPlanPaymentApi.mockResolvedValue(pendingResult);
+    const { unmount } = renderPage('/plan?id=a1');
+    await waitFor(() => expect(syncPlanPaymentApi).toHaveBeenCalledTimes(1));
+    unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+    expect(syncPlanPaymentApi).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -17,6 +17,19 @@ export async function createPlanRequestApi({ planCode, billingCycle }) {
   });
 }
 
+/** Starts the Wompi checkout of a pending request: resolves `{ reference, checkoutUrl, amountInCents, currency }`. */
+export async function startPlanCheckoutApi(requestId) {
+  return await fetchApi(`/subscriptions/me/requests/${requestId}/checkout`, { method: 'POST' });
+}
+
+/** Asks the backend to check a Wompi transaction: resolves `{ reference, status, statusMessage, planRequestStatus }`. */
+export async function syncPlanPaymentApi(transactionId) {
+  return await fetchApi('/subscriptions/me/payments/sync', {
+    method: 'POST',
+    body: JSON.stringify({ transactionId }),
+  });
+}
+
 export async function cancelPlanRequestApi(id) {
   return await fetchApi(`/subscriptions/me/requests/${id}`, { method: 'DELETE' });
 }

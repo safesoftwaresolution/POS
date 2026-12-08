@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom';
 import { Users } from 'lucide-react';
 import { getMyPlansApi } from '../services/storesApi';
 import { getUserQuotaApi } from '../services/usersApi';
-import { cancelPlanRequestApi, createPlanRequestApi, getMySubscriptionApi } from '../services/subscriptionsApi';
+import {
+  cancelPlanRequestApi, createPlanRequestApi, getMySubscriptionApi, startPlanCheckoutApi,
+} from '../services/subscriptionsApi';
 import { Badge, Button, Card, EmptyState, Modal, PageHeader } from '../components/ui';
 import useLoad from '../hooks/useLoad';
+import usePlanPaymentReturn from '../hooks/usePlanPaymentReturn';
 import useModal from '../hooks/useModal';
 import { formatPlanPrice } from '../utils/planPrice';
 import { planDocumentsLabel, planPacksLabel } from '../utils/planCatalog';
@@ -111,7 +114,23 @@ export default function PlanBento() {
   const pendingRequest = subscription?.pendingRequest ?? null;
   const [requesting, setRequesting] = useState(null);
   const [actionError, setActionError] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
   const [canceling, setCanceling] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const { checking, notice } = usePlanPaymentReturn(reload);
+
+  const payOnline = async () => {
+    setActionError('');
+    setCheckoutError('');
+    setPaying(true);
+    try {
+      const { checkoutUrl } = await startPlanCheckoutApi(pendingRequest.id);
+      window.location.assign(checkoutUrl);
+    } catch (err) {
+      setCheckoutError(err.message || 'No se pudo iniciar el pago.');
+      setPaying(false);
+    }
+  };
 
   const cancelRequest = async () => {
     const ok = await confirm('La solicitud se cancelará y podrás enviar otra cuando quieras.', {
@@ -120,6 +139,7 @@ export default function PlanBento() {
     });
     if (!ok) return;
     setActionError('');
+    setCheckoutError('');
     setCanceling(true);
     try {
       await cancelPlanRequestApi(pendingRequest.id);
@@ -134,6 +154,16 @@ export default function PlanBento() {
   return (
     <div className="space-y-6">
       <PageHeader title="Mi plan" subtitle="Consulta el plan de tu local y los planes disponibles" />
+
+      {checking && <p className="text-xs font-bold text-ink-muted">Verificando tu pago...</p>}
+      {notice && (
+        <p
+          role="status"
+          className={`text-xs font-semibold ${notice.tone === 'success' ? 'text-emerald-600' : notice.tone === 'error' ? 'text-red-500' : 'text-ink-soft'}`}
+        >
+          {notice.text}
+        </p>
+      )}
 
       {loading ? (
         <div className="py-12 text-center text-xs font-bold text-ink-muted">Consultando planes...</div>
@@ -165,11 +195,19 @@ export default function PlanBento() {
           )}
 
           {pendingRequest && (
-            <Card className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-bold text-ink">
-                {`Solicitud pendiente: ${plans.find((p) => p.code === pendingRequest.planCode)?.name || pendingRequest.planCode} ${billingCycleLabel(pendingRequest.billingCycle).toLowerCase()} por ${money(pendingRequest.amount)}, enviada el ${formatLongDate(pendingRequest.createdAt)}.`}
-              </p>
-              <Button variant="soft" size="sm" onClick={cancelRequest} loading={canceling}>Cancelar solicitud</Button>
+            <Card className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs font-bold text-ink">
+                  {`Solicitud pendiente: ${plans.find((p) => p.code === pendingRequest.planCode)?.name || pendingRequest.planCode} ${billingCycleLabel(pendingRequest.billingCycle).toLowerCase()} por ${money(pendingRequest.amount)}, enviada el ${formatLongDate(pendingRequest.createdAt)}.`}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {subscription?.onlinePaymentAvailable === true && (
+                    <Button size="sm" onClick={payOnline} loading={paying}>Pagar en línea</Button>
+                  )}
+                  <Button variant="soft" size="sm" onClick={cancelRequest} loading={canceling} disabled={paying}>Cancelar solicitud</Button>
+                </div>
+              </div>
+              {checkoutError && <p data-testid="checkout-error" className="text-xs font-semibold text-red-500">{checkoutError}</p>}
             </Card>
           )}
 

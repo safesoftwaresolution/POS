@@ -1,8 +1,11 @@
 package com.sciencebot.pos.subscriptions.internal.mappers;
 
+import com.sciencebot.pos.payments.PaymentSyncDto;
+import com.sciencebot.pos.subscriptions.PlanPaymentSyncDto;
 import com.sciencebot.pos.subscriptions.PlanRequestDto;
 import com.sciencebot.pos.subscriptions.PlanRequestPageDto;
 import com.sciencebot.pos.subscriptions.ReferenceMatchDto;
+import com.sciencebot.pos.subscriptions.PlanRequestStatus;
 import com.sciencebot.pos.subscriptions.internal.entities.PlanRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
@@ -38,6 +41,11 @@ public class PlanRequestMapper {
                 planName,
                 entity.getBillingCycle(),
                 entity.getReviewedAt());
+    }
+
+    /** The payment as the provider reported it plus the state of the plan request it pays (null when it is gone). */
+    public PlanPaymentSyncDto toPaymentSync(PaymentSyncDto payment, PlanRequestStatus planRequestStatus) {
+        return new PlanPaymentSyncDto(payment.reference(), payment.status(), payment.statusMessage(), planRequestStatus);
     }
 
     /** Flat page: see {@link PlanRequestPageDto}. */

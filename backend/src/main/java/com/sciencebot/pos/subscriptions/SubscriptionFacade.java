@@ -1,5 +1,6 @@
 package com.sciencebot.pos.subscriptions;
 
+import com.sciencebot.pos.payments.CheckoutDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -42,6 +43,29 @@ public interface SubscriptionFacade {
      * @throws IllegalStateException the request is no longer pending
      */
     void cancelRequest(Long requestId);
+
+    /**
+     * Store side: starts the online payment of a PENDING request of the store in context (allowed while the store is
+     * read-only: an expired store has to be able to pay). The plan request is approved only when the provider
+     * confirms the payment (see {@code PaymentApprovedEvent}), never by this call.
+     *
+     * @throws jakarta.persistence.EntityNotFoundException the request does not exist or belongs to another store
+     * @throws IllegalStateException the request is no longer pending, online payments are disabled or a payment is
+     *         already in process (409)
+     */
+    CheckoutDto startPlanRequestCheckout(Long requestId);
+
+    /**
+     * Store side: the store comes back from the payment page with the provider's transaction id. Asks the provider
+     * (outside any database transaction) and applies the result: an APPROVED payment approves the request with the
+     * actor {@code wompi}. Answers the payment state and the current state of the plan request.
+     *
+     * @throws IllegalStateException online payments are disabled (409)
+     * @throws IllegalArgumentException the transaction id has an invalid format (400)
+     * @throws jakarta.persistence.EntityNotFoundException the transaction is not a payment of the store in context (404)
+     * @throws com.sciencebot.pos.payments.PaymentProviderUnavailableException the provider failed (502)
+     */
+    PlanPaymentSyncDto syncPlanPayment(String transactionId);
 
     /** Back office: plan requests, newest first; a null status lists every status. */
     Page<PlanRequestDto> listRequests(PlanRequestStatus status, Pageable pageable);

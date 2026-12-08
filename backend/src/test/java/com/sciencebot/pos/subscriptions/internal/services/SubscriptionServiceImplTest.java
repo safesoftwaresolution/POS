@@ -68,7 +68,8 @@ class SubscriptionServiceImplTest {
         MockitoAnnotations.openMocks(this);
         SubscriptionPolicy policy = new SubscriptionPolicy(Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC), 8, 3);
         service = new SubscriptionServiceImpl(subscriptions, events, planRequests, policy,
-                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade);
+                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade,
+                org.mockito.Mockito.mock(com.sciencebot.pos.payments.PaymentFacade.class));
     }
 
     @AfterEach
@@ -134,7 +135,8 @@ class SubscriptionServiceImplTest {
     void startTrial_lastsExactlyTheConfiguredDays_evenIfTheClockAdvancesBetweenReads() {
         SubscriptionPolicy ticking = new SubscriptionPolicy(new TickingClock(), 8, 3);
         service = new SubscriptionServiceImpl(subscriptions, events, planRequests, ticking,
-                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade);
+                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade,
+                org.mockito.Mockito.mock(com.sciencebot.pos.payments.PaymentFacade.class));
         when(subscriptions.existsById(STORE)).thenReturn(false);
 
         service.startTrial(STORE);

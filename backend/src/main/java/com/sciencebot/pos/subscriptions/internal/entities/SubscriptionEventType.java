@@ -8,5 +8,7 @@ public enum SubscriptionEventType {
     REQUEST_CANCELED,
     REQUEST_APPROVED,
     REQUEST_REJECTED,
-    PERIOD_SET
+    PERIOD_SET,
+    /** A confirmed online payment that could not be applied to its plan request: needs a manual refund or adjustment. */
+    PAYMENT_UNAPPLIED
 }

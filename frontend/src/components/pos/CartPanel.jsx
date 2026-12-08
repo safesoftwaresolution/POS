@@ -11,9 +11,10 @@ const money = (n) => n.toLocaleString('es-CO');
  * `confirmation`, cuando existe, ocupa el lugar del botón de cobro: la venta dictada se confirma aquí mismo.
  */
 export default function CartPanel({
-  cart, customers, selectedCustomer, onSelectCustomer,
+  cart, shortages = {}, customers, selectedCustomer, onSelectCustomer,
   subtotal, total, mobileOpen, scanner, assistant, confirmation, onCloseMobile, onClear, onQuantity, onCheckout,
 }) {
+  const hasShortage = Object.keys(shortages).length > 0;
   return (
     <div className={
       mobileOpen
@@ -92,6 +93,13 @@ export default function CartPanel({
                     {isService(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Servicio</span>}
                   </h4>
                   <p className="text-[10px] text-ink-soft font-mono">${money(item.price)} c/u</p>
+                  {shortages[cartKey(item)] && (
+                    <p role="alert" className="text-[10px] font-extrabold text-red-600 dark:text-red-400">
+                      {shortages[cartKey(item)].available > 0
+                        ? `Solo quedan ${shortages[cartKey(item)].available}: baja la cantidad`
+                        : 'Se agotó: quítalo del ticket'}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-3">
@@ -130,10 +138,10 @@ export default function CartPanel({
 
           {confirmation ?? (
             <button
-              disabled={cart.length === 0}
+              disabled={cart.length === 0 || hasShortage}
               onClick={onCheckout}
               className={`w-full py-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-lg transition-all ${
-                cart.length === 0
+                cart.length === 0 || hasShortage
                   ? 'bg-gray-200 dark:bg-gray-800 text-ink-muted cursor-not-allowed'
                   : 'bg-solid hover:bg-solid-hover text-solid-ink shadow-[#0A0A0A]/10 active:scale-98 cursor-pointer'
               }`}

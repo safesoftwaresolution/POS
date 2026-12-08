@@ -27,6 +27,7 @@ import asList from '../utils/asList';
 import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
 import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, toSaleLine } from '../utils/cartItem';
 import { defaultCreditDueDate } from '../utils/credit';
+import { stockOf, stockShortages } from '../utils/stockCheck';
 
 export default function POSBento() {
   const { notify } = useModal();
@@ -141,7 +142,10 @@ export default function POSBento() {
   }, [focusBarcodeInput]);
 
   // Atajo [F4]: abre el cobro cuando hay algo en el ticket y no hay otro modal abierto.
-  const canOpenCheckout = cart.length > 0 && !showCheckoutModal && !saleCompleted;
+  // Stock vivo: si otra venta bajó las existencias, la línea se marca y no se deja cobrar hasta ajustarla.
+  const shortages = useMemo(() => stockShortages(cart, productsList), [cart, productsList]);
+  const hasShortage = Object.keys(shortages).length > 0;
+  const canOpenCheckout = cart.length > 0 && !hasShortage && !showCheckoutModal && !saleCompleted;
   useEffect(() => {
     if (!canOpenCheckout) return undefined;
     const onKeyDown = (e) => {
@@ -162,22 +166,29 @@ export default function POSBento() {
   });
 
   // Un servicio no tiene existencias: no se limita su cantidad ni se bloquea por stock.
-  const addToCart = (product) => {
+  const addToCart = useCallback((product) => {
     const service = isService(product);
-    const stockVal = service ? Infinity : (product.quantityAvailable ?? product.stock ?? 0);
-    if (stockVal <= 0) return;
+    const stockVal = service ? Infinity : stockOf(product);
+    if (stockVal <= 0) {
+      pushScanToast('error', `${product.name}: sin stock disponible`);
+      return;
+    }
+    const inCart = cart.find(item => cartKey(item) === cartKey(product))?.quantity ?? 0;
+    if (inCart >= stockVal) {
+      pushScanToast('error', `${product.name}: solo hay ${stockVal} en stock`);
+      return;
+    }
 
     setCart(prev => {
       const key = cartKey(product);
       const existing = prev.find(item => cartKey(item) === key);
       if (existing) {
-        if (existing.quantity >= stockVal) return prev;
         return prev.map(item => cartKey(item) === key ? { ...item, quantity: item.quantity + 1 } : item);
       }
       const priceVal = product.salePrice || product.price || 0;
       return [...prev, { ...product, price: priceVal, stock: stockVal, quantity: 1 }];
     });
-  };
+  }, [cart, pushScanToast]);
 
   // Escaneo dinámico: el lector envía el código y un Enter muy rápido. Si hace match exacto
   // contra un producto cargado, se agrega directo al carrito sin que el usuario tenga que
@@ -194,7 +205,7 @@ export default function POSBento() {
     if (!product) {
       result = { ok: false, message: `Código no encontrado: ${code}` };
     } else {
-      const stockVal = isService(product) ? Infinity : (product.quantityAvailable ?? product.stock ?? 0);
+      const stockVal = isService(product) ? Infinity : stockOf(product);
       const inCart = cart.find(item => cartKey(item) === cartKey(product))?.quantity ?? 0;
       if (stockVal <= 0) {
         result = { ok: false, message: `${product.name}: sin stock disponible` };
@@ -210,7 +221,7 @@ export default function POSBento() {
     pushScanToast(result.ok ? 'success' : 'error', result.message);
     setSearchQuery('');
     return result;
-  }, [productsList, cart, playScanTone, pushScanToast]);
+  }, [productsList, cart, addToCart, playScanTone, pushScanToast]);
 
   const handleBarcodeInputKeyDown = (e) => {
     if (e.key === 'Enter') {
@@ -220,6 +231,15 @@ export default function POSBento() {
   };
 
   const updateQuantity = (key, delta) => {
+    if (delta > 0) {
+      const line = cart.find(item => cartKey(item) === key);
+      const live = line && productsList.find(p => cartKey(p) === key);
+      const limit = line && (isService(line) ? Infinity : stockOf(live ?? { quantityAvailable: 0 }));
+      if (line && line.quantity + delta > limit) {
+        pushScanToast('error', `${line.name}: solo hay ${limit} en stock`);
+        return;
+      }
+    }
     setCart(prev => prev.map(item => {
       if (cartKey(item) === key) {
         const newQty = item.quantity + delta;
@@ -267,7 +287,7 @@ export default function POSBento() {
   // `electronic` decide si se pide factura electrónica: el cobro normal usa lo que eligió el cajero en el cobro;
   // la confirmación del asistente pasa `false` (una factura por voz es una venta normal, sin DIAN).
   const handleCompleteSale = async ({ electronic = issueDian && dianAvailable } = {}) => {
-    if (cashNumber < total) return;
+    if (cashNumber < total || hasShortage) return;
     if (isSubmittingSale) return; // Evita reenvíos por doble clic mientras hay uno en curso.
 
     const saleCommand = {
@@ -291,6 +311,7 @@ export default function POSBento() {
       result = await createSaleApi(saleCommand, saleIdempotencyKeyRef.current);
     } catch (e) {
       notify('Error registrando la venta: ' + e.message);
+      reloadProducts(); // Si falló por stock, el catálogo se actualiza y las líneas afectadas se marcan.
       return;
     } finally {
       setIsSubmittingSale(false);
@@ -390,6 +411,7 @@ export default function POSBento() {
 
         <CartPanel
           cart={cart}
+          shortages={shortages}
           customers={customersList}
           selectedCustomer={selectedCustomer}
           onSelectCustomer={setSelectedCustomer}

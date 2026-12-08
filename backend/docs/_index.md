@@ -30,6 +30,7 @@
 | backoffice | modules/backoffice/spec.md | (opera sobre users y stores) | /api/v1/backoffice/staff, /api/v1/backoffice/onboarding |
 | voicesales | [modules/voicesales/spec.md](modules/voicesales/spec.md) | Ninguna | /api/v1/voice-sales/preview, /api/v1/voice-sales/agent/transcribe, /api/v1/voice-sales/agent/turn |
 | subscriptions | [modules/subscriptions/spec.md](modules/subscriptions/spec.md) | store_subscriptions, subscription_events, plan_requests | /api/v1/subscriptions |
+| payments | [modules/payments/spec.md](modules/payments/spec.md) | payment_attempts | /api/v1/payments/wompi/events (webhook público) |
 
 ## Documentos Globales
 

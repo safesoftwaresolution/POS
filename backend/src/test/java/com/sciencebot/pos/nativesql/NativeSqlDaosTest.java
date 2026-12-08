@@ -204,6 +204,24 @@ class NativeSqlDaosTest {
     }
 
     @Test
+    void storePurge_alsoRemovesThePaymentAttemptsOfTheStore_leavingOthersUntouched() {
+        long keep = store("Pay Keep", "pay-keep@test.com", "ACTIVE");
+        long victim = store("Pay Victim", "pay-victim@test.com", "REJECTED");
+        for (long s : new long[]{keep, victim}) {
+            jdbc.sql("INSERT INTO payment_attempts (reference, purpose, purpose_id, store_id, amount_in_cents, currency, "
+                    + "environment, status, created_at, updated_at) "
+                    + "VALUES (:ref, 'PLAN_REQUEST', 1, :s, 100000, 'COP', 'SANDBOX', 'PENDING', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
+                    .param("ref", "ref-purge-" + s).param("s", s).update();
+        }
+
+        assertDoesNotThrow(() -> new StorePurgeDao(jdbc).purge(victim));
+
+        assertEquals(0L, count("SELECT COUNT(*) FROM payment_attempts WHERE store_id = " + victim));
+        assertEquals(0L, count("SELECT COUNT(*) FROM stores WHERE id = " + victim));
+        assertEquals(1L, count("SELECT COUNT(*) FROM payment_attempts WHERE store_id = " + keep));
+    }
+
+    @Test
     void storePurge_alsoRemovesTheSubscriptionPlanRequestsAndEventsOfTheStore_leavingOthersUntouched() {
         long keep = store("Subs Keep", "subs-keep@test.com", "ACTIVE");
         long victim = store("Subs Victim", "subs-victim@test.com", "ACTIVE");

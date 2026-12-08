@@ -22,6 +22,7 @@ Definidos en `SecurityConfig`:
 - `POST /api/v1/auth/resend-verification` — reenvía el enlace de verificación; responde `204` siempre (no revela qué correos existen) y limita a un envío por correo por minuto.
 - `POST /api/v1/auth/forgot-password` — envía un enlace de recuperación (un solo uso, 1 h) solo a cuentas activas con correo verificado; mismas garantías (`204` siempre, 1 envío/min).
 - `POST /api/v1/auth/reset-password` — consume el token, fija la nueva contraseña (misma política de fortaleza), **revoca todas las sesiones** del usuario y limpia su bloqueo por intentos. Tokens: opacos, solo se guarda su SHA-256 (`password_reset_tokens`, V19).
+- `POST /api/v1/payments/wompi/events` — webhook de Wompi. No lleva JWT: su única autenticación es la firma del evento (SHA-256 de los valores de `signature.properties`, el `timestamp` y el secreto de eventos, comparada en tiempo constante) más el `environment` del evento, que debe ser el configurado; firma o ambiente inválidos responden `401` y no tocan nada. Con `payments.wompi.enabled=false` responde `404`. El `permitAll` está declarado antes de `/api/v1/**` y solo para `POST`.
 - `GET /api/v1/legal/**` (políticas y términos vigentes)
 - `POST /api/v1/support/tickets` y `GET /api/v1/support/tickets/track/**` (el seguimiento devuelve solo estado y resolución, no datos de contacto)
 - `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html` (abierta en `dev`; en el perfil `prod` está **apagada** salvo `SWAGGER_ENABLED=true`)
@@ -92,6 +93,15 @@ Con `billing.provider=alegra` el secreto es **un token de plataforma por entorno
 - **Aislamiento entre locales: `company.id` + `TenantContext`, nunca el token.** Cada local es una empresa asociada en Alegra; su `company.id` se guarda por local y entorno (`store_billing_config.sandbox_company_id` / `production_company_id`) y solo lo escribe el SUPER_ADMIN (`PUT /api/v1/backoffice/stores/{storeId}/billing/company-id`). `AlegraAccessResolver` resuelve siempre el local en contexto y falla si no está `ACTIVE` o le falta el `company.id`: no hay respaldo al de otro local. Un `company.id` equivocado significa facturar como otra empresa, por eso es una carga de back office y los endpoints del local no lo aceptan.
 - **Descargas de archivos**: Alegra devuelve enlaces temporales firmados (60 min). Solo se siguen enlaces `https` de dominios `alegra.com` o de un bucket `api-alegra-e-provider-*` de S3; las redirecciones se siguen a mano (máximo 3) validando cada salto, el cliente de descarga no sigue redirecciones por su cuenta, y el token nunca se envía a esos enlaces. Lectura con tope de tamaño y el archivo se valida (PDF o XML) antes de devolverlo.
 - **Sin secretos por local en la base**: con Alegra el único secreto es el token de plataforma (variable de entorno). Las credenciales cifradas de Factus y la clave `BILLING_ENCRYPTION_KEY` se retiraron (`V41`).
+
+## Pagos en línea: Wompi
+
+Los secretos de Wompi (`WOMPI_PUBLIC_KEY`, `WOMPI_PRIVATE_KEY`, `WOMPI_EVENTS_SECRET`, `WOMPI_INTEGRITY_SECRET`) son variables de entorno del despliegue, un solo juego por despliegue (el ambiente lo fija `WOMPI_ENVIRONMENT`). Nunca van en el repositorio, en la base ni en un log; `.env.example` y `docker-compose.prod.yml` solo traen las variables vacías.
+
+- **Arranque**: con `WOMPI_ENABLED=true`, una llave vacía o de otro ambiente aborta el arranque con un mensaje que nombra la propiedad, no el valor.
+- **Llave privada**: solo sale hacia Wompi, como `Authorization: Bearer` de la consulta de transacciones (`OutboundHttp.restClient()`, con tiempos límite y fuera de toda transacción). El secreto de integridad solo firma en el servidor; la URL del checkout lleva la firma y la llave pública, nunca los secretos.
+- **Webhook**: ver "Endpoints públicos". Un evento solo se aplica tras verificar su firma y su ambiente; la lista de propiedades firmadas se lee del evento. Aplicar una transacción es idempotente y toma un bloqueo de escritura del intento, así que reenvíos y envíos concurrentes (webhook, regreso del usuario y job de conciliación) no aprueban dos veces.
+- **Aislamiento entre locales**: la consulta del pago al volver de Wompi solo acepta referencias de intentos del local de la sesión (404 si no, sin distinguir si existe en otro local).
 
 ## Facturación electrónica: auditoría y proveedor
 

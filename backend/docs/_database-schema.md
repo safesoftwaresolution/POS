@@ -91,6 +91,7 @@ erDiagram
 | subscriptions | `store_subscriptions` | V50 | PK/FK = `store_id` (una por local); `kind` TRIAL/PAID/COURTESY; `current_period_end` nulo = cortesía sin vencimiento; `last_notified_*` para el job de avisos (T4) |
 | subscriptions | `subscription_events` | V50 | Historial de solo inserción (`event_type`, `detail`, `performed_by`) |
 | stores | `plan_extra_packs` | V51 | Paquetes adicionales de documentos de un plan (solo catálogo); único `(plan_code, documents)`; catálogo global, sin `store_id` |
+| payments | `payment_attempts` | V52 | Intentos de pago en línea con Wompi; `reference` y `provider_transaction_id` únicos; FK `store_id`; índices `(purpose, purpose_id)` y `(status, updated_at)` |
 | subscriptions | `plan_requests` | V50 | Solicitudes de plan del local; `amount` fijado al solicitar; índices `(status, created_at)` y `(store_id, status)` |
 
 `backoffice` y `storage` no tienen tablas propias (`backoffice` opera sobre `users` y `stores`; `storage` guarda en Cloudflare R2).
@@ -253,7 +254,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V52`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V53`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.
@@ -267,3 +268,23 @@ V43 agrega contexto fiscal (`environment`, `provider_name`, `provider_company_id
 V44 crea `billing_company_registration`, con reserva por local/entorno/proveedor, identidad fiscal, operación, estado y recepción de empresa. Restricciones únicas protegen la operación del local y la asociación de una misma empresa.
 
 Las migraciones de facturación se renumeraron de V33–V39 a V38–V44 para ir después de las V33–V37 de `main`; la actualización desde la historia de `main` se probó en H2 (modo PostgreSQL). Ver [preproducción](modules/billing/preproduction.md).
+
+## Tabla `payment_attempts` (módulo payments, V52)
+
+`V52__Payment_Attempts.sql`. Sin `CHECK` (los valores se validan en la aplicación, por el bug de H2 2.4.x al validar `CHECK … IN (…)`). Reglas en `modules/payments/spec.md`.
+
+| Columna | Detalle |
+|---|---|
+| `id` | BIGSERIAL PK |
+| `reference` | VARCHAR(64) NOT NULL, única (`PLAN-{purposeId}-{aleatorio}`) |
+| `purpose` / `purpose_id` | VARCHAR(30) / BIGINT NOT NULL; hoy `PLAN_REQUEST` + id de `plan_requests` (sin FK: el propósito es genérico) |
+| `store_id` | BIGINT NOT NULL, FK → `stores(id)` |
+| `amount_in_cents` / `currency` | BIGINT NOT NULL / VARCHAR(3) NOT NULL |
+| `environment` | VARCHAR(10) NOT NULL (`SANDBOX`, `PRODUCTION`) |
+| `status` | VARCHAR(15) NOT NULL (`PENDING`, `APPROVED`, `DECLINED`, `VOIDED`, `ERROR`, `MISMATCH`) |
+| `provider_transaction_id` | VARCHAR(64) nulo, único (nulo = el usuario no inició el pago en Wompi) |
+| `payment_method_type` / `status_message` | VARCHAR(30) / VARCHAR(255) nulos |
+| `created_by` | VARCHAR(100) |
+| `created_at`, `updated_at` | TIMESTAMP NOT NULL; `finalized_at` TIMESTAMP nulo |
+
+Índices: `(purpose, purpose_id)` y `(status, updated_at)`.

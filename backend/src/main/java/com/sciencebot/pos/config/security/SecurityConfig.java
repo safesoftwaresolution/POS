@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.config.Customizer;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -57,6 +58,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/legal/**").permitAll()
                         .requestMatchers("/api/v1/support/tickets").permitAll()
                         .requestMatchers("/api/v1/support/tickets/track/**").permitAll()
+                        // Wompi webhook: no JWT; the event signature is its only authentication (see _security.md).
+                        // Must stay before "/api/v1/**" or the matcher below would demand a JWT.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/wompi/events").permitAll()
                         .requestMatchers("/api/v1/backoffice/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().permitAll())

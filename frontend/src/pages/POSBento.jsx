@@ -29,12 +29,14 @@ import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, toSaleLine } from '../u
 import { defaultCreditDueDate } from '../utils/credit';
 import { stockOf, stockShortages } from '../utils/stockCheck';
 import reuseUnchanged from '../utils/reuseUnchanged';
+import applyStockEvent from '../utils/applyStockEvent';
+import useStockStream from '../hooks/useStockStream';
 
 export default function POSBento() {
   const { notify } = useModal();
   // Stock y precios se refrescan solos sin tocar el carrito ni el cliente elegido.
   // El catálogo del POS junta productos y servicios activos; un fallo al listar servicios no frena la venta de productos.
-  const { data: productsList, loading: productsLoading, reload: reloadProducts } = useLoad(
+  const { data: productsList, loading: productsLoading, reload: reloadProducts, setData: setProductsList } = useLoad(
     async (previous) => {
       const [products, services] = await Promise.all([
         asList(getPosCatalogApi()),
@@ -49,6 +51,10 @@ export default function POSBento() {
     [],
     { initial: [], autoRefresh: 30000 },
   );
+  // Stock en vivo: cada venta, compra o devolución de cualquier terminal del local llega aquí y cambia solo ese ítem.
+  const onStockEvent = useCallback((event) => setProductsList((current) => applyStockEvent(current, event)), [setProductsList]);
+  const onStockResync = useCallback(() => reloadProducts(), [reloadProducts]);
+  useStockStream(onStockEvent, onStockResync);
   const { data: customersList, loading: customersLoading, reload: reloadCustomers, setData: setCustomersList } = useLoad(
     () => asList(getCustomersApi()),
     [],

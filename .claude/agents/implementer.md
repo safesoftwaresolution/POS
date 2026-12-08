@@ -1,6 +1,7 @@
 ---
 name: implementer
 description: Escribe código Java y tests para una tarea acotada del backend, respetando el Monolito Modular (vertical slicing) y las convenciones del proyecto. Úsalo cuando el Leader (hilo principal) ya identificó una tarea lista para implementar y armó un Context Pack. NO decide qué tarea trabajar ni aprueba su propio trabajo.
+model: sonnet
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 

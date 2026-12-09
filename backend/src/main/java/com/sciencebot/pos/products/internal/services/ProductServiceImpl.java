@@ -140,6 +140,10 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             // El stock inicial entra con su vencimiento: un solo lote con todas las unidades.
             saveLot(saved, command.quantityAvailable(), command.expirationDate(), null);
         }
+        // Same rules as adding them later, and in this same transaction: one invalid presentation undoes the product.
+        if (command.presentations() != null) {
+            command.presentations().forEach(presentation -> presentations.create(saved.getId(), presentation));
+        }
         return toDto(saved);
     }
 

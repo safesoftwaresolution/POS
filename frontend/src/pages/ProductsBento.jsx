@@ -22,6 +22,7 @@ import { Button, Card, PageHeader } from '../components/ui';
 import useLoad from '../hooks/useLoad';
 import asList from '../utils/asList';
 import { prepareImageForUpload } from '../utils/image';
+import { presentationCommand } from '../utils/presentations';
 
 const EMPTY_PRODUCT = {
   id: null,
@@ -36,7 +37,9 @@ const EMPTY_PRODUCT = {
   minStock: 5,
   imageUrl: '',
   // Vencimiento del stock inicial (solo al crear): viaja con el movimiento de "Stock inicial" y crea un lote.
-  expirationDate: ''
+  expirationDate: '',
+  // Presentaciones (solo al crear): viajan con el producto y se crean con él; después se gestionan una a una.
+  presentations: []
 };
 
 const EMPTY_SUBCATEGORY = { id: null, categoryId: '', name: '', description: '' };
@@ -204,7 +207,8 @@ export default function ProductsBento() {
           price: parseFloat(newProduct.price),
           purchasePrice: parseFloat(newProduct.purchasePrice),
           minStock: parseInt(newProduct.minStock) || 5,
-          imageUrl: newProduct.imageUrl || null
+          imageUrl: newProduct.imageUrl || null,
+          presentations: newProduct.presentations.map(presentationCommand)
         });
 
         if (initialStock > 0) {

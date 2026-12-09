@@ -65,6 +65,7 @@ Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y 
 
 ### RF-PRES-001 — Gestionar Presentaciones (`ADMINISTRATOR`, `SUPERVISOR`)
 - Crear, editar, desactivar y listar las presentaciones de un producto. Desactivar no borra las ventas históricas.
+- También se pueden agregar **al crear el producto**: el formulario las guarda en memoria y viajan en `POST /products` (`presentations`). El producto y sus presentaciones se crean en una sola transacción: si una no cumple RN-PRES-002, no se crea nada. Después se gestionan una a una desde la edición del producto.
 
 ### RF-PRES-002 — Vender por Presentación en el POS
 - La tarjeta del producto muestra el stock en unidades y su equivalencia: **"55 uds (2 paq + 15 sueltas)"**.
@@ -85,6 +86,7 @@ Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y 
 | PUT | `/api/v1/products/{id}/presentations/{presentationId}` | ADMIN, SUPERVISOR | Edita |
 | PATCH | `/api/v1/products/{id}/presentations/{presentationId}/status` | ADMIN, SUPERVISOR | Activa o desactiva |
 
+- `POST /products` acepta `presentations` opcional (lista de `SavePresentationCommand`) para crearlas junto con el producto (RF-PRES-001).
 - `GET /products/pos` añade `presentations: [{ id, name, unitsPerPresentation, salePrice, barcode }]` (solo activas). Es un campo nuevo: los consumidores actuales lo ignoran.
 - La línea de venta (`SaleItemCommand`) añade `presentationId` **opcional**: sin él, el comportamiento es el de hoy. Lo mismo la línea de compra.
 

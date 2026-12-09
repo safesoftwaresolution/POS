@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Boxes, Pencil, Plus, Power } from 'lucide-react';
-import { Badge, Button, inputClass } from '../ui';
+import { Badge, Button } from '../ui';
 import useModal from '../../hooks/useModal';
 import {
   changeProductPresentationStatusApi,
@@ -8,9 +8,11 @@ import {
   getProductPresentationsApi,
   updateProductPresentationApi,
 } from '../../services/productsApi';
+import { EMPTY_PRESENTATION, presentationCommand } from '../../utils/presentations';
+import PresentationForm from './PresentationForm';
 
 const ICON_BTN = 'p-1.5 text-ink-muted rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer';
-const EMPTY = { id: null, name: '', unitsPerPresentation: '', salePrice: '', barcode: '' };
+const EMPTY = { id: null, ...EMPTY_PRESENTATION };
 
 /**
  * Presentations of a product (e.g. "Paquete x20"): another way to sell the SAME stock, which is always counted in
@@ -48,19 +50,8 @@ export default function ProductPresentationsSection({ productId, unitPurchasePri
     }
   };
 
-  const units = Number(form?.unitsPerPresentation);
-  const price = Number(form?.salePrice);
-  const minPrice = unitPurchasePrice * (Number.isFinite(units) ? units : 0);
-  const canSave = Boolean(form?.name.trim()) && units >= 2 && price > 0 && !saving;
-
   const save = () => run(() => {
-    const command = {
-      name: form.name.trim(),
-      unitsPerPresentation: units,
-      salePrice: price,
-      barcode: form.barcode.trim() || null,
-      unitMeasureCode: null,
-    };
+    const command = presentationCommand(form);
     return form.id
       ? updateProductPresentationApi(productId, form.id, command)
       : createProductPresentationApi(productId, command);
@@ -129,51 +120,14 @@ export default function ProductPresentationsSection({ productId, unitPurchasePri
       ))}
 
       {form ? (
-        <div className="space-y-2 rounded-xl bg-page p-2.5">
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              className={inputClass}
-              aria-label="Nombre"
-              placeholder="Paquete x20"
-              maxLength={60}
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-            <input
-              className={inputClass}
-              aria-label="Unidades por presentación"
-              placeholder="Unidades"
-              inputMode="numeric"
-              value={form.unitsPerPresentation}
-              onChange={(e) => setForm({ ...form, unitsPerPresentation: e.target.value.replace(/\D/g, '').slice(0, 5) })}
-            />
-            <input
-              className={inputClass}
-              aria-label="Precio de venta"
-              placeholder="Precio"
-              inputMode="numeric"
-              value={form.salePrice}
-              onChange={(e) => setForm({ ...form, salePrice: e.target.value.replace(/\D/g, '').slice(0, 10) })}
-            />
-            <input
-              className={`${inputClass} font-mono`}
-              aria-label="Código de barras"
-              placeholder="Código de barras (opcional)"
-              maxLength={50}
-              value={form.barcode}
-              onChange={(e) => setForm({ ...form, barcode: e.target.value })}
-            />
-          </div>
-          {units >= 2 && minPrice > 0 && price > 0 && price < minPrice && (
-            <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-              El precio no puede ser menor que el costo de {units} unidades (${minPrice.toLocaleString('es-CO')}).
-            </p>
-          )}
-          <div className="flex gap-2">
-            <Button size="sm" disabled={!canSave} onClick={save}>Guardar</Button>
-            <Button size="sm" variant="soft" disabled={saving} onClick={() => setForm(null)}>Cancelar</Button>
-          </div>
-        </div>
+        <PresentationForm
+          value={form}
+          onChange={setForm}
+          onSave={save}
+          onCancel={() => setForm(null)}
+          saving={saving}
+          unitPurchasePrice={unitPurchasePrice}
+        />
       ) : (
         <Button size="sm" variant="soft" icon={Plus} onClick={() => setForm({ ...EMPTY })}>Nueva presentación</Button>
       )}

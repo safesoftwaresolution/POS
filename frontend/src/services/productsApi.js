@@ -53,6 +53,7 @@ export async function createProductApi(productData) {
       salePrice: parseFloat(productData.price || productData.salePrice),
       minStock: parseInt(productData.minStock || 5),
       imageUrl: productData.imageUrl || null,
+      presentations: productData.presentations || [],
     }),
   });
 }

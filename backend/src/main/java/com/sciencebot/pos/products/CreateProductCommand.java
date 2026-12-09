@@ -3,6 +3,7 @@ package com.sciencebot.pos.products;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 @Schema(description = "Datos requeridos para crear un nuevo producto")
 public record CreateProductCommand(
@@ -34,8 +35,19 @@ public record CreateProductCommand(
     String unspscCode,
     @Schema(description = "Vencimiento del stock inicial (opcional). Si se envía exige quantityAvailable > 0 y crea un lote con esas unidades",
             example = "2026-12-31", nullable = true)
-    LocalDate expirationDate
+    LocalDate expirationDate,
+    @Schema(description = "Presentaciones adicionales (p. ej. \"Caja x24\") creadas junto con el producto (opcional). "
+            + "Si una no es válida no se crea nada: ni el producto ni las demás presentaciones", nullable = true)
+    List<SavePresentationCommand> presentations
 ) {
+    public CreateProductCommand(String internalCode, String barcode, String name, Long categoryId, Long subcategoryId,
+                                BigDecimal purchasePrice, BigDecimal salePrice, int minStock, int quantityAvailable,
+                                String description, String imageUrl, BigDecimal taxRate, String unspscCode,
+                                LocalDate expirationDate) {
+        this(internalCode, barcode, name, categoryId, subcategoryId, purchasePrice, salePrice, minStock, quantityAvailable,
+                description, imageUrl, taxRate, unspscCode, expirationDate, null);
+    }
+
     public CreateProductCommand(String internalCode, String barcode, String name, Long categoryId, Long subcategoryId,
                                 BigDecimal purchasePrice, BigDecimal salePrice, int minStock, String description, String imageUrl) {
         this(internalCode, barcode, name, categoryId, subcategoryId, purchasePrice, salePrice, minStock, 0, description, imageUrl, BigDecimal.ZERO, null, null);

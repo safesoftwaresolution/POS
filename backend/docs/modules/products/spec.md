@@ -93,8 +93,9 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
   { "internalCode": "PROD-002", "barcode": "7701112223334", "name": "Papas Fritas", "categoryId": 2, "subcategoryId": 7, "purchasePrice": 0.50, "salePrice": 0.90, "minStock": 20, "expirationDate": "2027-03-01" }
   ```
   `expirationDate` (ISO `yyyy-MM-dd`) es opcional y exige `quantityAvailable > 0` (crea un lote); la respuesta y el listado devuelven siempre `expirationDate` (derivado de los lotes, `null` si no vence).
+  `presentations` es opcional: `[{ "name": "Caja x24", "unitsPerPresentation": 24, "salePrice": 30000, "barcode": null, "unitMeasureCode": null }]`. Se crean en la misma transacción que el producto y con las mismas reglas que `POST /products/{id}/presentations` (`presentations.md`); si una no es válida, no se crea nada.
 - **Response 201**: Objeto producto creado
-- **Errores**: 400 (código duplicado, RN-PROD-001 violado, subcategoría inconsistente con la categoría, fecha de vencimiento a más de 20 años o sin stock inicial)
+- **Errores**: 400 (código duplicado, RN-PROD-001 violado, subcategoría inconsistente con la categoría, fecha de vencimiento a más de 20 años o sin stock inicial, presentación inválida)
 
 ### PUT /api/v1/products/{id}
 - **Permisos**: Administrator, Supervisor

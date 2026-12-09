@@ -313,6 +313,30 @@ class BillingCanonicalMapperTest {
         assertMoney(tax.toPlainString(), totals.get("taxTotal"));
     }
 
+    private static SaleItemDto packLine(String unitMeasureCode) {
+        // 2 x "Paquete x20" at 50.000 with 19% VAT: 40 loose units leave the stock, but the line bills 2 packs.
+        return new SaleItemDto(1L, 9L, "Chicles — Paquete x20", 2, new BigDecimal("50000"), new BigDecimal("100000"),
+                new BigDecimal("19"), new BigDecimal("15966.39"), SaleItemType.PRODUCT, null, unitMeasureCode, null, 7L, 40);
+    }
+
+    @Test
+    void aPackLineIsInvoicedByPacksWithThePackPriceNameAndUnitCode() {
+        InvoiceItemData line = mapper.toInvoiceItems(List.of(packLine("XPK"))).get(0);
+
+        assertEquals("Chicles — Paquete x20", line.productName());
+        assertEquals(0, BigDecimal.valueOf(2).compareTo(line.quantity()), "the quantity is packs, never the 40 loose units");
+        assertEquals(0, new BigDecimal("84033.61").compareTo(line.subtotal()));
+        assertEquals("XPK", line.unitMeasureCode());
+    }
+
+    @Test
+    void aPackWithoutItsOwnUnitCodeIsInvoicedAsAStandardUnit() {
+        InvoiceItemData line = mapper.toInvoiceItems(List.of(packLine(null))).get(0);
+
+        assertEquals("94", line.unitMeasureCode());
+        assertEquals(0, BigDecimal.valueOf(2).compareTo(line.quantity()));
+    }
+
     private static void assertMoney(String expected, Object actual) {
         assertEquals(0, new BigDecimal(expected).compareTo((BigDecimal) actual));
     }

@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useRef } from 'react';
 import { Search, Package, Plus, ScanLine, Sparkles } from 'lucide-react';
 import { cartKey, isService } from '../../utils/cartItem';
+import { describeStock } from '../../utils/stockCheck';
 
 const ProductCard = memo(function ProductCard({ product, onAdd }) {
   const service = isService(product);
@@ -8,14 +9,19 @@ const ProductCard = memo(function ProductCard({ product, onAdd }) {
   const isLowStock = !service && stockVal <= (product.minStock || 5);
   const isOut = !service && stockVal <= 0;
   const priceVal = product.salePrice || product.price || 0;
+  const presentations = product.presentations ?? [];
+  const stockReading = service ? null : describeStock(stockVal, presentations);
 
   return (
+    <div
+      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 260px' }}
+      className={`flex flex-col rounded-2xl bg-card border border-line hover:border-ink ${isOut ? 'opacity-60' : ''}`}
+    >
     <button
       onClick={() => !isOut && onAdd(product)}
       disabled={isOut}
-      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 260px' }}
-      className={`group relative flex flex-col justify-between text-left p-3 rounded-2xl bg-card border border-line hover:border-ink active:scale-[0.98] ${
-        isOut ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+      className={`group relative flex flex-1 flex-col justify-between text-left p-3 active:scale-[0.98] ${
+        isOut ? 'cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
       <div className="w-full aspect-square rounded-xl overflow-hidden bg-page mb-2 relative">
@@ -74,8 +80,33 @@ const ProductCard = memo(function ProductCard({ product, onAdd }) {
             <Plus className="w-3.5 h-3.5" />
           </div>
         </div>
+        {stockReading && (
+          <p className="mt-1 text-[10px] font-medium text-ink-muted">
+            {stockReading.packs} × {stockReading.name}{stockReading.loose > 0 ? ` + ${stockReading.loose} sueltas` : ''}
+          </p>
+        )}
       </div>
     </button>
+    {presentations.length > 0 && (
+      <div className="flex flex-col gap-1 px-3 pb-3">
+        {presentations.map((presentation) => {
+          const unavailable = stockVal < presentation.unitsPerPresentation;
+          return (
+            <button
+              key={presentation.id}
+              type="button"
+              disabled={unavailable}
+              onClick={() => onAdd(product, presentation)}
+              className="flex items-center justify-between gap-2 rounded-xl border border-line px-2.5 py-1.5 text-left text-[11px] font-bold text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              <span className="truncate">{presentation.name}</span>
+              <span className="font-mono shrink-0">${presentation.salePrice.toLocaleString('es-CO')}</span>
+            </button>
+          );
+        })}
+      </div>
+    )}
+    </div>
   );
 });
 
@@ -88,7 +119,7 @@ export default function ProductCatalog({
   // `onAdd` cambia con cada cambio del ticket; las tarjetas reciben una función estable para no redibujarse.
   const onAddRef = useRef(onAdd);
   useEffect(() => { onAddRef.current = onAdd; }, [onAdd]);
-  const stableOnAdd = useCallback((product) => onAddRef.current(product), []);
+  const stableOnAdd = useCallback((product, presentation) => onAddRef.current(product, presentation), []);
 
   return (
     <div className="flex flex-col gap-4 lg:h-full lg:overflow-hidden lg:pt-8 lg:pl-8 lg:pr-4">

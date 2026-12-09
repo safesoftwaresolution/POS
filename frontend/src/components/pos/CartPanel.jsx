@@ -96,7 +96,7 @@ export default function CartPanel({
                   {shortages[cartKey(item)] && (
                     <p role="alert" className="text-[10px] font-extrabold text-red-600 dark:text-red-400">
                       {shortages[cartKey(item)].available > 0
-                        ? `Solo quedan ${shortages[cartKey(item)].available}: baja la cantidad`
+                        ? `Solo quedan ${shortages[cartKey(item)].available} unidades: baja la cantidad`
                         : 'Se agotó: quítalo del ticket'}
                     </p>
                   )}

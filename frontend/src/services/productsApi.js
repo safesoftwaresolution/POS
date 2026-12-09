@@ -93,6 +93,27 @@ export async function deleteProductLotApi(productId, lotId) {
   return await fetchApi(`/products/${productId}/lots/${lotId}`, { method: 'DELETE' });
 }
 
+// Presentaciones de un producto (paquetes): { id, name, unitsPerPresentation, salePrice, barcode, unitMeasureCode, active }.
+// El stock sigue contándose en unidades sueltas; la presentación solo trae su factor, su precio y su código.
+export async function getProductPresentationsApi(productId) {
+  return await fetchApi(`/products/${productId}/presentations`);
+}
+
+export async function createProductPresentationApi(productId, command) {
+  return await fetchApi(`/products/${productId}/presentations`, { method: 'POST', body: JSON.stringify(command) });
+}
+
+export async function updateProductPresentationApi(productId, presentationId, command) {
+  return await fetchApi(`/products/${productId}/presentations/${presentationId}`, { method: 'PUT', body: JSON.stringify(command) });
+}
+
+export async function changeProductPresentationStatusApi(productId, presentationId, active) {
+  return await fetchApi(`/products/${productId}/presentations/${presentationId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ active }),
+  });
+}
+
 export async function changeProductStatusApi(id, active) {
   return await fetchApi(`/products/${id}/status`, {
     method: 'PATCH',

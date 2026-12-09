@@ -25,9 +25,9 @@ import useLoad from '../hooks/useLoad';
 import useVoiceAgent from '../hooks/useVoiceAgent';
 import asList from '../utils/asList';
 import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
-import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, toSaleLine } from '../utils/cartItem';
+import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, presentationLine, productKey, toSaleLine, unitsPerLine } from '../utils/cartItem';
 import { defaultCreditDueDate } from '../utils/credit';
-import { stockOf, stockShortages } from '../utils/stockCheck';
+import { stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
 import reuseUnchanged from '../utils/reuseUnchanged';
 import applyStockEvent from '../utils/applyStockEvent';
 import useStockStream from '../hooks/useStockStream';
@@ -173,28 +173,31 @@ export default function POSBento() {
     return matchesCategory && matchesSearch;
   });
 
-  // Un servicio no tiene existencias: no se limita su cantidad ni se bloquea por stock.
-  const addToCart = useCallback((product) => {
+  // Un servicio no tiene existencias: no se limita su cantidad ni se bloquea por stock. Con `presentation` se agrega el
+  // paquete: es otra línea del ticket, pero descuenta del mismo stock del producto (en unidades sueltas).
+  const addToCart = useCallback((product, presentation = null) => {
     const service = isService(product);
     const stockVal = service ? Infinity : stockOf(product);
+    const factor = presentation?.unitsPerPresentation ?? 1;
     if (stockVal <= 0) {
       pushScanToast('error', `${product.name}: sin stock disponible`);
       return;
     }
-    const inCart = cart.find(item => cartKey(item) === cartKey(product))?.quantity ?? 0;
-    if (inCart >= stockVal) {
-      pushScanToast('error', `${product.name}: solo hay ${stockVal} en stock`);
+    const heldUnits = service ? 0 : unitsInCart(cart, productKey(product));
+    if (heldUnits + factor > stockVal) {
+      pushScanToast('error', `${product.name}${presentation ? ` — ${presentation.name}` : ''}: solo quedan ${Math.max(stockVal - heldUnits, 0)} unidades`);
       return;
     }
 
+    const line = presentation ? presentationLine(product, presentation) : product;
     setCart(prev => {
-      const key = cartKey(product);
+      const key = cartKey(line);
       const existing = prev.find(item => cartKey(item) === key);
       if (existing) {
         return prev.map(item => cartKey(item) === key ? { ...item, quantity: item.quantity + 1 } : item);
       }
-      const priceVal = product.salePrice || product.price || 0;
-      return [...prev, { ...product, price: priceVal, stock: stockVal, quantity: 1 }];
+      const priceVal = line.salePrice || line.price || 0;
+      return [...prev, { ...line, price: presentation ? presentation.salePrice : priceVal, stock: stockVal, quantity: 1 }];
     });
   }, [cart, pushScanToast]);
 
@@ -206,22 +209,29 @@ export default function POSBento() {
     if (!code) return { ok: false, message: '' };
 
     // Los servicios no tienen código de barras: se escanean por su código (SRV-…).
-    const product = productsList.find(p => !isService(p) && p.barcode === code) ||
-      productsList.find(p => (p.internalCode || p.code) && (p.internalCode || p.code).toLowerCase() === code.toLowerCase());
+    let presentation = null;
+    let product = productsList.find(p => !isService(p) && p.barcode === code);
+    if (!product) {
+      // El código de barras de un paquete lleva al mismo producto, vendido en esa presentación.
+      product = productsList.find(p => p.presentations?.some(pr => pr.barcode === code));
+      presentation = product?.presentations.find(pr => pr.barcode === code) ?? null;
+    }
+    product = product || productsList.find(p => (p.internalCode || p.code) && (p.internalCode || p.code).toLowerCase() === code.toLowerCase());
 
     let result;
     if (!product) {
       result = { ok: false, message: `Código no encontrado: ${code}` };
     } else {
       const stockVal = isService(product) ? Infinity : stockOf(product);
-      const inCart = cart.find(item => cartKey(item) === cartKey(product))?.quantity ?? 0;
+      const label = presentation ? `${product.name} — ${presentation.name}` : product.name;
+      const heldUnits = isService(product) ? 0 : unitsInCart(cart, productKey(product));
       if (stockVal <= 0) {
-        result = { ok: false, message: `${product.name}: sin stock disponible` };
-      } else if (inCart >= stockVal) {
-        result = { ok: false, message: `${product.name}: ya tienes todo el stock en el carrito` };
+        result = { ok: false, message: `${label}: sin stock disponible` };
+      } else if (heldUnits + (presentation?.unitsPerPresentation ?? 1) > stockVal) {
+        result = { ok: false, message: `${label}: ya tienes todo el stock en el carrito` };
       } else {
-        addToCart(product);
-        result = { ok: true, message: `${product.name} agregado al carrito` };
+        addToCart(product, presentation);
+        result = { ok: true, message: `${label} agregado al carrito` };
       }
     }
 
@@ -241,10 +251,11 @@ export default function POSBento() {
   const updateQuantity = (key, delta) => {
     if (delta > 0) {
       const line = cart.find(item => cartKey(item) === key);
-      const live = line && productsList.find(p => cartKey(p) === key);
+      const live = line && productsList.find(p => productKey(p) === productKey(line));
       const limit = line && (isService(line) ? Infinity : stockOf(live ?? { quantityAvailable: 0 }));
-      if (line && line.quantity + delta > limit) {
-        pushScanToast('error', `${line.name}: solo hay ${limit} en stock`);
+      // El tope es del producto entero: sus paquetes y sus unidades sueltas salen del mismo stock.
+      if (line && unitsInCart(cart, productKey(line)) + delta * unitsPerLine(line) > limit) {
+        pushScanToast('error', `${line.name}: solo hay ${limit} unidades en stock`);
         return;
       }
     }

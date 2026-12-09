@@ -1,0 +1,41 @@
+package com.sciencebot.pos.cashregister;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+/** Public API of the cash sessions. Everything runs inside the current store (TenantContext). */
+public interface CashRegisterFacade {
+
+    CashSessionDto open(OpenCashSessionCommand command);
+
+    /** The caller's open session with its live totals. */
+    Optional<CashSessionDto> current();
+
+    CashSessionDto close(Long sessionId, CloseCashSessionCommand command);
+
+    /** Administrator closes a session the owner left open. The note is mandatory. */
+    CashSessionDto forceClose(Long sessionId, CloseCashSessionCommand command);
+
+    CashSessionDto getById(Long sessionId);
+
+    /** A SELLER only sees their own sessions; any other role sees the whole store. */
+    Page<CashSessionDto> list(LocalDateTime from, LocalDateTime to, Long userId, CashSessionStatus status, Pageable pageable);
+
+    CashSummaryDto summary(LocalDateTime from, LocalDateTime to);
+
+    /**
+     * For sales, cash credit payments and cash refunds: links the operation to the caller's open session and touches
+     * it, so a concurrent close waits for this transaction. Empty when the user has none and the store does not
+     * require it; throws {@link CashSessionRequiredException} when it does, {@link CashSessionClosedException} if
+     * the session closed in the meantime. Call it inside the transaction of the operation.
+     */
+    Optional<Long> attachToOpenSession(Long userId);
+
+    CashRegisterAccessDto getAccess(Long storeId);
+
+    /** Only the platform administrator changes it. */
+    CashRegisterAccessDto setRequired(Long storeId, boolean required);
+}

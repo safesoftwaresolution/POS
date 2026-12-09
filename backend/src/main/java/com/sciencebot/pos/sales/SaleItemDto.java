@@ -28,8 +28,19 @@ public record SaleItemDto(
         @Schema(description = "Código de unidad de medida DIAN con que se facturó (null en ventas anteriores a los servicios)", example = "94", nullable = true)
         String unitMeasureCode,
         @Schema(description = "Código UNSPSC con que se facturó (null en ventas anteriores a los servicios)", example = "90111500", nullable = true)
-        String unspscCode
+        String unspscCode,
+        @Schema(description = "ID de la presentación vendida (null = unidad suelta)", example = "3", nullable = true)
+        Long presentationId,
+        @Schema(description = "Unidades sueltas que descontó la línea (cantidad × unidades por presentación)", example = "40")
+        int units
 ) {
+    public SaleItemDto(Long id, Long productId, String productName, int quantity, BigDecimal unitPrice,
+                       BigDecimal subtotal, BigDecimal taxRate, BigDecimal taxAmount, SaleItemType itemType,
+                       Long serviceId, String unitMeasureCode, String unspscCode) {
+        this(id, productId, productName, quantity, unitPrice, subtotal, taxRate, taxAmount, itemType, serviceId,
+                unitMeasureCode, unspscCode, null, quantity);
+    }
+
     public SaleItemDto(Long id, Long productId, String productName, int quantity, BigDecimal unitPrice,
                        BigDecimal subtotal, BigDecimal taxRate, BigDecimal taxAmount) {
         this(id, productId, productName, quantity, unitPrice, subtotal, taxRate, taxAmount,

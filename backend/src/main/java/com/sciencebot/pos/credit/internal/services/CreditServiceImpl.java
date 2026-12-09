@@ -3,6 +3,7 @@ package com.sciencebot.pos.credit.internal.services;
 import com.sciencebot.pos.audit.AuditAction;
 import com.sciencebot.pos.audit.AuditFacade;
 import com.sciencebot.pos.audit.FieldChange;
+import com.sciencebot.pos.cashregister.CashRegisterFacade;
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.credit.CreditAccountDto;
 import com.sciencebot.pos.credit.CreditFacade;
@@ -19,6 +20,7 @@ import com.sciencebot.pos.customers.CustomerDto;
 import com.sciencebot.pos.customers.CustomerFacade;
 import com.sciencebot.pos.users.UserFacade;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -50,10 +52,12 @@ public class CreditServiceImpl implements CreditFacade {
     private final CustomerFacade customerFacade;
     private final UserFacade userFacade;
     private final AuditFacade auditFacade;
+    private final CashRegisterFacade cashRegisterFacade;
 
     public CreditServiceImpl(CreditAccountRepository accountRepository, CreditMovementRepository movementRepository,
                              CreditAccountReadDao readDao, CreditMovementMapper movementMapper,
-                             CustomerFacade customerFacade, UserFacade userFacade, AuditFacade auditFacade) {
+                             CustomerFacade customerFacade, UserFacade userFacade, AuditFacade auditFacade,
+                             @Lazy CashRegisterFacade cashRegisterFacade) {
         this.accountRepository = accountRepository;
         this.movementRepository = movementRepository;
         this.readDao = readDao;
@@ -61,6 +65,7 @@ public class CreditServiceImpl implements CreditFacade {
         this.customerFacade = customerFacade;
         this.userFacade = userFacade;
         this.auditFacade = auditFacade;
+        this.cashRegisterFacade = cashRegisterFacade;
     }
 
     /** Quién hace la solicitud: para firmar los movimientos y para limitar al vendedor a sus cuentas. */
@@ -159,7 +164,10 @@ public class CreditServiceImpl implements CreditFacade {
             throw new IllegalArgumentException("El abono (" + value + ") supera la deuda actual del cliente (" + balance + ")");
         }
         String note = (command.note() == null || command.note().isBlank()) ? null : command.note().trim();
-        return record(storeId, account, customerId, CreditMovementType.PAYMENT, value, null, method, null, note);
+        // Cash taken at the counter goes into the cashier's open session (409 if the store requires one and there is none).
+        Long cashSessionId = "CASH".equals(method)
+                ? cashRegisterFacade.attachToOpenSession(currentActor().userId()).orElse(null) : null;
+        return record(storeId, account, customerId, CreditMovementType.PAYMENT, value, null, method, null, note, cashSessionId);
     }
 
     @Override
@@ -219,6 +227,12 @@ public class CreditServiceImpl implements CreditFacade {
 
     private CreditMovementDto record(Long storeId, CreditAccount account, Long customerId, CreditMovementType type,
                                      BigDecimal amount, Long saleId, String paymentMethod, LocalDate dueDate, String note) {
+        return record(storeId, account, customerId, type, amount, saleId, paymentMethod, dueDate, note, null);
+    }
+
+    private CreditMovementDto record(Long storeId, CreditAccount account, Long customerId, CreditMovementType type,
+                                     BigDecimal amount, Long saleId, String paymentMethod, LocalDate dueDate, String note,
+                                     Long cashSessionId) {
         Actor actor = currentActor();
         CreditMovement movement = new CreditMovement();
         movement.setStoreId(storeId);
@@ -231,6 +245,7 @@ public class CreditServiceImpl implements CreditFacade {
         movement.setPaymentMethod(paymentMethod);
         movement.setDueDate(dueDate);
         movement.setNote(note);
+        movement.setCashSessionId(cashSessionId);
         movement.setUserId(actor.userId());
         movement.setUsername(actor.username());
         return movementMapper.toDto(movementRepository.save(movement));

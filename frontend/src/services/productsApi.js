@@ -27,6 +27,14 @@ export async function getAllProductsApi(active = true, pageSize = 200) {
   return all;
 }
 
+/**
+ * Catálogo activo para pantallas que solo dibujan, buscan o cuentan (POS, alerta de stock bajo): una sola petición
+ * liviana, sin paginar y sin costos ni descripciones. Para editar productos use `getAllProductsApi`.
+ */
+export async function getPosCatalogApi() {
+  return await fetchApi('/products/pos');
+}
+
 export async function getProductApi(id) {
   return await fetchApi(`/products/${id}`);
 }
@@ -83,6 +91,27 @@ export async function updateProductLotApi(productId, lotId, { expirationDate, lo
 
 export async function deleteProductLotApi(productId, lotId) {
   return await fetchApi(`/products/${productId}/lots/${lotId}`, { method: 'DELETE' });
+}
+
+// Presentaciones de un producto (paquetes): { id, name, unitsPerPresentation, salePrice, barcode, unitMeasureCode, active }.
+// El stock sigue contándose en unidades sueltas; la presentación solo trae su factor, su precio y su código.
+export async function getProductPresentationsApi(productId) {
+  return await fetchApi(`/products/${productId}/presentations`);
+}
+
+export async function createProductPresentationApi(productId, command) {
+  return await fetchApi(`/products/${productId}/presentations`, { method: 'POST', body: JSON.stringify(command) });
+}
+
+export async function updateProductPresentationApi(productId, presentationId, command) {
+  return await fetchApi(`/products/${productId}/presentations/${presentationId}`, { method: 'PUT', body: JSON.stringify(command) });
+}
+
+export async function changeProductPresentationStatusApi(productId, presentationId, active) {
+  return await fetchApi(`/products/${productId}/presentations/${presentationId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ active }),
+  });
 }
 
 export async function changeProductStatusApi(id, active) {

@@ -56,4 +56,17 @@ public class SaleItem {
 
     @Column(name = "tax_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal taxAmount = BigDecimal.ZERO;
+
+    /** Presentación vendida (paquete...); null = unidad base. */
+    @Column(name = "presentation_id")
+    private Long presentationId;
+
+    /** Copia del nombre de la presentación al vender: renombrarla después no cambia el historial. */
+    @Column(name = "presentation_name", length = 60)
+    private String presentationName;
+
+    /** Unidades base que descontó esta línea (cantidad × unidades por presentación); el stock y los reportes se miden en unidades. */
+    @Column(nullable = false)
+    @org.hibernate.annotations.ColumnDefault("1")
+    private int units = 1;
 }

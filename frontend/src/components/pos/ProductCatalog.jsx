@@ -1,20 +1,27 @@
-import React from 'react';
+import React, { memo, useCallback, useEffect, useRef } from 'react';
 import { Search, Package, Plus, ScanLine, Sparkles } from 'lucide-react';
 import { cartKey, isService } from '../../utils/cartItem';
+import { describeStock } from '../../utils/stockCheck';
 
-function ProductCard({ product, onAdd }) {
+const ProductCard = memo(function ProductCard({ product, onAdd }) {
   const service = isService(product);
   const stockVal = product.quantityAvailable ?? product.stock ?? 0;
   const isLowStock = !service && stockVal <= (product.minStock || 5);
   const isOut = !service && stockVal <= 0;
   const priceVal = product.salePrice || product.price || 0;
+  const presentations = product.presentations ?? [];
+  const stockReading = service ? null : describeStock(stockVal, presentations);
 
   return (
+    <div
+      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 260px' }}
+      className={`flex flex-col rounded-2xl bg-card border border-line hover:border-ink ${isOut ? 'opacity-60' : ''}`}
+    >
     <button
       onClick={() => !isOut && onAdd(product)}
       disabled={isOut}
-      className={`group relative flex flex-col justify-between text-left p-3 rounded-2xl bg-card border border-line hover:border-ink transition-all duration-150 shadow-[0_2px_12px_rgba(0,0,0,0.02)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.05)] active:scale-[0.98] ${
-        isOut ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+      className={`group relative flex flex-1 flex-col justify-between text-left p-3 active:scale-[0.98] ${
+        isOut ? 'cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
       <div className="w-full aspect-square rounded-xl overflow-hidden bg-page mb-2 relative">
@@ -22,7 +29,9 @@ function ProductCard({ product, onAdd }) {
           <img
             src={product.imageUrl}
             alt={product.name}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
@@ -40,7 +49,7 @@ function ProductCard({ product, onAdd }) {
           ) : isLowStock ? (
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-500 text-white shadow-sm">Stock: {stockVal}</span>
           ) : (
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-white/90 dark:bg-black/60 backdrop-blur-sm text-ink shadow-xs">
+            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-white/90 dark:bg-black/60 text-ink shadow-xs">
               Stock: {stockVal}
             </span>
           )}
@@ -48,7 +57,7 @@ function ProductCard({ product, onAdd }) {
 
         {product.categoryName && (
           <div className="absolute bottom-1.5 left-1.5">
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-[#0A0A0A]/80 text-white backdrop-blur-sm">
+            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-[#0A0A0A]/80 text-white">
               {product.categoryName}
             </span>
           </div>
@@ -71,10 +80,35 @@ function ProductCard({ product, onAdd }) {
             <Plus className="w-3.5 h-3.5" />
           </div>
         </div>
+        {stockReading && (
+          <p className="mt-1 text-[10px] font-medium text-ink-muted">
+            {stockReading.packs} × {stockReading.name}{stockReading.loose > 0 ? ` + ${stockReading.loose} sueltas` : ''}
+          </p>
+        )}
       </div>
     </button>
+    {presentations.length > 0 && (
+      <div className="flex flex-col gap-1 px-3 pb-3">
+        {presentations.map((presentation) => {
+          const unavailable = stockVal < presentation.unitsPerPresentation;
+          return (
+            <button
+              key={presentation.id}
+              type="button"
+              disabled={unavailable}
+              onClick={() => onAdd(product, presentation)}
+              className="flex items-center justify-between gap-2 rounded-xl border border-line px-2.5 py-1.5 text-left text-[11px] font-bold text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              <span className="truncate">{presentation.name}</span>
+              <span className="font-mono shrink-0">${presentation.salePrice.toLocaleString('es-CO')}</span>
+            </button>
+          );
+        })}
+      </div>
+    )}
+    </div>
   );
-}
+});
 
 /** Columna izquierda del POS: buscador / lector de códigos, chips de categoría y grilla de productos. */
 export default function ProductCatalog({
@@ -82,6 +116,11 @@ export default function ProductCatalog({
   categories, selectedCategory, onSelectCategory,
   products, loading, onAdd, onOpenScanner,
 }) {
+  // `onAdd` cambia con cada cambio del ticket; las tarjetas reciben una función estable para no redibujarse.
+  const onAddRef = useRef(onAdd);
+  useEffect(() => { onAddRef.current = onAdd; }, [onAdd]);
+  const stableOnAdd = useCallback((product, presentation) => onAddRef.current(product, presentation), []);
+
   return (
     <div className="flex flex-col gap-4 lg:h-full lg:overflow-hidden lg:pt-8 lg:pl-8 lg:pr-4">
       <div className="flex gap-2 shrink-0">
@@ -144,7 +183,7 @@ export default function ProductCatalog({
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-            {products.map(product => <ProductCard key={cartKey(product)} product={product} onAdd={onAdd} />)}
+            {products.map(product => <ProductCard key={cartKey(product)} product={product} onAdd={stableOnAdd} />)}
           </div>
         )}
       </div>

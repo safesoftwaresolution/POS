@@ -93,7 +93,7 @@ public class ReportDaoJdbc implements ReportDao {
             SELECT
                 p.id AS productId,
                 p.name AS productName,
-                COALESCE(SUM(si.quantity), 0) AS quantitySold
+                COALESCE(SUM(si.units), 0) AS quantitySold
             FROM sale_items si
             JOIN sales s ON s.id = si.sale_id
             JOIN products p ON p.id = si.product_id
@@ -182,7 +182,7 @@ public class ReportDaoJdbc implements ReportDao {
             SELECT
                 p.id AS productId,
                 p.name AS productName,
-                COALESCE(SUM((p.sale_price - p.purchase_price) * si.quantity), 0) AS profitAmount
+                COALESCE(SUM((p.sale_price - p.purchase_price) * si.units), 0) AS profitAmount
             FROM sale_items si
             JOIN sales s ON s.id = si.sale_id
             JOIN products p ON p.id = si.product_id

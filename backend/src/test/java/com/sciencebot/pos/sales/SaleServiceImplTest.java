@@ -71,6 +71,9 @@ class SaleServiceImplTest {
     private UserFacade userFacade;
 
     @Mock
+    private com.sciencebot.pos.cashregister.CashRegisterFacade cashRegisterFacade;
+
+    @Mock
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
@@ -412,6 +415,7 @@ class SaleServiceImplTest {
         item.setSale(sale);
         item.setProductId(1L);
         item.setQuantity(quantity);
+        item.setUnits(quantity);
         item.setUnitPrice(unitPrice);
         return item;
     }

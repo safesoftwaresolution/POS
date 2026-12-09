@@ -15,6 +15,21 @@ public interface ProductFacade {
     void deleteProduct(Long id);
     Page<ProductDto> searchProducts(String search, Long categoryId, Boolean active, Pageable pageable);
 
+    /** Presentaciones (paquete, unidad...) del producto; el stock sigue contándose en unidades base. */
+    List<PresentationDto> listPresentations(Long productId);
+
+    /** Una presentación ACTIVA del producto en el local actual; vacío si no existe, está inactiva o es de otro producto. */
+    Optional<PresentationDto> findActivePresentation(Long productId, Long presentationId);
+
+    PresentationDto createPresentation(Long productId, SavePresentationCommand command);
+
+    PresentationDto updatePresentation(Long productId, Long presentationId, SavePresentationCommand command);
+
+    void changePresentationStatus(Long productId, Long presentationId, boolean active);
+
+    /** Catálogo activo del local actual para la pantalla de ventas: una sola consulta, sin paginar y solo con lo que el POS usa. */
+    List<PosProductDto> listForPos();
+
     /** Productos del local actual (activos o no) cuyo código interno está en la lista. Coincidencia exacta. */
     List<ProductDto> findByInternalCodes(Collection<String> internalCodes);
 

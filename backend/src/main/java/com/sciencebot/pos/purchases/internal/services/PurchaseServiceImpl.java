@@ -7,6 +7,7 @@ import com.sciencebot.pos.purchases.internal.entities.PurchaseItem;
 import com.sciencebot.pos.purchases.internal.repositories.PurchaseRepository;
 import com.sciencebot.pos.purchases.internal.mappers.PurchaseMapper;
 import com.sciencebot.pos.inventory.InventoryFacade;
+import com.sciencebot.pos.products.PresentationDto;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.suppliers.SupplierFacade;
 import com.sciencebot.pos.suppliers.SupplierDto;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -121,13 +123,31 @@ public class PurchaseServiceImpl implements PurchaseFacade {
             productFacade.getById(itemCommand.productId())
                     .orElseThrow(() -> new EntityNotFoundException("Producto no encontrado con ID: " + itemCommand.productId()));
 
+            // By presentation: quantity is in packs and unitCost is the cost of one pack; the stock takes loose units and
+            // the product's purchase price stays per loose unit (RN-PRES-006).
+            PresentationDto presentation = null;
+            int units = itemCommand.quantity();
+            BigDecimal costPerUnit = itemCommand.unitCost();
+            if (itemCommand.presentationId() != null) {
+                presentation = productFacade.findActivePresentation(itemCommand.productId(), itemCommand.presentationId())
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "La presentación " + itemCommand.presentationId() + " no existe o está inactiva para este producto"));
+                try {
+                    units = Math.multiplyExact(itemCommand.quantity(), presentation.unitsPerPresentation());
+                } catch (ArithmeticException e) {
+                    throw new IllegalArgumentException("La cantidad de presentaciones es demasiado grande");
+                }
+                costPerUnit = itemCommand.unitCost()
+                        .divide(BigDecimal.valueOf(presentation.unitsPerPresentation()), 2, RoundingMode.HALF_UP);
+            }
+
             // Update product purchase price (RN-PUR-002)
-            productFacade.updatePurchasePrice(itemCommand.productId(), itemCommand.unitCost());
+            productFacade.updatePurchasePrice(itemCommand.productId(), costPerUnit);
 
             // Register movement in Inventory module (incrementa stock internamente)
             String movementReason = "Compra registrada " + (command.invoiceNumber() != null ? "Factura: " + command.invoiceNumber() : "");
             // Con expirationDate la entrada guarda también el lote (misma transacción: si falla, no queda stock subido).
-            inventoryFacade.registerMovement(itemCommand.productId(), "COMPRA", itemCommand.quantity(), movementReason,
+            inventoryFacade.registerMovement(itemCommand.productId(), "COMPRA", units, movementReason,
                     itemCommand.expirationDate(), itemCommand.lotCode());
 
             BigDecimal subtotal = itemCommand.unitCost().multiply(BigDecimal.valueOf(itemCommand.quantity()));
@@ -139,6 +159,11 @@ public class PurchaseServiceImpl implements PurchaseFacade {
             purchaseItem.setQuantity(itemCommand.quantity());
             purchaseItem.setUnitCost(itemCommand.unitCost());
             purchaseItem.setSubtotal(subtotal);
+            purchaseItem.setUnits(units);
+            if (presentation != null) {
+                purchaseItem.setPresentationId(presentation.id());
+                purchaseItem.setPresentationName(presentation.name());
+            }
             items.add(purchaseItem);
         }
 

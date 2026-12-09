@@ -29,7 +29,7 @@ import {
 import useAuth from '../../hooks/useAuth';
 import useStoreTemplate from '../../hooks/useStoreTemplate';
 import useTheme from '../../hooks/useTheme';
-import { getAllProductsApi } from '../../services/productsApi';
+import { getPosCatalogApi } from '../../services/productsApi';
 import useLoad from '../../hooks/useLoad';
 import asList from '../../utils/asList';
 import { ROLE_LABELS } from '../../constants/roles';
@@ -49,7 +49,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
     async () => {
       // La alerta de stock bajo es para quien repone inventario; el vendedor no la ve.
       if (user?.role === 'SELLER') return 0;
-      const products = await asList(getAllProductsApi());
+      const products = await asList(getPosCatalogApi());
       return products.filter((p) => (p.quantityAvailable ?? p.stock ?? 0) <= (p.minStock || 5)).length;
     },
     [user?.role],
@@ -75,7 +75,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
         { path: '/pos', label: 'Punto de Venta', icon: ShoppingCart },
         ...(features.appointments ? [{ path: '/appointments', label: 'Citas', icon: CalendarDays }] : []),
         { path: '/sales', label: 'Ventas', icon: Receipt },
-        ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/cash', label: 'Caja', icon: Wallet }] : []),
+        { path: '/cash', label: 'Caja', icon: Wallet },
         ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/finance', label: 'Finanzas', icon: PiggyBank }] : []),
         { path: '/products', label: 'Productos', icon: Tag },
         { path: '/services', label: 'Servicios', icon: Sparkles },

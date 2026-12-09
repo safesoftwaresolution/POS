@@ -1,0 +1,47 @@
+import { fetchApi } from './http';
+
+/** Turnos de caja: cada usuario abre la suya con un fondo inicial y la cierra contando el efectivo. */
+export async function openCashSessionApi(openingFloat) {
+  return await fetchApi('/cash-sessions/open', { method: 'POST', body: JSON.stringify({ openingFloat }) });
+}
+
+/** La caja abierta del usuario con lo que va en este momento; `null` si no tiene una abierta. */
+export async function getCurrentCashSessionApi() {
+  try {
+    return await fetchApi('/cash-sessions/current');
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
+}
+
+export async function closeCashSessionApi(id, { countedCash, note }) {
+  return await fetchApi(`/cash-sessions/${id}/close`, {
+    method: 'POST',
+    body: JSON.stringify({ countedCash, note: note || null }),
+  });
+}
+
+// Solo ADMINISTRATOR: cierra la caja que otro usuario dejó abierta. La nota es obligatoria.
+export async function forceCloseCashSessionApi(id, { countedCash, note }) {
+  return await fetchApi(`/cash-sessions/${id}/force-close`, {
+    method: 'POST',
+    body: JSON.stringify({ countedCash, note }),
+  });
+}
+
+/** Turnos paginados (un vendedor solo recibe los suyos). */
+export async function listCashSessionsApi({ dateFrom, dateTo, userId, status, page = 0, size = 20 } = {}) {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (dateFrom) params.set('dateFrom', dateFrom);
+  if (dateTo) params.set('dateTo', dateTo);
+  if (userId) params.set('userId', String(userId));
+  if (status) params.set('status', status);
+  return await fetchApi(`/cash-sessions?${params.toString()}`);
+}
+
+// Solo ADMINISTRATOR y SUPERVISOR.
+export async function getCashSummaryApi(dateFrom, dateTo) {
+  const params = new URLSearchParams({ dateFrom, dateTo });
+  return await fetchApi(`/cash-sessions/summary?${params.toString()}`);
+}

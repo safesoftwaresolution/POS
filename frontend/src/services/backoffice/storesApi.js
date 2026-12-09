@@ -137,3 +137,15 @@ export async function updateBackofficeStoreCategoryApi(id, name, description = '
 export async function deleteBackofficeStoreCategoryApi(id) {
   return await fetchApi(`/backoffice/store-categories/${id}`, { method: 'DELETE' });
 }
+
+// Caja obligatoria por tienda: con ella, nadie vende sin abrir antes su turno de caja (solo SUPER_ADMIN).
+export async function getStoreCashRegisterApi(storeId) {
+  return await fetchApi(`/backoffice/stores/${storeId}/cash-register`);
+}
+
+export async function setStoreCashRegisterApi(storeId, required) {
+  return await fetchApi(`/backoffice/stores/${storeId}/cash-register`, {
+    method: 'PUT',
+    body: JSON.stringify({ required }),
+  });
+}

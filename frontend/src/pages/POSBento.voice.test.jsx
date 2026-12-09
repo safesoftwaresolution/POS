@@ -2,13 +2,13 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import POSBento from './POSBento';
-import { getAllProductsApi } from '../services/productsApi';
+import { getPosCatalogApi } from '../services/productsApi';
 import { getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
 import { getBillingSummaryApi } from '../services/billingApi';
 import { agentTurnApi } from '../services/voiceSalesApi';
 
-vi.mock('../services/productsApi', () => ({ getAllProductsApi: vi.fn() }));
+vi.mock('../services/productsApi', () => ({ getPosCatalogApi: vi.fn() }));
 vi.mock('../services/servicesApi', () => ({ getServicesApi: vi.fn(async () => []) }));
 vi.mock('../services/customersApi', () => ({ getCustomersApi: vi.fn() }));
 vi.mock('../services/categoriesApi', () => ({ getCategoriesApi: vi.fn(async () => []) }));
@@ -42,7 +42,7 @@ const turn = (ticketOverrides = {}) => ({
 });
 
 beforeEach(() => {
-  vi.mocked(getAllProductsApi).mockResolvedValue([CAFE]);
+  vi.mocked(getPosCatalogApi).mockResolvedValue([CAFE]);
   vi.mocked(getCustomersApi).mockResolvedValue([GENERAL, LUIS]);
   vi.mocked(getBillingSummaryApi).mockResolvedValue({ active: true }); // la tienda SÍ factura electrónicamente
   vi.mocked(createSaleApi).mockResolvedValue({ id: 99, invoiceNumber: 'V-99' });

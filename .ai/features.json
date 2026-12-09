@@ -513,6 +513,35 @@
       "status": "in_progress",
       "assigned_to": "implementer",
       "notes": "Implementado inline por el Leader; pendiente revisión del Reviewer y commits con OK del usuario. Rama feat/store-brochures. Migración V56."
+    },
+    {
+      "id": "FEAT-039",
+      "title": "Turnos de caja por usuario con consolidado del local",
+      "description": "Pedido del usuario: \"el vendedor abre una caja y esa caja está para ese vendedor\"; \"otro vendedor ... abra otra caja\"; \"el administrador sí pueda ver el consolidado total\"; \"perdon que si vea el consolidado\" (el supervisor también). Spec: backend/docs/modules/cashregister/spec.md. Registro de la tarea: odd/tasks/cashregister.md.",
+      "acceptance_criteria": [
+        "Cada usuario abre su propio turno con fondo inicial; solo uno abierto por usuario y dos vendedores del mismo local pueden tener el suyo a la vez",
+        "Ventas, abonos de fiado en efectivo y devoluciones en efectivo se vinculan al turno de quien opera; con el requisito apagado (por defecto) el sistema se comporta como antes",
+        "Cerrar congela esperado, contado y diferencia; toda diferencia exige nota; una venta concurrente con el cierre nunca queda fuera del efectivo congelado",
+        "ADMINISTRATOR y SUPERVISOR ven turnos y consolidado; SELLER solo los suyos; SUPER_ADMIN activa el requisito por tienda",
+        "Backend y frontend en verde"
+      ],
+      "status": "in_progress",
+      "assigned_to": "implementer",
+      "notes": "Fase 1 implementada inline por el Leader; pendiente revisión del Reviewer y commits con OK del usuario. Migración V57. Fuera de alcance: ingresos/egresos manuales de finance (fase 2) y modo offline."
+    },
+    {
+      "id": "FEAT-040",
+      "title": "Presentaciones de producto: paquete y unidad con un solo stock",
+      "description": "Pedido del usuario: \"se vende el paquete que vienen 20 y tambien se vende indiviudal ... son el mismo producto\"; \"Abro y vendo sueltos\". Spec: backend/docs/modules/products/presentations.md. Registro de la tarea: odd/tasks/product-presentations.md.",
+      "acceptance_criteria": [
+        "El stock es un solo contador en unidades sueltas; vender un paquete descuenta cantidad x unidades con el mismo UPDATE atomico (sin sobreventa)",
+        "El precio y las unidades por presentacion salen del servidor; la devolucion repone las unidades sueltas",
+        "Los reportes de unidades vendidas usan sale_items.units; un producto sin presentaciones se comporta como antes",
+        "Backend en verde (fase 1: V58, ventas, devoluciones, reportes)"
+      ],
+      "status": "in_progress",
+      "assigned_to": "implementer",
+      "notes": "Fase 1 implementada. Pendientes: fase 2 (compras por presentacion V59 y linea DIAN, codigo de unidad del paquete por validar con Alegra) y fase 3 (POS)."
     }
   ]
 }

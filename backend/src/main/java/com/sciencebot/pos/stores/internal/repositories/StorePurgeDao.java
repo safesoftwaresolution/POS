@@ -114,6 +114,7 @@ public class StorePurgeDao {
         delete("DELETE FROM purchases WHERE store_id = :storeId", storeId);
         // Antes que productos y proveedores, a los que apuntan las equivalencias.
         delete("DELETE FROM purchase_line_aliases WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_presentations WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
         delete("DELETE FROM products WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_subcategories WHERE store_id = :storeId", storeId);

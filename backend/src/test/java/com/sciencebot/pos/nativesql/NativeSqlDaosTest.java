@@ -356,8 +356,8 @@ class NativeSqlDaosTest {
                 + "store_id, created_at) VALUES (:n, :c, 10, 10, 0, :u, :s, CURRENT_TIMESTAMP)")
                 .param("n", tag).param("c", customer).param("u", userId).param("s", storeId).update();
         long sale = jdbc.sql("SELECT id FROM sales WHERE invoice_number = :n").param("n", tag).query(Long.class).single();
-        jdbc.sql("INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, subtotal) "
-                + "VALUES (:sale, :p, 1, 10, 10)").param("sale", sale).param("p", product).update();
+        jdbc.sql("INSERT INTO sale_items (sale_id, product_id, quantity, units, unit_price, subtotal) "
+                + "VALUES (:sale, :p, 1, 1, 10, 10)").param("sale", sale).param("p", product).update();
         return sale;
     }
 

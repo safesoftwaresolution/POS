@@ -36,6 +36,9 @@
 - **Las salidas manuales no permiten elegir el lote** (decisión 2026-10-25): *Mover stock → Salida* siempre descuenta del que vence primero, igual que una venta. Si se necesita sacar unidades de un lote concreto, el selector de lote en la salida quedó descartado por ahora.
 - **Límites**: si se vende en otro orden, el reparto por lote puede diferir de la realidad; una entrada sin fecha en un producto que ya tiene lotes deja esas unidades sin fecha (por eso la pantalla pide la fecha en cada entrada de un producto que ya vence); la consolidación usa el stock que lee en ese instante, así que una venta concurrente justo entre la lectura y el movimiento puede mover unas pocas unidades entre lotes; la importación por Excel no crea lotes.
 
+## Presentaciones (paquete y unidad)
+Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un solo stock contado en unidades sueltas. Reglas, API (`/products/{id}/presentations`) y fases en `presentations.md`.
+
 ## Requerimientos Funcionales
 
 ### RF-PROD-001 — Crear Producto

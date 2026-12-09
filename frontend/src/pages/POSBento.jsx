@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { ShoppingCart } from 'lucide-react';
-import { getAllProductsApi } from '../services/productsApi';
+import { getPosCatalogApi } from '../services/productsApi';
 import { getServicesApi } from '../services/servicesApi';
 import { getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
@@ -11,6 +11,7 @@ import ProductCatalog from '../components/pos/ProductCatalog';
 import VoiceAssistantBar from '../components/pos/VoiceAssistantBar';
 import AgentConfirmation from '../components/pos/AgentConfirmation';
 import CartPanel from '../components/pos/CartPanel';
+import CashSessionBar from '../components/pos/CashSessionBar';
 // zxing pesa ~480 kB: solo se descarga al abrir la cámara.
 const LazyBarcodeScanner = lazy(() => import('../components/scanner/BarcodeScanner'));
 function BarcodeScanner(props) {
@@ -24,27 +25,36 @@ import useLoad from '../hooks/useLoad';
 import useVoiceAgent from '../hooks/useVoiceAgent';
 import asList from '../utils/asList';
 import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
-import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, toSaleLine } from '../utils/cartItem';
+import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, presentationLine, productKey, toSaleLine, unitsPerLine } from '../utils/cartItem';
 import { defaultCreditDueDate } from '../utils/credit';
+import { stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
+import reuseUnchanged from '../utils/reuseUnchanged';
+import applyStockEvent from '../utils/applyStockEvent';
+import useStockStream from '../hooks/useStockStream';
 
 export default function POSBento() {
   const { notify } = useModal();
   // Stock y precios se refrescan solos sin tocar el carrito ni el cliente elegido.
   // El catálogo del POS junta productos y servicios activos; un fallo al listar servicios no frena la venta de productos.
-  const { data: productsList, loading: productsLoading, reload: reloadProducts } = useLoad(
-    async () => {
+  const { data: productsList, loading: productsLoading, reload: reloadProducts, setData: setProductsList } = useLoad(
+    async (previous) => {
       const [products, services] = await Promise.all([
-        asList(getAllProductsApi()),
+        asList(getPosCatalogApi()),
         asList(getServicesApi()).catch(() => []),
       ]);
-      return [
+      // Los ítems que no cambiaron conservan su objeto, así sus tarjetas no se vuelven a dibujar en cada refresco.
+      return reuseUnchanged(previous, [
         ...products.map((p) => ({ ...p, itemType: ITEM_PRODUCT })),
         ...services.map((s) => ({ ...s, itemType: ITEM_SERVICE })),
-      ];
+      ], cartKey);
     },
     [],
-    { initial: [], autoRefresh: true },
+    { initial: [], autoRefresh: 30000 },
   );
+  // Stock en vivo: cada venta, compra o devolución de cualquier terminal del local llega aquí y cambia solo ese ítem.
+  const onStockEvent = useCallback((event) => setProductsList((current) => applyStockEvent(current, event)), [setProductsList]);
+  const onStockResync = useCallback(() => reloadProducts(), [reloadProducts]);
+  useStockStream(onStockEvent, onStockResync);
   const { data: customersList, loading: customersLoading, reload: reloadCustomers, setData: setCustomersList } = useLoad(
     () => asList(getCustomersApi()),
     [],
@@ -140,7 +150,10 @@ export default function POSBento() {
   }, [focusBarcodeInput]);
 
   // Atajo [F4]: abre el cobro cuando hay algo en el ticket y no hay otro modal abierto.
-  const canOpenCheckout = cart.length > 0 && !showCheckoutModal && !saleCompleted;
+  // Stock vivo: si otra venta bajó las existencias, la línea se marca y no se deja cobrar hasta ajustarla.
+  const shortages = useMemo(() => stockShortages(cart, productsList), [cart, productsList]);
+  const hasShortage = Object.keys(shortages).length > 0;
+  const canOpenCheckout = cart.length > 0 && !hasShortage && !showCheckoutModal && !saleCompleted;
   useEffect(() => {
     if (!canOpenCheckout) return undefined;
     const onKeyDown = (e) => {
@@ -160,23 +173,33 @@ export default function POSBento() {
     return matchesCategory && matchesSearch;
   });
 
-  // Un servicio no tiene existencias: no se limita su cantidad ni se bloquea por stock.
-  const addToCart = (product) => {
+  // Un servicio no tiene existencias: no se limita su cantidad ni se bloquea por stock. Con `presentation` se agrega el
+  // paquete: es otra línea del ticket, pero descuenta del mismo stock del producto (en unidades sueltas).
+  const addToCart = useCallback((product, presentation = null) => {
     const service = isService(product);
-    const stockVal = service ? Infinity : (product.quantityAvailable ?? product.stock ?? 0);
-    if (stockVal <= 0) return;
+    const stockVal = service ? Infinity : stockOf(product);
+    const factor = presentation?.unitsPerPresentation ?? 1;
+    if (stockVal <= 0) {
+      pushScanToast('error', `${product.name}: sin stock disponible`);
+      return;
+    }
+    const heldUnits = service ? 0 : unitsInCart(cart, productKey(product));
+    if (heldUnits + factor > stockVal) {
+      pushScanToast('error', `${product.name}${presentation ? ` — ${presentation.name}` : ''}: solo quedan ${Math.max(stockVal - heldUnits, 0)} unidades`);
+      return;
+    }
 
+    const line = presentation ? presentationLine(product, presentation) : product;
     setCart(prev => {
-      const key = cartKey(product);
+      const key = cartKey(line);
       const existing = prev.find(item => cartKey(item) === key);
       if (existing) {
-        if (existing.quantity >= stockVal) return prev;
         return prev.map(item => cartKey(item) === key ? { ...item, quantity: item.quantity + 1 } : item);
       }
-      const priceVal = product.salePrice || product.price || 0;
-      return [...prev, { ...product, price: priceVal, stock: stockVal, quantity: 1 }];
+      const priceVal = line.salePrice || line.price || 0;
+      return [...prev, { ...line, price: presentation ? presentation.salePrice : priceVal, stock: stockVal, quantity: 1 }];
     });
-  };
+  }, [cart, pushScanToast]);
 
   // Escaneo dinámico: el lector envía el código y un Enter muy rápido. Si hace match exacto
   // contra un producto cargado, se agrega directo al carrito sin que el usuario tenga que
@@ -186,22 +209,29 @@ export default function POSBento() {
     if (!code) return { ok: false, message: '' };
 
     // Los servicios no tienen código de barras: se escanean por su código (SRV-…).
-    const product = productsList.find(p => !isService(p) && p.barcode === code) ||
-      productsList.find(p => (p.internalCode || p.code) && (p.internalCode || p.code).toLowerCase() === code.toLowerCase());
+    let presentation = null;
+    let product = productsList.find(p => !isService(p) && p.barcode === code);
+    if (!product) {
+      // El código de barras de un paquete lleva al mismo producto, vendido en esa presentación.
+      product = productsList.find(p => p.presentations?.some(pr => pr.barcode === code));
+      presentation = product?.presentations.find(pr => pr.barcode === code) ?? null;
+    }
+    product = product || productsList.find(p => (p.internalCode || p.code) && (p.internalCode || p.code).toLowerCase() === code.toLowerCase());
 
     let result;
     if (!product) {
       result = { ok: false, message: `Código no encontrado: ${code}` };
     } else {
-      const stockVal = isService(product) ? Infinity : (product.quantityAvailable ?? product.stock ?? 0);
-      const inCart = cart.find(item => cartKey(item) === cartKey(product))?.quantity ?? 0;
+      const stockVal = isService(product) ? Infinity : stockOf(product);
+      const label = presentation ? `${product.name} — ${presentation.name}` : product.name;
+      const heldUnits = isService(product) ? 0 : unitsInCart(cart, productKey(product));
       if (stockVal <= 0) {
-        result = { ok: false, message: `${product.name}: sin stock disponible` };
-      } else if (inCart >= stockVal) {
-        result = { ok: false, message: `${product.name}: ya tienes todo el stock en el carrito` };
+        result = { ok: false, message: `${label}: sin stock disponible` };
+      } else if (heldUnits + (presentation?.unitsPerPresentation ?? 1) > stockVal) {
+        result = { ok: false, message: `${label}: ya tienes todo el stock en el carrito` };
       } else {
-        addToCart(product);
-        result = { ok: true, message: `${product.name} agregado al carrito` };
+        addToCart(product, presentation);
+        result = { ok: true, message: `${label} agregado al carrito` };
       }
     }
 
@@ -209,7 +239,7 @@ export default function POSBento() {
     pushScanToast(result.ok ? 'success' : 'error', result.message);
     setSearchQuery('');
     return result;
-  }, [productsList, cart, playScanTone, pushScanToast]);
+  }, [productsList, cart, addToCart, playScanTone, pushScanToast]);
 
   const handleBarcodeInputKeyDown = (e) => {
     if (e.key === 'Enter') {
@@ -219,6 +249,16 @@ export default function POSBento() {
   };
 
   const updateQuantity = (key, delta) => {
+    if (delta > 0) {
+      const line = cart.find(item => cartKey(item) === key);
+      const live = line && productsList.find(p => productKey(p) === productKey(line));
+      const limit = line && (isService(line) ? Infinity : stockOf(live ?? { quantityAvailable: 0 }));
+      // El tope es del producto entero: sus paquetes y sus unidades sueltas salen del mismo stock.
+      if (line && unitsInCart(cart, productKey(line)) + delta * unitsPerLine(line) > limit) {
+        pushScanToast('error', `${line.name}: solo hay ${limit} unidades en stock`);
+        return;
+      }
+    }
     setCart(prev => prev.map(item => {
       if (cartKey(item) === key) {
         const newQty = item.quantity + delta;
@@ -266,7 +306,7 @@ export default function POSBento() {
   // `electronic` decide si se pide factura electrónica: el cobro normal usa lo que eligió el cajero en el cobro;
   // la confirmación del asistente pasa `false` (una factura por voz es una venta normal, sin DIAN).
   const handleCompleteSale = async ({ electronic = issueDian && dianAvailable } = {}) => {
-    if (cashNumber < total) return;
+    if (cashNumber < total || hasShortage) return;
     if (isSubmittingSale) return; // Evita reenvíos por doble clic mientras hay uno en curso.
 
     const saleCommand = {
@@ -290,6 +330,7 @@ export default function POSBento() {
       result = await createSaleApi(saleCommand, saleIdempotencyKeyRef.current);
     } catch (e) {
       notify('Error registrando la venta: ' + e.message);
+      reloadProducts(); // Si falló por stock, el catálogo se actualiza y las líneas afectadas se marcan.
       return;
     } finally {
       setIsSubmittingSale(false);
@@ -353,6 +394,7 @@ export default function POSBento() {
   return (
     <div className="relative">
       <ScanToasts toasts={scanToasts} />
+      <CashSessionBar />
 
       {/* Escáner incrustado arriba: queda fijo mientras se desplaza el catálogo y se cierra con la X.
           Con el ticket abierto pasa a mostrarse dentro del ticket (una sola cámara a la vez). */}
@@ -388,6 +430,7 @@ export default function POSBento() {
 
         <CartPanel
           cart={cart}
+          shortages={shortages}
           customers={customersList}
           selectedCustomer={selectedCustomer}
           onSelectCustomer={setSelectedCustomer}

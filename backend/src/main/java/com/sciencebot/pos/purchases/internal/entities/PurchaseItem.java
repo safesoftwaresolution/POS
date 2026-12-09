@@ -2,6 +2,7 @@ package com.sciencebot.pos.purchases.internal.entities;
 
 import jakarta.persistence.*;
 import lombok.Getter;
+import org.hibernate.annotations.ColumnDefault;
 import lombok.Setter;
 import java.math.BigDecimal;
 
@@ -30,4 +31,15 @@ public class PurchaseItem {
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
+
+    @Column(name = "presentation_id")
+    private Long presentationId;
+
+    @Column(name = "presentation_name", length = 60)
+    private String presentationName;
+
+    /** Loose units that entered the stock: quantity x units of the presentation (equal to quantity for a base unit). */
+    @Column(nullable = false)
+    @ColumnDefault("1")
+    private int units = 1;
 }

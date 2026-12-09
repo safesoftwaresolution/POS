@@ -57,6 +57,8 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     private final SubcategoryFacade subcategoryFacade;
     private final ProductMapper productMapper;
     private final StorageFacade storageFacade;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final PresentationService presentations;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -64,13 +66,17 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             @org.springframework.context.annotation.Lazy CategoryFacade categoryFacade,
             @org.springframework.context.annotation.Lazy SubcategoryFacade subcategoryFacade,
             ProductMapper productMapper,
-            StorageFacade storageFacade) {
+            StorageFacade storageFacade,
+            org.springframework.context.ApplicationEventPublisher events,
+            PresentationService presentations) {
         this.productRepository = productRepository;
         this.productLotRepository = productLotRepository;
         this.storageFacade = storageFacade;
         this.categoryFacade = categoryFacade;
         this.subcategoryFacade = subcategoryFacade;
         this.productMapper = productMapper;
+        this.events = events;
+        this.presentations = presentations;
     }
 
     @Override
@@ -92,7 +98,7 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
 
         if (command.barcode() != null && !command.barcode().isBlank()) {
             String cleanBarcode = command.barcode().trim();
-            if (productRepository.existsByStoreIdAndBarcode(storeId, cleanBarcode)) {
+            if (productRepository.existsByStoreIdAndBarcode(storeId, cleanBarcode) || presentations.barcodeInUse(storeId, cleanBarcode)) {
                 throw new IllegalArgumentException("Ya existe un producto con el código de barras: " + cleanBarcode);
             }
         }
@@ -152,7 +158,8 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         if (command.barcode() != null && !command.barcode().isBlank()) {
             String cleanBarcode = command.barcode().trim();
             if (!cleanBarcode.equals(product.getBarcode())
-                    && productRepository.existsByStoreIdAndBarcode(product.getStoreId(), cleanBarcode)) {
+                    && (productRepository.existsByStoreIdAndBarcode(product.getStoreId(), cleanBarcode)
+                    || presentations.barcodeInUse(product.getStoreId(), cleanBarcode))) {
                 throw new IllegalArgumentException("Ya existe un producto con el código de barras: " + cleanBarcode);
             }
         }
@@ -254,6 +261,44 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         Page<Product> page = productRepository.findAll(spec, pageable);
         Map<Long, LocalDate> nextExpirations = nextExpirations(page.getContent());
         return page.map(product -> productMapper.toDto(product, nextExpirations.get(product.getId())));
+    }
+
+    @Override
+    public List<PosProductDto> listForPos() {
+        Map<Long, String> categoryNames = categoryFacade.namesById();
+        Map<Long, List<PresentationDto>> presentationsByProduct = presentations.activeByProduct();
+        return productRepository.findByStoreIdAndActiveTrueOrderByName(requireCurrentStoreId()).stream()
+                .map(product -> productMapper.toPosDto(product, categoryNames,
+                        presentationsByProduct.getOrDefault(product.getId(), List.of())))
+                .toList();
+    }
+
+    @Override
+    public List<PresentationDto> listPresentations(Long productId) {
+        return presentations.list(productId);
+    }
+
+    @Override
+    public Optional<PresentationDto> findActivePresentation(Long productId, Long presentationId) {
+        return presentations.findActive(productId, presentationId);
+    }
+
+    @Override
+    @Transactional
+    public PresentationDto createPresentation(Long productId, SavePresentationCommand command) {
+        return presentations.create(productId, command);
+    }
+
+    @Override
+    @Transactional
+    public PresentationDto updatePresentation(Long productId, Long presentationId, SavePresentationCommand command) {
+        return presentations.update(productId, presentationId, command);
+    }
+
+    @Override
+    @Transactional
+    public void changePresentationStatus(Long productId, Long presentationId, boolean active) {
+        presentations.changeStatus(productId, presentationId, active);
     }
 
     @Override
@@ -574,7 +619,12 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
                     .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Producto no encontrado con ID: " + id));
             throw new IllegalArgumentException("No hay suficiente stock para el producto: " + product.getName());
         }
-        return productRepository.findStockById(id);
+        int stock = productRepository.findStockById(id);
+        Long eventStoreId = storeId != null ? storeId : productRepository.findById(id).map(Product::getStoreId).orElse(null);
+        if (eventStoreId != null) {
+            events.publishEvent(new StockChangedEvent(eventStoreId, id));
+        }
+        return stock;
     }
 
     @Override

@@ -1,5 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Wallet, RefreshCw, CheckCircle2, MinusCircle, PlusCircle, CreditCard, Users } from 'lucide-react';
+import MyCashCard from '../components/cash/MyCashCard';
+import CashSessionsList from '../components/cash/CashSessionsList';
+import CashSummaryCard from '../components/cash/CashSummaryCard';
+import useCashSession from '../hooks/useCashSession';
+import usePermissions from '../hooks/usePermissions';
 import { getCashClosingReportApi } from '../services/reportsApi';
 import useLoad from '../hooks/useLoad';
 import { Button, DateRangeFilter, MoneyInput, PageHeader } from '../components/ui';
@@ -7,15 +12,13 @@ import { LoadingRows, RankedList, SectionCard } from '../components/analytics/pa
 import sortedEntries from '../components/analytics/sortedEntries';
 import { dayEnd, dayStart, isoDaysAgo, money, paymentLabel } from '../utils/format';
 
-/** Caja: efectivo esperado del período, arqueo contra lo contado y desglose por cajero y método de pago. */
-export default function CashBento() {
-  const [dateFrom, setDateFrom] = useState(isoDaysAgo(0));
-  const [dateTo, setDateTo] = useState(isoDaysAgo(0));
+/** Cierre del período (solo administrador): efectivo esperado por ventas del rango, arqueo y desglose por cajero. */
+function PeriodClosing({ dateFrom, dateTo, reloadKey }) {
   const [countedCash, setCountedCash] = useState('');
 
   const { data: closing, loading, error, reload } = useLoad(
     () => getCashClosingReportApi(dayStart(dateFrom), dayEnd(dateTo)),
-    [dateFrom, dateTo],
+    [dateFrom, dateTo, reloadKey],
     { autoRefresh: true, errorMessage: 'No se pudo cargar el cierre de caja.' },
   );
 
@@ -28,14 +31,8 @@ export default function CashBento() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Caja"
-        subtitle="Efectivo esperado, arqueo y recaudo por cajero y método de pago"
-        actions={<Button size="sm" icon={RefreshCw} loading={loading} onClick={() => reload({ silent: false })}>Actualizar</Button>}
-      />
-
-      <div className="bento-card p-4">
-        <DateRangeFilter from={dateFrom} to={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
+      <div className="flex justify-end">
+        <Button size="sm" icon={RefreshCw} loading={loading} onClick={() => reload({ silent: false })}>Actualizar cierre</Button>
       </div>
 
       {error && <div className="p-3.5 rounded-2xl border border-red-200 bg-red-50 dark:bg-red-500/10 text-xs font-bold text-red-600">{error}</div>}
@@ -93,6 +90,36 @@ export default function CashBento() {
           {loading ? <LoadingRows /> : <RankedList entries={byMethod} />}
         </SectionCard>
       </div>
+    </div>
+  );
+}
+
+/** Caja: cada usuario abre y cierra la suya; el administrador y el supervisor ven los turnos y el consolidado del local. */
+export default function CashBento() {
+  const { isAdmin, isStoreManager } = usePermissions();
+  const [dateFrom, setDateFrom] = useState(isoDaysAgo(0));
+  const [dateTo, setDateTo] = useState(isoDaysAgo(0));
+  const [refreshKey, setRefreshKey] = useState(0);
+  const { session, loading, reload } = useCashSession();
+
+  const changed = () => { reload(); setRefreshKey((k) => k + 1); };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Caja"
+        subtitle="Tu turno de caja, los turnos del local y el recaudo por método de pago"
+      />
+
+      <MyCashCard session={session} loading={loading} onChanged={changed} />
+
+      <div className="bento-card p-4">
+        <DateRangeFilter from={dateFrom} to={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
+      </div>
+
+      {isStoreManager && <CashSummaryCard dateFrom={dayStart(dateFrom)} dateTo={dayEnd(dateTo)} refreshKey={refreshKey} />}
+      <CashSessionsList dateFrom={dayStart(dateFrom)} dateTo={dayEnd(dateTo)} refreshKey={refreshKey} onChanged={changed} />
+      {isAdmin && <PeriodClosing dateFrom={dateFrom} dateTo={dateTo} reloadKey={refreshKey} />}
     </div>
   );
 }

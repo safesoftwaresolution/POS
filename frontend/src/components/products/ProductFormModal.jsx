@@ -7,6 +7,7 @@ function BarcodeScanner(props) {
   return <Suspense fallback={null}><LazyBarcodeScanner {...props} /></Suspense>;
 }
 import ProductLotsSection from './ProductLotsSection';
+import ProductPresentationsSection from './ProductPresentationsSection';
 
 /**
  * Alta / edición de un producto. El estado vive en la página (`product`, `setProduct`);
@@ -193,6 +194,10 @@ export default function ProductFormModal({
               )}
             </div>
           </Field>
+        )}
+
+        {isEdit && canViewLots && (
+          <ProductPresentationsSection productId={product.id} unitPurchasePrice={Number(product.purchasePrice) || 0} />
         )}
 
         {isEdit && canViewLots && (

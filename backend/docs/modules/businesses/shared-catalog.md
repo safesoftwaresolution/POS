@@ -1,6 +1,8 @@
 <!-- spec-version: 0.1 (propuesta, sin implementar) | last-updated: 2026-12-09 -->
 # Módulo: Businesses — Fase 2: catálogo compartido con stock por sucursal
 
+> Integra un borrador paralelo (rama `claude/branch-statistics-access-sa9zs6`, `fase2-diseno.md`): del que se toman `price_mode` y el flujo de traslados con recepción. Ese borrador partía de una base anterior a las presentaciones y proponía propagar también el costo de compra; aquí se conserva el costo por sucursal.
+
 > **Estado: propuesta para aprobar. No hay código.** Complementa `spec.md` (negocios, fase 1) y `../products/spec.md`. Cualquier cambio de modelo aquí toca datos existentes y el aislamiento por tienda: no se implementa sin aprobación explícita de esta spec.
 
 ## Objetivo
@@ -36,6 +38,7 @@ Contra: los datos compartidos viven copiados (una fila por sucursal) y hay que m
 - **RN-SHC-001 (Quién lo configura):** solo `SUPER_ADMIN`, con `PATCH /api/v1/backoffice/businesses/{id}/catalog-mode`. Auditado (`CATALOG_MODE`). Mismo modo = sin cambios.
 - **RN-SHC-002 (Qué es compartido):** `name`, `category`/`subcategory`, `sale_price`, `barcode`, `internal_code`, `tax_rate`, `unspsc_code`, `image_url`, `active` y las presentaciones (nombre, factor, precio, código de barras, código DIAN). **No es compartido:** `quantity_available`, `min_stock`, lotes de vencimiento, `purchase_price` (cada sucursal compra a su costo).
 - **RN-SHC-003 (Una sola ruta de escritura):** en modo `SHARED`, crear o editar un producto pasa por `ProductFacade`, que aplica el cambio a **todas** las sucursales del negocio en una transacción. Un producto nuevo nace en todas las sucursales con stock 0. Nunca se edita una sola copia.
+- **RN-SHC-011 (Precio por modo):** `businesses.price_mode`: `SHARED` (el precio se propaga, por defecto) o `PER_BRANCH` (cada sucursal conserva el suyo sobre el catálogo común; el resto de los campos compartidos sí se propaga). Lo fija el `SUPER_ADMIN` junto con el modo del catálogo.
 - **RN-SHC-004 (Quién edita el catálogo):** en modo `SHARED`, los campos compartidos solo los cambia el dueño del negocio (`ADMINISTRATOR` dueño). Los demás roles de una sucursal ven el producto y manejan su stock, pero no el catálogo. *(Ver pregunta 2.)*
 - **RN-SHC-005 (Stock):** sigue siendo por sucursal y en unidades sueltas, con el mismo `adjustStock` atómico. Vender un paquete en la sucursal B solo descuenta de B.
 - **RN-SHC-006 (Código de barras):** único dentro del negocio, no solo dentro de la sucursal (si no, el escaneo en una sucursal no coincidiría con la otra). Hoy es único por tienda y se mantiene así en modo `INDEPENDENT`.
@@ -48,7 +51,11 @@ Contra: los datos compartidos viven copiados (una fila por sucursal) y hay que m
 - **RN-SHC-010 (Historia):** las ventas, compras y facturas ya hechas apuntan a la fila de su sucursal y no cambian. Una factura emitida conserva el nombre y el precio con que salió.
 
 ## Traslados entre sucursales (fase 2b, opcional)
-Mover mercancía de la sucursal A a la B es una salida en A y una entrada en B, **en una transacción**, con dos `adjustStock` (la salida falla si A no tiene stock; nunca queda negativo). Se registra un traslado (`stock_transfers`: origen, destino, producto, unidades, usuario, fecha) y dos movimientos de inventario con motivo `TRASLADO`. Solo entre sucursales del mismo negocio `SHARED`. El costo de compra de B se mantiene. *(Ver pregunta 3: puede quedar fuera de esta fase.)*
+Solo entre sucursales del mismo negocio `SHARED`. Un traslado **no es venta ni compra**: no genera factura ni pasa por `billing` ni `sales`. Va con recepción:
+1. `POST /business/transfers` crea el traslado y descuenta el stock del origen con `adjustStock` condicional (si no alcanza, 409 y no se crea nada). La mercancía queda **en tránsito**: no cuenta en ninguna sucursal, pero sí en el stock total del negocio.
+2. `POST /business/transfers/{id}/receive` lo marca recibido y suma al destino.
+3. `POST /business/transfers/{id}/cancel` antes de recibir devuelve el stock al origen.
+Estado y recepción se resuelven con `UPDATE … WHERE status = 'IN_TRANSIT'` atómico (sin `SELECT … FOR UPDATE` + mutar la entidad). Tablas `stock_transfers` y `stock_transfer_items` (estado como `VARCHAR`, sin `CHECK … IN`); movimientos de inventario `TRANSFER_OUT` / `TRANSFER_IN`; auditoría `TRANSFER_CREATED`, `TRANSFER_RECEIVED`, `TRANSFER_CANCELLED`. Los dos negocios se validan contra el negocio del JWT, nunca contra un `businessId` del cliente. *(Preguntas 3 y 6.)*
 
 ## Endpoints (propuestos)
 - `PATCH /api/v1/backoffice/businesses/{id}/catalog-mode` `{ "catalogMode": "SHARED", "resolutions": [...] }` (`SUPER_ADMIN`). `409` si hay conflictos sin resolver.
@@ -93,8 +100,9 @@ F1, F2 y F5 van cada una en su propio commit y con verificación independiente.
 - Traslado (si entra): atómico, no deja stock negativo, rechaza sucursales de otro negocio.
 
 ## Preguntas abiertas
-1. **Precio por sucursal:** ¿el precio es el mismo en todas (propuesta) o una sucursal puede tener el suyo sobre el catálogo común?
+1. **Precio por sucursal:** ¿precio común (`SHARED`, propuesta por defecto) o con la opción `PER_BRANCH`? (RN-SHC-011.)
 2. **Quién edita el catálogo en modo compartido:** ¿solo el dueño (propuesta) o también el administrador de cada sucursal?
 3. **Traslados entre sucursales:** ¿entran en esta fase (F5) o se dejan para después?
 4. **Clientes, proveedores y categorías:** esta spec comparte solo productos. ¿Los clientes y proveedores también deben ser comunes al negocio, o siguen por sucursal?
 5. **Costo de compra:** se propone por sucursal. ¿Se necesita un costo promedio del negocio en los reportes?
+6. **Traslados:** ¿puede un `SUPERVISOR` iniciarlos desde su sucursal, o solo el dueño?

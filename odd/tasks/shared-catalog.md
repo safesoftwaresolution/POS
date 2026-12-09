@@ -21,3 +21,4 @@ Spec: `backend/docs/modules/businesses/shared-catalog.md` (draft v0.1, not appro
 - L1: "seguimos con lo del inventario separado por sucursales, tendriamos que hacer lo de la fase dos de una opcion de inventario separados o juntos"
 - L2: "lo de los modos que se configure desde el superadmin" — `businesses.catalog_mode` (V45) already exists and only `INDEPENDENT` is accepted; the spec reuses it and adds a SUPER_ADMIN `PATCH catalog-mode` with a read-only preview, like `billing-mode`.
 - L3: Design choice proposed in the spec: keep one `products` row per branch (sales, atomic stock, reports and billing stay untouched) and link rows with `catalog_key`, instead of a master table plus a stock table.
+- L4: Parallel draft on branch `claude/branch-statistics-access-sa9zs6` (`fase2-diseno.md`) reviewed and merged into the spec: `price_mode`, transfers with in-transit reception. Its `V58` migration number was taken; next free is `V60`.

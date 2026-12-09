@@ -1,7 +1,7 @@
 <!-- spec-version: 0.2 (fase 1 implementada) | last-updated: 2026-12-08 -->
 # Módulo: Productos — Presentaciones (paquete y unidad)
 
-> **Estado: spec aprobada; fases 1 y 2 implementadas (`V58`, `V59`):** presentaciones (CRUD), venta y devolución por presentación, reportes en unidades y catálogo del POS con presentaciones. Pendientes: la línea de la factura DIAN (unidad del paquete, pregunta 1). Compras por presentación y POS ya implementados. Complementa `spec.md` (productos); los cambios que toquen ventas, compras y facturación se reflejarán también en sus specs al implementar.
+> **Estado: spec aprobada; fases 1 y 2 implementadas (`V58`, `V59`):** presentaciones (CRUD), venta y devolución por presentación, reportes en unidades y catálogo del POS con presentaciones. Pendiente solo la pregunta 1 (código DIAN propio del paquete); la línea de factura ya funciona con `94`. Compras por presentación y POS implementados. Complementa `spec.md` (productos); los cambios que toquen ventas, compras y facturación se reflejarán también en sus specs al implementar.
 
 ## Problema
 Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y la **unidad suelta**. Hoy cada producto tiene un solo stock, un solo precio y un solo código de barras, así que hay que elegir entre dos productos con stock separado (vender un paquete no baja el stock suelto) o vender todo por unidad. El local **abre los paquetes y vende sueltas las unidades**, por lo que el stock tiene que ser uno solo.
@@ -52,6 +52,7 @@ Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y 
 - La línea de la factura es **la presentación vendida**: descripción "Producto — Paquete x20", cantidad en presentaciones, precio unitario del paquete y su `unit_measure_code`. `sale_items.unit_measure_code` ya existe; hoy cae a `94` (unidad) cuando está vacío.
 - El código DIAN de "paquete" debe validarse contra Alegra en sandbox antes de usarlo en producción. *(Ver pregunta abierta 1.)*
 - Notas crédito/débito siguen la línea original (misma presentación y precio).
+- Verificado (sin cambios de código): la línea de venta ya guarda el nombre "Producto — Presentación", la cantidad en presentaciones, el precio del paquete y su `unit_measure_code`; `BillingCanonicalMapper` los pasa tal cual a la factura (`BillingCanonicalMapperTest`). Sin código propio, la línea sale como unidad estándar `94`: el total es correcto y la factura dice "1 unidad de Chicles — Paquete x20". No se envía un código de paquete hasta validarlo en sandbox; la pantalla de presentaciones no lo pide.
 
 ### RN-PRES-008 — Inventario, Lotes y Alertas
 - Kardex, conteos, lotes (FEFO) y alerta de stock bajo trabajan **en unidades base**; no cambian.
@@ -116,7 +117,7 @@ La migración es **aditiva**: no cambia ni borra datos existentes. El backfill e
 Las propuestas de las preguntas 2, 3 y 4 quedaron **aprobadas y aplicadas**: las unidades de un paquete devuelto vuelven al stock suelto; `purchase_price` mantiene 2 decimales; el precio de un paquete no puede ser menor que el costo de sus unidades (400). Queda abierta la 1.
 
 ## Preguntas abiertas
-1. **¿Qué unidad de medida DIAN lleva el paquete?** Se propone dejarla opcional por presentación y validar el código con Alegra en sandbox.
+1. **¿Qué unidad de medida DIAN lleva el paquete?** Queda opcional por presentación (hoy `94` si está vacío). Pendiente: probar en sandbox de Alegra un código de paquete (candidato `XPK`, no confirmado) antes de habilitarlo en la pantalla.
 2. **Devolución de un paquete ya abierto:** ¿se acepta que vuelvan las unidades al stock suelto (propuesta) o se limita a paquetes cerrados?
 3. **Costo por unidad con decimales:** ¿alcanza con 2 decimales o hace falta más precisión en `purchase_price`?
 4. **Precio mínimo del paquete:** ¿se bloquea por debajo del costo de sus unidades (propuesta) o solo se avisa?

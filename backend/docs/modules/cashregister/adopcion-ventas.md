@@ -44,7 +44,7 @@ Solo `ALTER TABLE … ADD COLUMN cash_session_late BOOLEAN NOT NULL DEFAULT FALS
 - La ventana "hoy" respeta `cash-register.zone`, incluso cerca de la medianoche.
 
 ## Preguntas abiertas
-1. ¿Ventana del día calendario o de las últimas N horas?
+1. ~~Ventana~~ Resuelta: **día calendario** (desde las 00:00 en `cash-register.zone` hasta ahora). No hay ventana de N horas.
 2. ¿Puede el administrador adoptar ventas de otros vendedores?
 3. ¿Preguntar siempre al abrir y también permitirlo después desde `/cash`? (Recomendado: ambos.)
 4. ¿Adoptar es opcional, o con ventas huérfanas debe resolverse antes de cerrar el turno?

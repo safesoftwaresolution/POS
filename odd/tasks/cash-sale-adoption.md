@@ -17,3 +17,4 @@ Spec: `backend/docs/modules/cashregister/adopcion-ventas.md` (draft v0.1, not ap
 ## Log
 - L1: "lo otro que quiero es con el tema de la caja, no se si ya existe una tabla de caja y todo ..." (see S1, S2)
 - L2: Pasted earlier conversation: per-seller cash, admin consolidated, high volume, internet dependence, race conditions. Already covered by cashregister phase 1; offline is the gap and got its own spec (`odd/tasks/offline-sales.md`).
+- L3: "Día calendario" — open question 1 resolved: orphan window is the calendar day in `cash-register.zone`.

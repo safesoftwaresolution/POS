@@ -2,7 +2,7 @@
 // Solo afirmaciones respaldadas por el sistema (README / DESIGN.md / specs de modulos).
 import { plans, TRIAL_DAYS } from './plans.js';
 
-const planPrices = new Intl.ListFormat('es-CO').format(plans.map((p) => `${p.name} (${p.price})`));
+const planPrices = new Intl.ListFormat('es-CO').format(plans.map((p) => `${p.name} (${p.yearlyPrice}/año o ${p.price}/mes)`));
 
 export const faq = [
   {
@@ -11,7 +11,7 @@ export const faq = [
   },
   {
     q: '¿Qué planes hay y cuánto cuestan?',
-    a: `Hay cuatro planes con precio mensual por local, en pesos colombianos: ${planPrices}. La facturación electrónica está incluida desde el plan Negocio. Un local nuevo tiene ${TRIAL_DAYS} días de prueba desde que se aprueba, y el plan se elige y se solicita dentro del sistema, en «Mi plan».`,
+    a: `Hay cuatro planes con precio anual o mensual por local, en pesos colombianos: ${planPrices}. El plan anual equivale a 10 mensualidades, por lo que ahorras 2 meses frente al pago mensual. La facturación electrónica está incluida desde el plan Negocio. Un local nuevo tiene ${TRIAL_DAYS} días de prueba desde que se aprueba, y el plan se elige y se solicita dentro del sistema, en «Mi plan».`,
   },
   {
     q: '¿Puedo usar un lector de código de barras?',

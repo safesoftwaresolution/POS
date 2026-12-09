@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import useAutoRefresh from './hooks/useAutoRefresh';
 import useLoad from './hooks/useLoad';
 import { AuthProvider } from './context/AuthContext';
@@ -170,6 +170,8 @@ function ProtectedLayout() {
 function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sidebarCollapsed, toggleSidebarCollapse }) {
   // Una sola consulta periódica compartida por la barra lateral y la cabecera.
   const [unreadCount, setUnreadCount] = useUnreadNotifications();
+  // El POS ocupa exactamente la ventana en desktop: la cabecera y el banner toman su alto y la página el resto.
+  const fitsViewport = useLocation().pathname === '/pos';
   return (
     <StoreTemplateProvider>
     <div className="min-h-screen bg-page text-ink flex transition-colors duration-300">
@@ -185,7 +187,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
       {/* Main Workspace Area with Dynamic Padding (lg:pl-20 or lg:pl-64) */}
       <div className={`pl-0 transition-all duration-300 flex-1 flex flex-col min-w-0 ${
         sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
-      }`}>
+      } ${fitsViewport ? 'lg:h-screen' : ''}`}>
         <Header
           unreadCount={unreadCount}
           setUnreadCount={setUnreadCount}
@@ -194,7 +196,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
 
         <SubscriptionBanner />
 
-        <main className="p-4 sm:p-6 lg:p-8 flex-1">
+        <main className={`p-4 sm:p-6 lg:p-8 flex-1 ${fitsViewport ? 'lg:relative lg:min-h-0' : ''}`}>
           <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<DashboardBento />} />

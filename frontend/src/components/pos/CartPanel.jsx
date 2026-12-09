@@ -21,9 +21,9 @@ export default function CartPanel({
         ? 'fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex flex-col justify-end lg:static lg:bg-transparent lg:z-auto'
         : 'hidden lg:flex lg:h-full'
     }>
-      <div className="w-full lg:w-[380px] xl:w-[440px] shrink-0 bg-card lg:border-l border-line flex flex-col lg:h-full max-h-[85vh] lg:max-h-none rounded-t-3xl lg:rounded-none shadow-xl lg:shadow-none overflow-hidden">
+      <div className="w-full lg:w-[380px] xl:w-[440px] shrink-0 bg-card lg:border-l border-line flex flex-col lg:h-full max-h-[85vh] lg:max-h-none rounded-t-3xl lg:rounded-none shadow-xl lg:shadow-none overflow-y-auto">
 
-        <div className="shrink-0 flex items-center justify-between p-5 border-b border-line">
+        <div className="shrink-0 flex items-center justify-between p-5 [@media(max-height:700px)]:py-2.5 border-b border-line">
           <div className="flex items-center gap-2.5">
             <div className="p-2.5 bg-solid text-brand rounded-2xl shadow-xs">
               <ShoppingCart className="w-5 h-5" />
@@ -51,7 +51,7 @@ export default function CartPanel({
         {/* Escáner (solo mobile): sigue activo dentro del ticket para agregar productos sin cerrarlo. */}
         {scanner && mobileOpen && <div className="shrink-0 lg:hidden p-3 border-b border-line">{scanner}</div>}
 
-        <div className="shrink-0 bg-gray-50 dark:bg-white/5 p-4 border-b border-line space-y-2">
+        <div className="shrink-0 bg-gray-50 dark:bg-white/5 p-4 [@media(max-height:700px)]:py-2 border-b border-line space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-ink-soft">
             <span>Cliente Asignado:</span>
             <span className="text-[10px] text-brand font-extrabold">SELECCIONAR</span>
@@ -73,7 +73,7 @@ export default function CartPanel({
           </select>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
+        <div className="flex-1 min-h-24 overflow-y-auto p-4 space-y-2">
           {cart.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center space-y-3">
               <div className="w-14 h-14 rounded-3xl bg-page border border-line flex items-center justify-center text-gray-300 dark:text-gray-600">
@@ -124,7 +124,8 @@ export default function CartPanel({
 
         {assistant}
 
-        <div className="shrink-0 p-5 border-t border-line space-y-4">
+        {/* Fijo al borde inferior: si la ventana es muy baja, se desplaza el ticket y el cobro sigue a la vista. */}
+        <div className="shrink-0 sticky bottom-0 bg-card p-5 [@media(max-height:700px)]:p-3 border-t border-line space-y-4 [@media(max-height:700px)]:space-y-2">
           <div className="space-y-2 text-xs font-semibold text-ink-soft">
             <div className="flex justify-between">
               <span>Subtotal Neto:</span>

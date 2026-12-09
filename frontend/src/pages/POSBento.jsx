@@ -392,7 +392,7 @@ export default function POSBento() {
   };
 
   return (
-    <div className="relative">
+    <div className="relative lg:absolute lg:inset-0 lg:flex lg:flex-col">
       <ScanToasts toasts={scanToasts} />
       <CashSessionBar />
 
@@ -408,12 +408,12 @@ export default function POSBento() {
         </div>
       )}
 
-      {/* En desktop, este bloque cancela el padding de <main> (lg:-m-8) y se ancla a la
-          altura exacta bajo el header (lg:h-[calc(100vh-5rem)]) para que la columna
-          izquierda scrollee sola y el panel del ticket, a la derecha, quede fijo a pantalla
-          completa en vez de ser una tarjeta que se corta. En mobile se mantiene el flujo
-          normal de la página con el drawer inferior de siempre. */}
-      <div className="pb-20 lg:pb-0 lg:-m-8 lg:h-[calc(100vh-5rem)] lg:overflow-hidden flex flex-col lg:flex-row">
+      {/* En desktop, el contenedor de arriba llena <main> (lg:absolute lg:inset-0), que App.jsx
+          ajusta al alto libre bajo el header y el banner de suscripción; la franja de caja ocupa su propio
+          alto y este bloque toma el resto (lg:flex-1), para que la columna izquierda scrollee sola
+          y el panel del ticket, a la derecha, quede fijo sin tapar la franja. En mobile se mantiene
+          el flujo normal de la página con el drawer inferior de siempre. */}
+      <div className="pb-20 lg:pb-0 lg:flex-1 lg:min-h-0 lg:overflow-hidden flex flex-col lg:flex-row">
         <ProductCatalog
           inputRef={barcodeInputRef}
           searchQuery={searchQuery}

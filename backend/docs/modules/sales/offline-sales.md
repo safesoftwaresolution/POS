@@ -6,6 +6,9 @@
 ## Problema
 Hoy el POS es **online-only**: el service worker (`frontend/public/sw.js`) no cachea nada a propósito y `POST /sales` necesita al servidor. Un corte de internet detiene todas las cajas del local. En una tienda con mucho movimiento y señal inestable, eso significa clientes esperando o ventas anotadas a mano.
 
+## Alcance decidido: horas sin conexión
+El caso de diseño es una tienda que puede pasar **horas** sin internet (hasta un turno completo), no solo cortes de minutos. Eso obliga a cubrir lo que un corte corto no necesita: recargar la app sin red, abrir y cerrar la caja sin servidor, no perder datos del dispositivo y tener resuelta la factura DIAN tardía.
+
 ## Objetivo
 Que un vendedor con turno abierto pueda **seguir cobrando en efectivo** cuando se cae la conexión, y que esas ventas se envíen solas, **una sola vez**, al volver internet. Sin conexión no se inventa nada que el servidor no pueda reconciliar después.
 
@@ -27,9 +30,13 @@ Una venta hecha sin conexión **ya ocurrió en el mostrador** cuando llega al se
 - **RN-OFF-007 (Stock y sobreventa):** al sincronizar se descuenta con el mismo `adjustStock` condicional. Si no alcanza (otro dispositivo o una venta en línea vendió lo último), el stock **nunca queda negativo**: la venta se registra igual, el stock baja hasta 0 y la diferencia se guarda en `offline_stock_shortfalls` (venta, producto, unidades que faltaron) para que el administrador la resuelva con un ajuste de inventario. Se muestra en una bandeja "Ventas sin conexión por revisar".
 - **RN-OFF-008 (Caja):** la venta se vincula al turno que el cajero tenía abierto al vender. Si ese turno ya se cerró cuando llega la venta, no se reabre: queda sin turno y marcada `late`, y entra por la adopción de ventas (`../cashregister/adopcion-ventas.md`). Un cierre de caja con ventas pendientes en el dispositivo **avisa** y recomienda sincronizar primero.
 - **RN-OFF-009 (Facturación electrónica):** la factura DIAN se emite **al sincronizar** (el evento `SaleCompletedEvent` ocurre en ese momento), no al cobrar. Una factura emitida horas después de la venta puede incumplir los plazos de la DIAN, que prevé un procedimiento de **contingencia** cuando falla el sistema. **No está verificado** qué exige la DIAN en este caso ni si Alegra lo soporta en su API: es el punto más delicado y se resuelve antes de la fase de facturación. *(Ver pregunta 1.)*
-- **RN-OFF-010 (Límites):** máximo `offline.max-pending` ventas pendientes por dispositivo (por defecto 200) y `offline.max-age-hours` desde la primera (por defecto 24). Al llegar al tope, el POS deja de aceptar ventas sin conexión y avisa. Evita acumular un día entero de ventas sin que nadie las revise.
-- **RN-OFF-011 (Sesión):** sin conexión no se puede renovar el token. El POS sigue vendiendo con la sesión que ya tiene hasta que venza; al volver internet, el primer envío renueva la sesión de forma transparente (ya lo hace `http.js`). Si la sesión caducó del todo, la cola **se conserva** y se envía al iniciar sesión **el mismo usuario**; con otro usuario no se envía y se le avisa al administrador. La cola nunca se borra sola.
+- **RN-OFF-010 (Límites):** máximo `offline.max-pending` ventas pendientes por dispositivo (por defecto 500, pensado para un turno completo) y `offline.max-age-hours` desde la primera (por defecto 24). Al llegar al tope, el POS deja de aceptar ventas sin conexión y avisa. Evita acumular un día entero de ventas sin que nadie las revise.
+- **RN-OFF-011 (Sesión):** el access token dura 15 minutos y el refresh token 7 días (`security.jwt.*`). Sin conexión el access token vence, pero el POS no lo necesita para vender: la cola solo lo usa al sincronizar, y el primer envío renueva la sesión con el refresh de forma transparente (ya lo hace `http.js`). Pasados 7 días sin conexión habría que iniciar sesión de nuevo. Si la sesión caducó del todo, la cola **se conserva** y se envía al iniciar sesión **el mismo usuario**; con otro usuario no se envía y se le avisa al administrador. La cola nunca se borra sola.
 - **RN-OFF-012 (Seguridad del dispositivo):** la cola guarda ventas y el nombre de clientes. No guarda tokens, contraseñas ni datos de pago. Se limpia al cerrar sesión **solo si está vacía**; con ventas pendientes, cerrar sesión pide confirmación y las conserva cifradas con la clave del usuario o las envía antes. *(Ver pregunta 4.)*
+- **RN-OFF-014 (Abrir caja sin conexión):** si la conexión ya estaba caída al empezar, el servidor no puede abrir el turno y, por RN-OFF-001, no se podría vender. Se permite un **turno provisional local**: guarda fondo inicial y hora, y al sincronizar se registra con `POST /cash-sessions/open-offline` (hora de apertura = la del dispositivo, dentro de la ventana de RN-OFF-017). Si el usuario ya tiene un turno abierto en el servidor, no se crea otro: las ventas se vinculan a ese.
+- **RN-OFF-015 (Cerrar caja sin conexión):** el cajero cuenta el efectivo y el cierre queda en la cola **después** de todas las ventas del turno. Al sincronizar se envían primero las ventas y por último el cierre; el servidor calcula el efectivo esperado con todo lo ya registrado y congela la diferencia como en un cierre normal. Hasta entonces el turno figura abierto para el administrador (con la marca "cierre pendiente de sincronizar").
+- **RN-OFF-016 (No perder la cola):** son horas de ventas en un solo dispositivo. Al activar el modo se pide `navigator.storage.persist()` para que el navegador no borre IndexedDB por falta de espacio, y si lo niega se avisa. Hay un botón **"Descargar respaldo de ventas pendientes"** (archivo CSV/JSON legible) como último recurso, y el POS lo ofrece antes de cerrar sesión o al acercarse al tope. Se pide no limpiar datos del navegador mientras haya pendientes.
+- **RN-OFF-017 (Reloj y stock local):** `occurredAt` viene del reloj del dispositivo; el servidor lo acepta solo dentro de una ventana (`offline.max-age-hours` + margen) y lo contrasta con la hora de llegada. Cada venta sin conexión **descuenta del stock local del catálogo guardado**, para que un mismo dispositivo no venda dos veces lo mismo; no ve las ventas de otros dispositivos, y por eso la sobreventa (RN-OFF-007) crece con las horas.
 - **RN-OFF-013 (Dispositivos):** la cola es del dispositivo, no del usuario en la nube. Dos dispositivos con el mismo vendedor tienen colas independientes. Un solo envío a la vez por dispositivo (candado entre pestañas con Web Locks) para no enviar la misma venta dos veces en paralelo.
 
 ## Contrato del servidor (propuesto)
@@ -39,6 +46,7 @@ Una venta hecha sin conexión **ya ocurrió en el mostrador** cuando llega al se
 - Migración (sin `CHECK … IN`, sin índices parciales; la siguiente libre al implementar, hoy `V60`): en `sales`, `offline_ref VARCHAR(40)`, `occurred_at TIMESTAMP`, `offline_flags VARCHAR(100)`; tabla `offline_stock_shortfalls`.
 
 ## Frontend
+- **Respaldo y almacenamiento:** ver RN-OFF-016; el estado del almacenamiento (persistente o no, espacio libre) se muestra junto al contador de pendientes.
 - **Service worker:** pasa de "no cachear nada" a cachear **solo los archivos estáticos** de la aplicación (HTML, JS, CSS, íconos) para que abra sin red. Nunca cachea respuestas de `/api`. Se versiona para que una actualización no deje una app vieja con la cola nueva.
 - **Catálogo local:** una copia de `/products/pos` en IndexedDB, refrescada en cada carga correcta. Sin ella no hay modo sin conexión. Se invalida al cambiar de sucursal o de usuario.
 - **Estado de conexión:** indicador en el POS ("En línea / Sin conexión · N pendientes"), detectado por el fallo real de un cobro o de una consulta ligera a la API, no por `navigator.onLine`.
@@ -52,7 +60,8 @@ Una venta hecha sin conexión **ya ocurrió en el mostrador** cuando llega al se
 
 ## Riesgos
 1. **Facturación en contingencia** (alto, sin verificar): ver RN-OFF-009.
-2. **Sobreventa**: la venta ya salió; el sistema solo puede avisar (RN-OFF-007). El costo es operativo, no técnico.
+2. **Sobreventa**: la venta ya salió; el sistema solo puede avisar (RN-OFF-007). Con horas sin red es más frecuente; el costo es operativo, no técnico.
+2b. **Pérdida de la cola** (alto): el navegador puede borrar IndexedDB o el cajero limpiar datos; son horas de ventas de efectivo. Mitigación en RN-OFF-016.
 3. **Precio del cliente**: abrir la puerta a un precio enviado por el dispositivo es una superficie de abuso. Mitigación: tope, marca y auditoría; solo vendedores con turno abierto; solo efectivo.
 4. **Datos en el dispositivo**: ventas en IndexedDB legibles por quien tenga el equipo. Mitigación: sin datos de pago ni tokens y limpieza controlada.
 5. **Duplicados**: cubiertos por la clave de idempotencia; hay que probarlo con cortes a mitad de envío.
@@ -64,8 +73,8 @@ Una venta hecha sin conexión **ya ocurrió en el mostrador** cuando llega al se
 |---|---|---|
 | O1 | Endpoint `POST /sales/offline`, migración, avisos y bandeja de revisión (backend, sin frontend) | **stock, contrato** |
 | O2 | Cola en IndexedDB, catálogo local, envío ordenado y reintentos (frontend) | duplicados |
-| O3 | Service worker de estáticos y manejo de versión | bajo / despliegue |
-| O4 | Caja: venta tardía, aviso al cerrar con pendientes | caja |
+| O3 | Service worker de estáticos y manejo de versión. **Va antes que O2**: con horas sin red el cajero recarga o reabre la app | bajo / despliegue |
+| O4 | Caja: turno provisional (`open-offline`), cierre en cola, venta tardía | **caja, orden de envío** |
 | O5 | Facturación: emisión al sincronizar y contingencia DIAN | **fiscal, bloqueada por la pregunta 1** |
 
 O1 y O5 van en commits propios y con verificación independiente. Nada se activa por defecto: lo enciende el `SUPER_ADMIN` por local (`offline.enabled` + ajuste por tienda, como `cash_register_settings`).
@@ -83,4 +92,6 @@ O1 y O5 van en commits propios y con verificación independiente. Nada se activa
 2. **Precio sin conexión:** ¿se acepta el precio del catálogo guardado en el dispositivo (con marca y tope) o se vende solo a precio ya conocido y se bloquea cualquier cambio de precio mientras haya cola?
 3. **Medios de pago:** ¿solo efectivo (propuesta) o también tarjeta y Nequi con confirmación manual?
 4. **Cerrar sesión con ventas pendientes:** ¿se conservan cifradas en el dispositivo (propuesta) o se obliga a sincronizar antes de salir?
-5. **Alcance real:** ¿esto es para cortes cortos de internet (minutos) o para una tienda que puede pasar horas sin conexión? Cambia el tamaño de los topes y la urgencia de la contingencia DIAN.
+5. ~~Alcance real~~ Resuelta: **horas sin conexión**. La pregunta 1 (DIAN) deja de ser opcional.
+6. **Sobreventa entre dispositivos:** con horas sin red es más probable. ¿Se acepta resolverla a posteriori con un ajuste de inventario (propuesta) o se limita la venta sin conexión de productos con poco stock (p. ej. no vender si el stock local es ≤ N)?
+7. **Cuántos dispositivos** venden a la vez en el local? Cambia cuánto pesa la pregunta 6.

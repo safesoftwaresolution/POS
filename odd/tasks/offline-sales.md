@@ -20,3 +20,4 @@ Spec: `backend/docs/modules/sales/offline-sales.md` (draft v0.1, not approved).
 ## Log
 - L1: Pasted conversation (verbatim in the session): per-seller cash, admin consolidated, high volume, internet dependence, race conditions.
 - L2: "Sí, esa spec". Findings: POS is online-only by design (`sw.js` does not cache), `registerSale` already takes an `Idempotency-Key`, the `FACT-` number is assigned by the server, and Sale has no cancelled state.
+- L3: "Horas sin conexión" (scope answer). Spec updated: offline open/close of the cash session (RN-OFF-014/015), queue durability and backup (RN-OFF-016), local stock and clock window (RN-OFF-017), O3 before O2, DIAN question now mandatory. Token lifetimes checked: access 15 min, refresh 7 days.

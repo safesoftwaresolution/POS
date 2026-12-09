@@ -58,6 +58,7 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     private final ProductMapper productMapper;
     private final StorageFacade storageFacade;
     private final org.springframework.context.ApplicationEventPublisher events;
+    private final PresentationService presentations;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -66,7 +67,8 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             @org.springframework.context.annotation.Lazy SubcategoryFacade subcategoryFacade,
             ProductMapper productMapper,
             StorageFacade storageFacade,
-            org.springframework.context.ApplicationEventPublisher events) {
+            org.springframework.context.ApplicationEventPublisher events,
+            PresentationService presentations) {
         this.productRepository = productRepository;
         this.productLotRepository = productLotRepository;
         this.storageFacade = storageFacade;
@@ -74,6 +76,7 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         this.subcategoryFacade = subcategoryFacade;
         this.productMapper = productMapper;
         this.events = events;
+        this.presentations = presentations;
     }
 
     @Override
@@ -95,7 +98,7 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
 
         if (command.barcode() != null && !command.barcode().isBlank()) {
             String cleanBarcode = command.barcode().trim();
-            if (productRepository.existsByStoreIdAndBarcode(storeId, cleanBarcode)) {
+            if (productRepository.existsByStoreIdAndBarcode(storeId, cleanBarcode) || presentations.barcodeInUse(storeId, cleanBarcode)) {
                 throw new IllegalArgumentException("Ya existe un producto con el código de barras: " + cleanBarcode);
             }
         }
@@ -155,7 +158,8 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         if (command.barcode() != null && !command.barcode().isBlank()) {
             String cleanBarcode = command.barcode().trim();
             if (!cleanBarcode.equals(product.getBarcode())
-                    && productRepository.existsByStoreIdAndBarcode(product.getStoreId(), cleanBarcode)) {
+                    && (productRepository.existsByStoreIdAndBarcode(product.getStoreId(), cleanBarcode)
+                    || presentations.barcodeInUse(product.getStoreId(), cleanBarcode))) {
                 throw new IllegalArgumentException("Ya existe un producto con el código de barras: " + cleanBarcode);
             }
         }
@@ -262,9 +266,39 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     @Override
     public List<PosProductDto> listForPos() {
         Map<Long, String> categoryNames = categoryFacade.namesById();
+        Map<Long, List<PresentationDto>> presentationsByProduct = presentations.activeByProduct();
         return productRepository.findByStoreIdAndActiveTrueOrderByName(requireCurrentStoreId()).stream()
-                .map(product -> productMapper.toPosDto(product, categoryNames))
+                .map(product -> productMapper.toPosDto(product, categoryNames,
+                        presentationsByProduct.getOrDefault(product.getId(), List.of())))
                 .toList();
+    }
+
+    @Override
+    public List<PresentationDto> listPresentations(Long productId) {
+        return presentations.list(productId);
+    }
+
+    @Override
+    public Optional<PresentationDto> findActivePresentation(Long productId, Long presentationId) {
+        return presentations.findActive(productId, presentationId);
+    }
+
+    @Override
+    @Transactional
+    public PresentationDto createPresentation(Long productId, SavePresentationCommand command) {
+        return presentations.create(productId, command);
+    }
+
+    @Override
+    @Transactional
+    public PresentationDto updatePresentation(Long productId, Long presentationId, SavePresentationCommand command) {
+        return presentations.update(productId, presentationId, command);
+    }
+
+    @Override
+    @Transactional
+    public void changePresentationStatus(Long productId, Long presentationId, boolean active) {
+        presentations.changeStatus(productId, presentationId, active);
     }
 
     @Override

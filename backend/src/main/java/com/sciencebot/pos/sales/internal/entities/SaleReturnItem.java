@@ -39,4 +39,9 @@ public class SaleReturnItem {
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
+
+    /** Unidades base que esta devolución repone al stock (cantidad devuelta × unidades por presentación de la línea). */
+    @Column(nullable = false)
+    @org.hibernate.annotations.ColumnDefault("1")
+    private int units = 1;
 }

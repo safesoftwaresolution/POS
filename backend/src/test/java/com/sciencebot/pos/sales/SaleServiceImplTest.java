@@ -415,6 +415,7 @@ class SaleServiceImplTest {
         item.setSale(sale);
         item.setProductId(1L);
         item.setQuantity(quantity);
+        item.setUnits(quantity);
         item.setUnitPrice(unitPrice);
         return item;
     }

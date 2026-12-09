@@ -15,6 +15,7 @@ public record PosProductDto(
         BigDecimal salePrice,
         int quantityAvailable,
         int minStock,
-        String imageUrl
+        String imageUrl,
+        java.util.List<PresentationDto> presentations
 ) {
 }

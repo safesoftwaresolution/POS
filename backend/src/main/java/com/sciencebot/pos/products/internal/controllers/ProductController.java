@@ -2,6 +2,8 @@ package com.sciencebot.pos.products.internal.controllers;
 
 import com.sciencebot.pos.products.CreateProductCommand;
 import com.sciencebot.pos.products.PosProductDto;
+import com.sciencebot.pos.products.PresentationDto;
+import com.sciencebot.pos.products.SavePresentationCommand;
 import com.sciencebot.pos.products.ProductDto;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.products.ProductLotsDto;
@@ -101,6 +103,40 @@ public class ProductController {
     )
     public ResponseEntity<java.util.List<PosProductDto>> listForPos() {
         return ResponseEntity.ok(productFacade.listForPos());
+    }
+
+    @GetMapping("/{id}/presentations")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR')")
+    @Operation(summary = "Presentaciones de un producto",
+            description = "Paquetes u otras formas de venta del producto. El stock siempre se cuenta en unidades sueltas.")
+    public ResponseEntity<java.util.List<PresentationDto>> listPresentations(@PathVariable Long id) {
+        return ResponseEntity.ok(productFacade.listPresentations(id));
+    }
+
+    @PostMapping("/{id}/presentations")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR')")
+    @Operation(summary = "Crear una presentación",
+            description = "Agrupa al menos 2 unidades; el precio no puede ser menor que el costo de sus unidades. Máximo 5 activas por producto.")
+    public ResponseEntity<PresentationDto> createPresentation(@PathVariable Long id, @RequestBody SavePresentationCommand command) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(productFacade.createPresentation(id, command));
+    }
+
+    @PutMapping("/{id}/presentations/{presentationId}")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR')")
+    @Operation(summary = "Editar una presentación")
+    public ResponseEntity<PresentationDto> updatePresentation(@PathVariable Long id, @PathVariable Long presentationId,
+                                                              @RequestBody SavePresentationCommand command) {
+        return ResponseEntity.ok(productFacade.updatePresentation(id, presentationId, command));
+    }
+
+    @PatchMapping("/{id}/presentations/{presentationId}/status")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR')")
+    @Operation(summary = "Activar o desactivar una presentación",
+            description = "Cuerpo: `{ \"active\": true|false }`. Desactivar no altera las ventas ya hechas.")
+    public ResponseEntity<Void> changePresentationStatus(@PathVariable Long id, @PathVariable Long presentationId,
+                                                         @RequestBody Map<String, Boolean> body) {
+        productFacade.changePresentationStatus(id, presentationId, Boolean.TRUE.equals(body.get("active")));
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")

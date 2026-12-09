@@ -16,6 +16,7 @@ import com.sciencebot.pos.credit.CreditFacade;
 import com.sciencebot.pos.customers.CreateCustomerCommand;
 import com.sciencebot.pos.customers.CustomerFacade;
 import com.sciencebot.pos.customers.CustomerDto;
+import com.sciencebot.pos.products.PresentationDto;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.products.ProductDto;
 import com.sciencebot.pos.services.ServiceDto;
@@ -249,15 +250,36 @@ public class SaleServiceImpl implements SaleFacade {
         if (!product.active()) {
             throw new IllegalArgumentException("El producto " + product.name() + " está inactivo y no se puede vender");
         }
-        if (product.quantityAvailable() < itemCommand.quantity()) {
-            throw new IllegalArgumentException("Stock insuficiente para el producto: " + product.name() + " (Disponible: " + product.quantityAvailable() + ")");
+        // Presentación (paquete...): el precio y las unidades por presentación salen del servidor, nunca del cliente.
+        PresentationDto presentation = null;
+        if (itemCommand.presentationId() != null) {
+            presentation = productFacade.findActivePresentation(itemCommand.productId(), itemCommand.presentationId())
+                    .orElseThrow(() -> new IllegalArgumentException("La presentación no existe o está inactiva para el producto " + product.name()));
+        }
+        int perPresentation = presentation == null ? 1 : presentation.unitsPerPresentation();
+        int units;
+        try {
+            units = Math.multiplyExact(itemCommand.quantity(), perPresentation);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("La cantidad es demasiado grande para el producto " + product.name());
+        }
+        if (product.quantityAvailable() < units) {
+            throw new IllegalArgumentException("Stock insuficiente para el producto: " + product.name() + " (Disponible: " + product.quantityAvailable() + " unidades)");
         }
 
-        // Register movement in Inventory module (descuenta stock internamente)
-        inventoryFacade.registerMovement(itemCommand.productId(), "VENTA", itemCommand.quantity(), "Venta registrada Factura: " + invoiceNumber);
+        // Register movement in Inventory module (descuenta stock internamente, siempre en unidades sueltas)
+        inventoryFacade.registerMovement(itemCommand.productId(), "VENTA", units, "Venta registrada Factura: " + invoiceNumber);
 
-        SaleItem saleItem = priced(SaleItemType.PRODUCT, product.name(), product.salePrice(), product.taxRate(), itemCommand.quantity());
+        BigDecimal unitPrice = presentation == null ? product.salePrice() : presentation.salePrice();
+        String itemName = presentation == null ? product.name() : product.name() + " — " + presentation.name();
+        SaleItem saleItem = priced(SaleItemType.PRODUCT, itemName, unitPrice, product.taxRate(), itemCommand.quantity());
         saleItem.setProductId(itemCommand.productId());
+        saleItem.setUnits(units);
+        if (presentation != null) {
+            saleItem.setPresentationId(presentation.id());
+            saleItem.setPresentationName(presentation.name());
+            saleItem.setUnitMeasureCode(presentation.unitMeasureCode());
+        }
         return saleItem;
     }
 
@@ -287,6 +309,7 @@ public class SaleServiceImpl implements SaleFacade {
         saleItem.setItemType(type);
         saleItem.setItemName(name);
         saleItem.setQuantity(quantity);
+        saleItem.setUnits(quantity);
         saleItem.setUnitPrice(unitPrice);
         saleItem.setSubtotal(subtotal);
         saleItem.setTaxRate(taxRate);
@@ -370,8 +393,11 @@ public class SaleServiceImpl implements SaleFacade {
             // Repone el stock: una devolución de CLIENTE incrementa inventario (distinto de
             // "RETURN"/"DEVOLUCION", que en este módulo significa devolución al proveedor).
             // Un servicio no tiene stock: su devolución solo reembolsa.
+            // La línea se devuelve en la presentación en que se vendió y repone sus unidades sueltas.
+            int unitsPerLineQuantity = saleItem.getQuantity() > 0 ? saleItem.getUnits() / saleItem.getQuantity() : 1;
+            int unitsBack = itemCommand.quantity() * unitsPerLineQuantity;
             if (saleItem.getItemType() == SaleItemType.PRODUCT) {
-                inventoryFacade.registerMovement(saleItem.getProductId(), "DEVOLUCION_VENTA", itemCommand.quantity(),
+                inventoryFacade.registerMovement(saleItem.getProductId(), "DEVOLUCION_VENTA", unitsBack,
                         "Devolución de venta Factura: " + sale.getInvoiceNumber());
             }
 
@@ -384,6 +410,7 @@ public class SaleServiceImpl implements SaleFacade {
             returnItem.setProductId(saleItem.getProductId());
             returnItem.setServiceId(saleItem.getServiceId());
             returnItem.setQuantity(itemCommand.quantity());
+            returnItem.setUnits(unitsBack);
             returnItem.setUnitPrice(saleItem.getUnitPrice());
             returnItem.setSubtotal(subtotal);
             items.add(returnItem);

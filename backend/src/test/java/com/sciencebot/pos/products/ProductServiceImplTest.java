@@ -51,6 +51,9 @@ class ProductServiceImplTest {
     @Mock
     private org.springframework.context.ApplicationEventPublisher events;
 
+    @Mock
+    private com.sciencebot.pos.products.internal.services.PresentationService presentations;
+
     @InjectMocks
     private ProductServiceImpl productService;
 

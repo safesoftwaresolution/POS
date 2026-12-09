@@ -1,7 +1,7 @@
 <!-- spec-version: 0.2 (fase 1 implementada) | last-updated: 2026-12-08 -->
 # Módulo: Productos — Presentaciones (paquete y unidad)
 
-> **Estado: spec aprobada; fase 1 implementada (`V58`):** presentaciones (CRUD), venta y devolución por presentación, reportes en unidades y catálogo del POS con presentaciones. Pendientes: fase 2 (compras y factura DIAN) y fase 3 (POS). Complementa `spec.md` (productos); los cambios que toquen ventas, compras y facturación se reflejarán también en sus specs al implementar.
+> **Estado: spec aprobada; fases 1 y 2 implementadas (`V58`, `V59`):** presentaciones (CRUD), venta y devolución por presentación, reportes en unidades y catálogo del POS con presentaciones. Pendientes: la línea de la factura DIAN (unidad del paquete, pregunta 1). Compras por presentación y POS ya implementados. Complementa `spec.md` (productos); los cambios que toquen ventas, compras y facturación se reflejarán también en sus specs al implementar.
 
 ## Problema
 Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y la **unidad suelta**. Hoy cada producto tiene un solo stock, un solo precio y un solo código de barras, así que hay que elegir entre dos productos con stock separado (vender un paquete no baja el stock suelto) o vender todo por unidad. El local **abre los paquetes y vende sueltas las unidades**, por lo que el stock tiene que ser uno solo.
@@ -45,6 +45,7 @@ Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y 
 ### RN-PRES-006 — Compras
 - Una línea de compra puede ser por presentación: entran `q × factor` unidades al stock.
 - El costo se guarda **por unidad base**: `purchase_price = costo_presentación ÷ factor`. `purchase_items` conserva presentación y cantidad originales para la trazabilidad de la factura del proveedor.
+- Implementado (`V59`): `quantity` son paquetes y `unitCost` el costo de UN paquete; `units = quantity × factor` entra al stock (y al lote si hay vencimiento); el subtotal y el total de la compra siguen siendo lo que cobra el proveedor. Solo presentaciones activas del mismo producto.
 - Riesgo de redondeo: `purchase_price` tiene 2 decimales. Un paquete de 10.000 entre 3 unidades pierde precisión; se acepta la regla de 2 decimales y se documenta. *(Ver pregunta abierta 3.)*
 
 ### RN-PRES-007 — Facturación Electrónica (DIAN)

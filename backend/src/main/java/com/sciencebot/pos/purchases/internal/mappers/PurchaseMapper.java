@@ -75,7 +75,10 @@ public class PurchaseMapper {
                 productName,
                 item.getQuantity(),
                 item.getUnitCost(),
-                item.getSubtotal()
+                item.getSubtotal(),
+                item.getPresentationId(),
+                item.getPresentationName(),
+                item.getUnits()
         );
     }
 }

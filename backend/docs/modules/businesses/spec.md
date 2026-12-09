@@ -1,7 +1,7 @@
 <!-- spec-version: 0.1 (propuesta, sin implementar) | last-updated: 2026-11-20 -->
 # Módulo: Businesses (Negocios con varias sucursales) — Fase 1
 
-> **Estado: U1 a U6 implementadas (fase 1 completa)** (migraciones `V45` y `V46`, módulo `businesses`, endpoints de back office, cambio de sucursal, `GET /business/me`, alta de sucursales por el dueño, disolución del negocio, facturación con NIT compartido y estadísticas consolidadas). y frontend (selector de sucursal, `/business`, `/backoffice/businesses`). Fase 2 (catálogo compartido con stock por sucursal) queda fuera y solo se reserva el campo de configuración.
+> **Estado: U1 a U6 implementadas (fase 1 completa)** (migraciones `V45` y `V46`, módulo `businesses`, endpoints de back office, cambio de sucursal, `GET /business/me`, alta de sucursales por el dueño, disolución del negocio, facturación con NIT compartido y estadísticas consolidadas). y frontend (selector de sucursal, `/business`, `/backoffice/businesses`). Fase 2 (catálogo compartido con stock por sucursal) queda fuera y solo se reserva el campo de configuración. Propuesta de la fase 2 (sin implementar): `shared-catalog.md`.
 >
 > Ajustes respecto al diseño inicial: `refresh_tokens.store_id` está en la migración `V46` (U2); el cambio de sucursal es `POST /api/v1/auth/switch-store` (no `/business/switch`), porque emite las cookies y vive en `auth`; `PATCH …/billing-mode` pasa a U4, porque el bloqueo por facturas `VALIDATED` necesita `billing`; las sucursales nuevas **siempre** pasan por revisión del `SUPER_ADMIN` (pregunta 1 resuelta).
 

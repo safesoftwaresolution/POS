@@ -36,6 +36,13 @@
 - Devolver una venta a fiado baja la deuda del cliente en vez de reembolsar dinero (RN-CRE-006). Las ventas pagadas con otro método no tocan la cuenta de fiado.
 - Una venta a fiado queda en el reporte de ventas bajo su propio método `CREDIT`; no cuenta como efectivo.
 
+### RN-SALE-007 — Venta por Presentación (paquete o unidad)
+- `CreateSaleItemCommand.presentationId` es **opcional**: sin él la línea es la unidad suelta, como siempre. Con él, `quantity` cuenta presentaciones (lo que se factura) y el servidor toma de la presentación el precio y las unidades por presentación; el cliente nunca manda el precio. Si la presentación no existe, está inactiva o es de otro producto → 400.
+- El stock se descuenta en **unidades sueltas** (`quantity × unidades por presentación`) con el mismo movimiento `VENTA` y el mismo `UPDATE` atómico: no hay sobreventa ni stock negativo (si quedan menos unidades que las que pide el paquete, 400 y nada se mueve).
+- La línea guarda `presentation_id`, `presentation_name` (copia), `units` y como `item_name` "Producto — Paquete x20"; `unit_measure_code` toma el de la presentación si lo tiene.
+- Una **devolución** se mide en la presentación vendida (lo devolvible es `quantity` de la línea) y repone `cantidad × unidades por presentación` unidades sueltas, aunque el paquete ya se haya abierto: las unidades vuelven al stock suelto. Se guarda en `sale_return_items.units`.
+- Todo cálculo de unidades vendidas (más vendidos, rentabilidad) usa `sale_items.units`, no `quantity`.
+
 ### RN-INV-001 (ref: inventory/spec.md)
 - No se puede vender más cantidad de la disponible en stock (aplica a líneas de producto). La reducción de stock es un `UPDATE` atómico y condicionado (`ProductFacade.adjustStock`, ver `inventory/spec.md`): dos ventas concurrentes del mismo producto se serializan y no pueden sobrevender.
 
@@ -167,6 +174,7 @@
 | quantity | INT | NOT NULL |
 | unit_price | DECIMAL(12,2) | NOT NULL |
 | subtotal | DECIMAL(12,2) | NOT NULL |
+| units | INT | NOT NULL (`V58`): unidades sueltas que repone la devolución |
 
 ### Tabla: `sale_items`
 | Campo | Tipo | Restricciones |
@@ -184,6 +192,9 @@
 | subtotal | DECIMAL(12,2) | NOT NULL |
 | tax_rate | DECIMAL(5,2) | NOT NULL, DEFAULT 0.00 (`V13`) |
 | tax_amount | DECIMAL(12,2) | NOT NULL, DEFAULT 0.00 (`V13`) |
+| presentation_id | BIGINT | NULLABLE (`V58`): presentación vendida; null = unidad suelta |
+| presentation_name | VARCHAR(60) | NULLABLE (`V58`): copia del nombre |
+| units | INT | NOT NULL (`V58`): unidades sueltas descontadas (`quantity` × unidades por presentación) |
 
 **Constraints** (`V29`): `CK_sale_items_target`: `(item_type = 'PRODUCT' AND product_id IS NOT NULL AND service_id IS NULL) OR (item_type = 'SERVICE' AND service_id IS NOT NULL AND product_id IS NULL)`; `FK_sale_items_service`. **Índice**: `IDX_sale_items_service`.
 

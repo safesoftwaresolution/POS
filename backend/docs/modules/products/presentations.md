@@ -1,7 +1,7 @@
-<!-- spec-version: 0.1 (borrador, sin implementar) | last-updated: 2026-12-08 -->
+<!-- spec-version: 0.2 (fase 1 implementada) | last-updated: 2026-12-08 -->
 # Módulo: Productos — Presentaciones (paquete y unidad)
 
-> **Estado: borrador para revisión.** Nada de esto está implementado. Complementa `spec.md` (productos); los cambios que toquen ventas, compras y facturación se reflejarán también en sus specs al implementar.
+> **Estado: spec aprobada; fase 1 implementada (`V58`):** presentaciones (CRUD), venta y devolución por presentación, reportes en unidades y catálogo del POS con presentaciones. Pendientes: fase 2 (compras y factura DIAN) y fase 3 (POS). Complementa `spec.md` (productos); los cambios que toquen ventas, compras y facturación se reflejarán también en sus specs al implementar.
 
 ## Problema
 Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y la **unidad suelta**. Hoy cada producto tiene un solo stock, un solo precio y un solo código de barras, así que hay que elegir entre dos productos con stock separado (vender un paquete no baja el stock suelto) o vender todo por unidad. El local **abre los paquetes y vende sueltas las unidades**, por lo que el stock tiene que ser uno solo.
@@ -86,14 +86,14 @@ Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y 
 - `GET /products/pos` añade `presentations: [{ id, name, unitsPerPresentation, salePrice, barcode }]` (solo activas). Es un campo nuevo: los consumidores actuales lo ignoran.
 - La línea de venta (`SaleItemCommand`) añade `presentationId` **opcional**: sin él, el comportamiento es el de hoy. Lo mismo la línea de compra.
 
-## Modelo de Datos (migración `V58`)
+## Modelo de Datos (migración `V58`; compras en `V59`)
 
 **Tabla `product_presentations` (nueva):** `id`, `store_id`, `product_id`, `name`, `units_per_presentation`, `sale_price`, `barcode` (nullable), `unit_measure_code` (nullable), `active`, `created_at`, `updated_at`. Índice `(store_id, product_id)`; único `(store_id, barcode)` (los nulos no chocan). Sin `CHECK … IN` (bug de H2); las reglas se validan en Java.
 
 **Columnas nuevas:**
 - `sale_items`: `presentation_id` NULL, `presentation_name` NULL, `units` INT. **Backfill `units = quantity`** y luego `NOT NULL`.
 - `sale_return_items`: `units` INT, backfill desde la línea de venta.
-- `purchase_items`: `presentation_id` NULL, `presentation_name` NULL, `units` INT (backfill `units = quantity`).
+- `purchase_items`: `presentation_id` NULL, `presentation_name` NULL, `units` INT (backfill `units = quantity`). **Se mueve a `V59` (fase 2)**: añadir esas columnas antes de que el código las use dejaría una columna NOT NULL sin escribir.
 
 La migración es **aditiva**: no cambia ni borra datos existentes. El backfill es el único paso que escribe sobre datos existentes y debe probarse en H2 y PostgreSQL.
 
@@ -110,6 +110,9 @@ La migración es **aditiva**: no cambia ni borra datos existentes. El backfill e
 - **P3 — POS**: tarjetas, escaneo por presentación, avisos con unidades, compras en el frontend.
 
 **Fuera de alcance (por ahora):** cantidades decimales (venta a granel), varios niveles (caja de 10 paquetes), asistente de voz por presentación (solo venderá la unidad base), conversión automática de stock al "armar" paquetes.
+
+## Decisiones tomadas al aprobar la spec
+Las propuestas de las preguntas 2, 3 y 4 quedaron **aprobadas y aplicadas**: las unidades de un paquete devuelto vuelven al stock suelto; `purchase_price` mantiene 2 decimales; el precio de un paquete no puede ser menor que el costo de sus unidades (400). Queda abierta la 1.
 
 ## Preguntas abiertas
 1. **¿Qué unidad de medida DIAN lleva el paquete?** Se propone dejarla opcional por presentación y validar el código con Alegra en sandbox.

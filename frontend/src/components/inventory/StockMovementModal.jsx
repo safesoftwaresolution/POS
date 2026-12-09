@@ -1,9 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button, Field, Input, Modal, SegmentedControl, Select, inputClass } from '../ui';
 import ProductPicker from './ProductPicker';
 import { createInventoryMovementApi, createPurchaseApi } from '../../services/inventoryApi';
 import { newIdempotencyKey } from '../../services/http';
+import { getProductPresentationsApi } from '../../services/productsApi';
 import { money } from '../../utils/format';
 import { formatExpiryDate } from '../../utils/expiry';
 import { OPERATIONS, noteMaxLength, planMovement, planPurchase, reasonsFor } from './movementReasons';
@@ -54,8 +55,27 @@ export default function StockMovementModal({ product: initialProduct = null, sup
   // Clave de idempotencia de la compra: se reutiliza si se reintenta lo mismo y cambia si cambia la compra.
   const purchaseKeyRef = useRef({ signature: '', key: '' });
 
+  // Presentaciones activas del producto (solo en Compra): se compra por paquete y el stock sube en unidades sueltas.
+  const [presentationsOf, setPresentationsOf] = useState({ productId: null, list: [] });
+  const [presentationId, setPresentationId] = useState('');
+  useEffect(() => {
+    if (!product?.id) return undefined;
+    let alive = true;
+    getProductPresentationsApi(product.id)
+      .then((list) => { if (alive) setPresentationsOf({ productId: product.id, list: list.filter((p) => p.active) }); })
+      .catch(() => { if (alive) setPresentationsOf({ productId: product.id, list: [] }); });
+    return () => { alive = false; };
+  }, [product?.id]);
+  const presentations = presentationsOf.productId === product?.id ? presentationsOf.list : [];
+  const presentation = operation === 'PURCHASE'
+    ? presentations.find((p) => String(p.id) === presentationId) ?? null
+    : null;
+  const factor = presentation?.unitsPerPresentation ?? 1;
+
   const currentStock = product?.quantityAvailable ?? 0;
-  const unitCost = Number(product?.purchasePrice) || 0;
+  const baseCost = Number(product?.purchasePrice) || 0;
+  // Con paquete, el costo que se envía es el de UN paquete; el costo del producto sigue siendo por unidad suelta.
+  const unitCost = Math.round(baseCost * factor * 100) / 100;
   const reasons = reasonsFor(operation);
   const reason = reasons?.find((r) => r.code === reasonCode) ?? null;
 
@@ -72,6 +92,7 @@ export default function StockMovementModal({ product: initialProduct = null, sup
   const changeOperation = (id) => {
     if (id === operation) return;
     setOperation(id);
+    setPresentationId('');
     setReasonCode('');
     setNote('');
     setExpirationDate('');
@@ -81,6 +102,7 @@ export default function StockMovementModal({ product: initialProduct = null, sup
 
   const changeProduct = (next) => {
     setProduct(next);
+    setPresentationId('');
     setCounted('');
     setExpirationDate('');
     setLotCode('');
@@ -110,11 +132,12 @@ export default function StockMovementModal({ product: initialProduct = null, sup
             supplierId: Number(supplierId),
             items: [{
               productId: product.id, quantity: plan.quantity, unitCost,
+              presentationId: presentation?.id ?? null,
               expirationDate: lot.expirationDate || null, lotCode: lot.lotCode || null,
             }],
           },
           // La fecha y el lote forman parte de la compra: si cambian, es otra compra y necesita otra clave.
-          purchaseKey(`${product.id}|${supplierId}|${plan.quantity}|${unitCost}|${lot.expirationDate || ''}|${lot.lotCode || ''}`)
+          purchaseKey(`${product.id}|${supplierId}|${plan.quantity}|${unitCost}|${presentation?.id ?? ''}|${lot.expirationDate || ''}|${lot.lotCode || ''}`)
         );
       } else {
         await createInventoryMovementApi(product.id, plan.movementType, plan.quantity, plan.reason, lot);
@@ -206,8 +229,16 @@ export default function StockMovementModal({ product: initialProduct = null, sup
           </>
         ) : (
           <>
+            {operation === 'PURCHASE' && presentations.length > 0 && (
+              <Select label="Comprar por" value={presentationId} onChange={(e) => setPresentationId(e.target.value)}>
+                <option value="">Unidad suelta</option>
+                {presentations.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name} ({p.unitsPerPresentation} uds)</option>
+                ))}
+              </Select>
+            )}
             <Input
-              label={operation === 'PURCHASE' ? 'Cantidad comprada' : 'Cantidad'}
+              label={operation === 'PURCHASE' ? (presentation ? `Cantidad de ${presentation.name}` : 'Cantidad comprada') : 'Cantidad'}
               inputMode="numeric"
               value={quantity}
               onChange={(e) => setQuantity(onlyDigits(e.target.value))}
@@ -265,7 +296,7 @@ export default function StockMovementModal({ product: initialProduct = null, sup
             {operation === 'PURCHASE' && product && (
               <p className="text-[11px] text-ink-muted">
                 {unitCost > 0
-                  ? <>Costo unitario: <span className="font-bold text-ink-soft">{money(unitCost)}</span> (el costo actual del producto).</>
+                  ? <>Costo {presentation ? 'del paquete' : 'unitario'}: <span className="font-bold text-ink-soft">{money(unitCost)}</span> (el costo actual del producto{presentation ? ` × ${factor}` : ''}).</>
                   : 'Este producto no tiene costo de compra registrado: la compra se guarda con costo $0.'}
               </p>
             )}
@@ -273,8 +304,9 @@ export default function StockMovementModal({ product: initialProduct = null, sup
               <p className="text-[11px] font-semibold text-ink-soft">
                 Stock: {currentStock.toLocaleString('es-CO')} →{' '}
                 <span className="font-black text-ink tabular-nums">
-                  {(operation === 'EXIT' ? currentStock - plan.quantity : currentStock + plan.quantity).toLocaleString('es-CO')}
+                  {(operation === 'EXIT' ? currentStock - plan.quantity : currentStock + plan.quantity * factor).toLocaleString('es-CO')}
                 </span>
+                {presentation && <span className="text-ink-muted"> ({plan.quantity} × {factor} = {(plan.quantity * factor).toLocaleString('es-CO')} uds)</span>}
               </p>
             )}
           </>

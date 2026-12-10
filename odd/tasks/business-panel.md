@@ -1,6 +1,6 @@
 # Business panel: branches as houses, "Mis inventarios", optional POS, seller on the POS
 
-Status: T1-T3 done; T4, T5 pending.
+Status: T1-T4 done; T5 pending.
 Engram mirror `odd/business-panel/tasks`: pending (engram server failed to connect in this session).
 
 ## Specs
@@ -28,7 +28,7 @@ User's words, verbatim (Spanish):
 | T1 | S5 | frontend only: landing by role, reduced sidebar and guards for SELLER | done | `utils/roleHome.test.js` red then green; lint 0; 420 tests pass; not checked live (no SELLER in the dev seed) |
 | T2 | S1 | frontend only: house-shaped branch cards on `/business` (`BranchHouses`; the header dropdown stays) | done | `BranchHouses.test.jsx` (3) green; lint 0; full suite passes; not seen live (no business in the dev data) | 
 | T3 | S4 | backend `stores` flag `uses_pos` (`V60`) + frontend gating | done, high risk (persisted format, consumed contract) | UI preference only, no API enforcement; sellers keep the POS. Left as is: getting-started and invoicing "ready" links to `/pos` redirect to `/` when it is off |
-| T4 | S2, S3 (view) | backend owner-only read endpoint under `/api/v1/business/inventory` + frontend page | pending | |
+| T4 | S2, S3 (view) | backend owner-only read endpoint under `/api/v1/business/inventory` + frontend page `/my-inventory` | done | `70b2393` (backend) and the frontend commit; full suites pass; page not seen live (no business in the dev data) |
 | T5 | S3 (edit) | owner edits stock of a branch without switching: validate the branch belongs to the owner's business, run the existing inventory flow with that store in `TenantContext`, kardex records user and branch | pending, high risk (security, concurrency) | |
 
 Open design question for T5: scoped `TenantContext` switch inside an owner-only endpoint (reuses the atomic `adjustStock`, no duplicated rules) versus a new store-explicit path through the facades. Proposal: the first, with a test per rule and a test that another business's store is rejected.

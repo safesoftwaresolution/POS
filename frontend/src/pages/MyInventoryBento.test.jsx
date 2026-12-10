@@ -1,0 +1,45 @@
+import React from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import MyInventoryBento from './MyInventoryBento';
+import { getBusinessInventoryApi } from '../services/businessApi';
+
+const state = vi.hoisted(() => ({ business: null }));
+vi.mock('../services/businessApi', () => ({ getBusinessInventoryApi: vi.fn() }));
+vi.mock('../hooks/useBusiness', () => ({ default: () => ({ business: state.business, loading: false }) }));
+
+const item = (productId, storeName, name, quantityAvailable) => ({
+  storeId: productId, storeName, productId, internalCode: `C-${productId}`, barcode: null, name,
+  quantityAvailable, minStock: 5, salePrice: 2000,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.business = { id: 7, name: 'Mi Negocio', branches: [{ storeId: 1, name: 'Centro' }, { storeId: 2, name: 'Norte' }] };
+  getBusinessInventoryApi.mockResolvedValue({
+    items: [item(1, 'Centro', 'Arroz', 2), item(2, 'Norte', 'Café', 40)], page: 0, size: 50, total: 2,
+  });
+});
+afterEach(cleanup);
+
+it('lists the products of every branch and marks the low stock', async () => {
+  render(<MyInventoryBento />);
+  expect(await screen.findByText('Arroz')).toBeTruthy();
+  expect(screen.getByText('Café')).toBeTruthy();
+  expect(screen.getByText('2 · bajo')).toBeTruthy();
+  expect(getBusinessInventoryApi).toHaveBeenCalledWith({ q: '', storeId: '', page: 0 });
+});
+
+it('asks the server again when a branch is chosen', async () => {
+  render(<MyInventoryBento />);
+  await screen.findByText('Arroz');
+  fireEvent.change(screen.getByLabelText('Sucursal'), { target: { value: '2' } });
+  await waitFor(() => expect(getBusinessInventoryApi).toHaveBeenLastCalledWith({ q: '', storeId: '2', page: 0 }));
+});
+
+it('explains itself to a store without branches and asks for nothing', () => {
+  state.business = null;
+  render(<MyInventoryBento />);
+  expect(screen.getByText('Tu local no tiene sucursales')).toBeTruthy();
+  expect(getBusinessInventoryApi).not.toHaveBeenCalled();
+});

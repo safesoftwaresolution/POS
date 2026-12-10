@@ -38,6 +38,14 @@ export function periodQuery(from, to) {
   return query ? `?${query}` : '';
 }
 
+// Stock de todas las sucursales (o de una), paginado de 50 en 50.
+export async function getBusinessInventoryApi({ q = '', storeId = '', page = 0 } = {}) {
+  const params = new URLSearchParams({ page: String(page), size: '50' });
+  if (q.trim()) params.set('q', q.trim());
+  if (storeId) params.set('storeId', storeId);
+  return fetchApi(`/business/inventory?${params}`);
+}
+
 // Totales de todas las sucursales juntas.
 export async function getBusinessOverviewApi(from, to) {
   return fetchApi(`/business/stats/overview${periodQuery(from, to)}`);

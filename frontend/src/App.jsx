@@ -47,6 +47,7 @@ const LegalPage = lazy(() => import('./pages/public/LegalPage'));
 const SupportPage = lazy(() => import('./pages/public/SupportPage'));
 const BrochurePage = lazy(() => import('./pages/public/BrochurePage'));
 const BusinessBento = lazy(() => import('./pages/BusinessBento'));
+const MyInventoryBento = lazy(() => import('./pages/MyInventoryBento'));
 const StoresBento = lazy(() => import('./pages/backoffice/StoresBento'));
 const BillingBento = lazy(() => import('./pages/backoffice/BillingBento'));
 const CategoriesBento = lazy(() => import('./pages/backoffice/CategoriesBento'));
@@ -232,6 +233,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
             {/* Solo el dueño de un negocio con sucursales; para el resto la pantalla explica que no aplica. */}
             <Route path="/business" element={<RequireRole roles={['ADMINISTRATOR']}><BusinessBento /></RequireRole>} />
             <Route path="/users" element={<RequireRole roles={['ADMINISTRATOR']}><UsersBento /></RequireRole>} />
+            <Route path="/my-inventory" element={<RequireRole roles={['ADMINISTRATOR']}><MyInventoryBento /></RequireRole>} />
             <Route path="/plan" element={<RequireRole roles={['ADMINISTRATOR']}><PlanBento /></RequireRole>} />
             <Route path="/settings" element={<RequireRole roles={['ADMINISTRATOR', 'SUPERVISOR']}><SettingsBento /></RequireRole>} />
             <Route path="*" element={<Navigate to="/" replace />} />

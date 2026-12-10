@@ -24,6 +24,7 @@ import {
   HandCoins,
   CalendarDays,
   Network,
+  Boxes,
   BadgeCheck
 } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
@@ -67,7 +68,10 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
       title: 'Principal',
       items: [
         { path: '/', label: 'Dashboard', icon: LayoutDashboard },
-        ...(business ? [{ path: '/business', label: 'Mi negocio', icon: Network }] : []),
+        ...(business ? [
+          { path: '/business', label: 'Mi negocio', icon: Network },
+          { path: '/my-inventory', label: 'Mis inventarios', icon: Boxes },
+        ] : []),
       ],
     },
     {

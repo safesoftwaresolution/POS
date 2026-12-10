@@ -1,16 +1,20 @@
 import React, { memo, useCallback, useEffect, useRef } from 'react';
 import { Search, Package, Plus, ScanLine, Sparkles } from 'lucide-react';
-import { cartKey, isService } from '../../utils/cartItem';
+import { isService } from '../../utils/cartItem';
 import { describeStock } from '../../utils/stockCheck';
 
-const ProductCard = memo(function ProductCard({ product, onAdd }) {
+// A card is an item of the catalog or, with `presentation`, one of its packs ("Caja x12"): a pack has its own card and
+// price but sells from the product's stock, so what is left of it is the product's stock counted in packs.
+const ProductCard = memo(function ProductCard({ product, presentation = null, onAdd }) {
   const service = isService(product);
   const stockVal = product.quantityAvailable ?? product.stock ?? 0;
-  const isLowStock = !service && stockVal <= (product.minStock || 5);
-  const isOut = !service && stockVal <= 0;
-  const priceVal = product.salePrice || product.price || 0;
-  const presentations = product.presentations ?? [];
-  const stockReading = service ? null : describeStock(stockVal, presentations);
+  const factor = presentation?.unitsPerPresentation ?? 1;
+  const available = service ? Infinity : Math.floor(stockVal / factor);
+  const isLowStock = !service && !presentation && stockVal <= (product.minStock || 5);
+  const isOut = !service && available <= 0;
+  const priceVal = presentation ? presentation.salePrice : (product.salePrice || product.price || 0);
+  const stockReading = service || presentation ? null : describeStock(stockVal, product.presentations ?? []);
+  const label = presentation ? `${product.name} — ${presentation.name}` : product.name;
 
   return (
     <div
@@ -18,7 +22,8 @@ const ProductCard = memo(function ProductCard({ product, onAdd }) {
       className={`flex flex-col rounded-2xl bg-card border border-line hover:border-ink ${isOut ? 'opacity-60' : ''}`}
     >
     <button
-      onClick={() => !isOut && onAdd(product)}
+      aria-label={`Agregar ${label}`}
+      onClick={() => !isOut && onAdd(product, presentation)}
       disabled={isOut}
       className={`group relative flex flex-1 flex-col justify-between text-left p-3 active:scale-[0.98] ${
         isOut ? 'cursor-not-allowed' : 'cursor-pointer'
@@ -28,7 +33,7 @@ const ProductCard = memo(function ProductCard({ product, onAdd }) {
         {product.imageUrl ? (
           <img
             src={product.imageUrl}
-            alt={product.name}
+            alt={label}
             loading="lazy"
             decoding="async"
             className="w-full h-full object-cover"
@@ -50,10 +55,16 @@ const ProductCard = memo(function ProductCard({ product, onAdd }) {
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-500 text-white shadow-sm">Stock: {stockVal}</span>
           ) : (
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-white/90 dark:bg-black/60 text-ink shadow-xs">
-              Stock: {stockVal}
+              Stock: {presentation ? available : stockVal}
             </span>
           )}
         </div>
+
+        {presentation && (
+          <div className="absolute top-1.5 left-1.5">
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-brand text-white shadow-sm">Paquete</span>
+          </div>
+        )}
 
         {product.categoryName && (
           <div className="absolute bottom-1.5 left-1.5">
@@ -67,11 +78,17 @@ const ProductCard = memo(function ProductCard({ product, onAdd }) {
       <div className="flex-1 flex flex-col justify-between">
         <div>
           <h4 className="text-sm font-bold text-ink line-clamp-2 leading-snug">{product.name}</h4>
-          <span className="text-[11px] font-mono text-ink-muted">
-            {service
-              ? `${product.code}${product.durationMinutes ? ` · ${product.durationMinutes} min` : ''}`
-              : product.internalCode}
-          </span>
+          {presentation ? (
+            <span className="block text-[11px] font-bold text-brand truncate">
+              {presentation.name} · {factor} uds
+            </span>
+          ) : (
+            <span className="text-[11px] font-mono text-ink-muted">
+              {service
+                ? `${product.code}${product.durationMinutes ? ` · ${product.durationMinutes} min` : ''}`
+                : product.internalCode}
+            </span>
+          )}
         </div>
 
         <div className="mt-2 pt-2 border-t border-[#F5F5F3] dark:border-line flex items-center justify-between">
@@ -87,34 +104,18 @@ const ProductCard = memo(function ProductCard({ product, onAdd }) {
         )}
       </div>
     </button>
-    {presentations.length > 0 && (
-      <div className="flex flex-col gap-1 px-3 pb-3">
-        {presentations.map((presentation) => {
-          const unavailable = stockVal < presentation.unitsPerPresentation;
-          return (
-            <button
-              key={presentation.id}
-              type="button"
-              disabled={unavailable}
-              onClick={() => onAdd(product, presentation)}
-              className="flex items-center justify-between gap-2 rounded-xl border border-line px-2.5 py-1.5 text-left text-[11px] font-bold text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-            >
-              <span className="truncate">{presentation.name}</span>
-              <span className="font-mono shrink-0">${presentation.salePrice.toLocaleString('es-CO')}</span>
-            </button>
-          );
-        })}
-      </div>
-    )}
     </div>
   );
 });
 
-/** Columna izquierda del POS: buscador / lector de códigos, chips de categoría y grilla de productos. */
+/**
+ * Columna izquierda del POS: buscador / lector de códigos, chips de categoría y grilla. `entries` viene de
+ * `catalogEntries`: cada producto o servicio y, aparte, cada paquete de un producto.
+ */
 export default function ProductCatalog({
   inputRef, searchQuery, onSearchChange, onSearchKeyDown,
   categories, selectedCategory, onSelectCategory,
-  products, loading, onAdd, onOpenScanner,
+  entries, loading, onAdd, onOpenScanner,
 }) {
   // `onAdd` cambia con cada cambio del ticket; las tarjetas reciben una función estable para no redibujarse.
   const onAddRef = useRef(onAdd);
@@ -175,7 +176,7 @@ export default function ProductCatalog({
       <div className="flex-1 lg:overflow-y-auto lg:pr-1 lg:pb-8">
         {loading ? (
           <div className="py-12 text-center text-xs font-bold text-ink-muted">Cargando catálogo real de productos...</div>
-        ) : products.length === 0 ? (
+        ) : entries.length === 0 ? (
           <div className="py-12 text-center space-y-3 bg-gray-50/50 dark:bg-white/5 rounded-3xl border border-dashed border-line">
             <Package className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto stroke-1" />
             <p className="text-xs font-bold text-ink">No hay productos ni servicios en el catálogo</p>
@@ -183,7 +184,9 @@ export default function ProductCatalog({
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-            {products.map(product => <ProductCard key={cartKey(product)} product={product} onAdd={stableOnAdd} />)}
+            {entries.map(({ key, item, presentation }) => (
+              <ProductCard key={key} product={item} presentation={presentation} onAdd={stableOnAdd} />
+            ))}
           </div>
         )}
       </div>

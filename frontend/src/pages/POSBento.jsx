@@ -28,6 +28,7 @@ import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
 import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, presentationLine, productKey, toSaleLine, unitsPerLine } from '../utils/cartItem';
 import { defaultCreditDueDate } from '../utils/credit';
 import { stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
+import { catalogEntries } from '../utils/posCatalog';
 import reuseUnchanged from '../utils/reuseUnchanged';
 import applyStockEvent from '../utils/applyStockEvent';
 import useStockStream from '../hooks/useStockStream';
@@ -165,13 +166,11 @@ export default function POSBento() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [canOpenCheckout]);
 
-  const filteredProducts = productsList.filter(p => {
-    const matchesCategory = selectedCategory === 'Todos' || p.categoryName === selectedCategory;
-    const matchesSearch = (p.name && p.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-                          (p.barcode && p.barcode.includes(searchQuery)) ||
-                          ((p.internalCode || p.code) && (p.internalCode || p.code).toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCategory && matchesSearch;
-  });
+  // Cada paquete de un producto sale como un ítem más de la grilla (se vende tocándolo, tenga o no código propio).
+  const gridEntries = useMemo(
+    () => catalogEntries(productsList, { query: searchQuery, category: selectedCategory }),
+    [productsList, searchQuery, selectedCategory],
+  );
 
   // Un servicio no tiene existencias: no se limita su cantidad ni se bloquea por stock. Con `presentation` se agrega el
   // paquete: es otra línea del ticket, pero descuenta del mismo stock del producto (en unidades sueltas).
@@ -422,7 +421,7 @@ export default function POSBento() {
           categories={categoriesList}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
-          products={filteredProducts}
+          entries={gridEntries}
           loading={loading}
           onAdd={addToCart}
           onOpenScanner={() => setShowScanner(true)}

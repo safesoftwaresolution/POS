@@ -66,8 +66,10 @@ Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y 
 ### RF-PRES-001 — Gestionar Presentaciones (`ADMINISTRATOR`, `SUPERVISOR`)
 - Crear, editar, desactivar y listar las presentaciones de un producto. Desactivar no borra las ventas históricas.
 - También se pueden agregar **al crear el producto**: el formulario las guarda en memoria y viajan en `POST /products` (`presentations`). El producto y sus presentaciones se crean en una sola transacción: si una no cumple RN-PRES-002, no se crea nada. Después se gestionan una a una desde la edición del producto.
+- El formulario de la presentación dice qué falta (nombre, 2 unidades o más, precio) en vez de solo deshabilitar el botón, y no deja guardar un precio menor que el costo de sus unidades, igual que el servidor. El código de barras es opcional.
 
 ### RF-PRES-002 — Vender por Presentación en el POS
+- Cada presentación activa sale en la grilla como **un ítem propio** (tarjeta "Paquete" con su nombre, su precio y el stock contado en paquetes), enlazado a su producto: tocarlo vende esa presentación y descuenta del mismo stock. Así se vende sin código de barras propio. El buscador la encuentra por el nombre o el código del producto y por los suyos.
 - La tarjeta del producto muestra el stock en unidades y su equivalencia: **"55 uds (2 paq + 15 sueltas)"**.
 - Cada presentación se agrega como **línea propia** del ticket (la unidad y el paquete son líneas distintas).
 - Escanear el código de barras de una presentación agrega esa presentación.

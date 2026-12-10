@@ -1,6 +1,6 @@
 # Business panel: branches as houses, "Mis inventarios", optional POS, seller on the POS
 
-Status: T1 done; T2-T5 pending.
+Status: T1, T2 done; T3-T5 pending.
 Engram mirror `odd/business-panel/tasks`: pending (engram server failed to connect in this session).
 
 ## Specs
@@ -26,7 +26,7 @@ User's words, verbatim (Spanish):
 | ID | Spec | Route | Status | Commit / evidence |
 |---|---|---|---|---|
 | T1 | S5 | frontend only: landing by role, reduced sidebar and guards for SELLER | done | `utils/roleHome.test.js` red then green; lint 0; 420 tests pass; not checked live (no SELLER in the dev seed) |
-| T2 | S1 | frontend only: house-shaped branch cards (from `BusinessBento` and the switcher) | pending | |
+| T2 | S1 | frontend only: house-shaped branch cards on `/business` (`BranchHouses`; the header dropdown stays) | done | `BranchHouses.test.jsx` (3) green; lint 0; full suite passes; not seen live (no business in the dev data) | 
 | T3 | S4 | backend `stores` flag `uses_pos` (Flyway `V60` or next free) + frontend gating | pending, high risk (persisted format, consumed contract) | |
 | T4 | S2, S3 (view) | backend owner-only read endpoint under `/api/v1/business/inventory` + frontend page | pending | |
 | T5 | S3 (edit) | owner edits stock of a branch without switching: validate the branch belongs to the owner's business, run the existing inventory flow with that store in `TenantContext`, kardex records user and branch | pending, high risk (security, concurrency) | |

@@ -6,6 +6,7 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import { Button, EmptyState, Input, PageHeader, Select } from '../components/ui';
 import Pager from '../components/ui/Pager';
 import BranchStockModal from '../components/business/BranchStockModal';
+import BranchPriceModal from '../components/business/BranchPriceModal';
 import { getBusinessInventoryApi } from '../services/businessApi';
 import { formatNumber, money } from '../utils/format';
 
@@ -18,6 +19,7 @@ export default function MyInventoryBento() {
   const [storeId, setStoreId] = useState('');
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState(null);
+  const [pricing, setPricing] = useState(null);
   const q = useDebouncedValue(query);
 
   const { data, loading, error, reload } = useLoad(
@@ -98,7 +100,10 @@ export default function MyInventoryBento() {
                         : formatNumber(p.quantityAvailable)}
                     </td>
                     <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(p.salePrice)}</td>
-                    <td className="px-6 py-3 text-right">
+                    <td className="px-6 py-3 text-right whitespace-nowrap space-x-2">
+                      <Button variant="outline" size="sm" disabled={inactive.has(p.storeId)} onClick={() => setPricing(p)}>
+                        Precio
+                      </Button>
                       <Button variant="outline" size="sm" disabled={inactive.has(p.storeId)} onClick={() => setEditing(p)}>
                         Ajustar
                       </Button>
@@ -122,6 +127,14 @@ export default function MyInventoryBento() {
           item={editing}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); reload(); }}
+        />
+      )}
+
+      {pricing && (
+        <BranchPriceModal
+          item={pricing}
+          onClose={() => setPricing(null)}
+          onSaved={() => { setPricing(null); reload(); }}
         />
       )}
     </div>

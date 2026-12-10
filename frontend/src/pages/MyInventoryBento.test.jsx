@@ -2,15 +2,15 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import MyInventoryBento from './MyInventoryBento';
-import { getBusinessInventoryApi, registerBranchMovementApi } from '../services/businessApi';
+import { getBusinessInventoryApi, registerBranchMovementApi, updateBranchPricesApi } from '../services/businessApi';
 
 const state = vi.hoisted(() => ({ business: null }));
-vi.mock('../services/businessApi', () => ({ getBusinessInventoryApi: vi.fn(), registerBranchMovementApi: vi.fn() }));
+vi.mock('../services/businessApi', () => ({ getBusinessInventoryApi: vi.fn(), registerBranchMovementApi: vi.fn(), updateBranchPricesApi: vi.fn() }));
 vi.mock('../hooks/useBusiness', () => ({ default: () => ({ business: state.business, loading: false }) }));
 
 const item = (productId, storeName, name, quantityAvailable) => ({
   storeId: productId, storeName, productId, internalCode: `C-${productId}`, barcode: null, name,
-  quantityAvailable, minStock: 5, salePrice: 2000,
+  quantityAvailable, minStock: 5, purchasePrice: 1200, salePrice: 2000,
 });
 
 beforeEach(() => {
@@ -42,6 +42,22 @@ it('explains itself to a store without branches and asks for nothing', () => {
   render(<MyInventoryBento />);
   expect(screen.getByText('Tu local no tiene sucursales')).toBeTruthy();
   expect(getBusinessInventoryApi).not.toHaveBeenCalled();
+});
+
+it('saves the prices of the branch of the row, never under the cost', async () => {
+  updateBranchPricesApi.mockResolvedValue(null);
+  render(<MyInventoryBento />);
+  await screen.findByText('Arroz');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Precio' })[1]);
+  const sale = screen.getByLabelText('Precio de venta');
+  fireEvent.change(sale, { target: { value: '1000' } });
+  expect(screen.getByRole('button', { name: 'Guardar' }).disabled).toBe(true);
+  fireEvent.change(sale, { target: { value: '2500' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(updateBranchPricesApi).toHaveBeenCalledWith(
+    { storeId: 2, productId: 2, purchasePrice: 1200, salePrice: 2500 }));
+  await waitFor(() => expect(getBusinessInventoryApi).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('registers a movement in the branch of the row and reloads the list', async () => {

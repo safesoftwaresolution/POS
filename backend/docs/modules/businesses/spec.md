@@ -114,6 +114,7 @@ U2 y U4 tocan ítems de alto riesgo: cada una va en su propio commit y con verif
 
 ## Movimientos de stock en otra sucursal
 
+- `PUT /api/v1/business/inventory/prices` `{storeId, productId, purchasePrice, salePrice}` (solo `ADMINISTRATOR` dueño), 204. La venta no puede quedar por debajo del costo (RN-PROD-001); mismas comprobaciones de sucursal que los movimientos. El listado devuelve también `purchasePrice`.
 - `POST /api/v1/business/inventory/movements` `{storeId, productId, movementType: ENTRY|EXIT, quantity, reason}` (solo `ADMINISTRATOR` dueño), 201.
 - Se valida la sucursal destino como lo hace el filtro JWT con la sesión: del negocio, `ACTIVE` y sin suscripción en solo lectura (403 si no). Además aplica el filtro a la sucursal de la sesión.
 - El movimiento usa el flujo normal de inventario con la sucursal destino en `TenantContext` (kardex en esa sucursal, con el usuario del dueño).

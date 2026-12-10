@@ -12,7 +12,7 @@ const money = (n) => n.toLocaleString('es-CO');
  */
 export default function CartPanel({
   cart, shortages = {}, customers, selectedCustomer, onSelectCustomer,
-  subtotal, total, mobileOpen, scanner, assistant, confirmation, onCloseMobile, onClear, onQuantity, onCheckout,
+  subtotal, total, onNewCustomer, mobileOpen, scanner, assistant, confirmation, onCloseMobile, onClear, onQuantity, onCheckout,
 }) {
   const hasShortage = Object.keys(shortages).length > 0;
   return (
@@ -54,7 +54,13 @@ export default function CartPanel({
         <div className="shrink-0 bg-gray-50 dark:bg-white/5 p-4 [@media(max-height:700px)]:py-2 border-b border-line space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-ink-soft">
             <span>Cliente Asignado:</span>
-            <span className="text-[10px] text-brand font-extrabold">SELECCIONAR</span>
+            <button
+              type="button"
+              onClick={onNewCustomer}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] text-brand font-extrabold hover:bg-brand/10 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Nuevo cliente
+            </button>
           </div>
           <select
             value={selectedCustomer?.id || ''}

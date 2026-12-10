@@ -11,6 +11,7 @@ import ProductCatalog from '../components/pos/ProductCatalog';
 import VoiceAssistantBar from '../components/pos/VoiceAssistantBar';
 import AgentConfirmation from '../components/pos/AgentConfirmation';
 import CartPanel from '../components/pos/CartPanel';
+import QuickCustomerModal from '../components/pos/QuickCustomerModal';
 import CashSessionBar from '../components/pos/CashSessionBar';
 // zxing pesa ~480 kB: solo se descarga al abrir la cámara.
 const LazyBarcodeScanner = lazy(() => import('../components/scanner/BarcodeScanner'));
@@ -87,6 +88,7 @@ export default function POSBento() {
   const [cart, setCart] = useState([]);
   // Sin elección explícita se usa el primer cliente (consumidor final); tras cada venta se vuelve a ese valor.
   const [customerChoice, setSelectedCustomer] = useState(null);
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
   const selectedCustomer = customerChoice ?? customersList[0] ?? null;
 
   const [issueDian, setIssueDian] = useState(false);
@@ -154,7 +156,7 @@ export default function POSBento() {
   // Stock vivo: si otra venta bajó las existencias, la línea se marca y no se deja cobrar hasta ajustarla.
   const shortages = useMemo(() => stockShortages(cart, productsList), [cart, productsList]);
   const hasShortage = Object.keys(shortages).length > 0;
-  const canOpenCheckout = cart.length > 0 && !hasShortage && !showCheckoutModal && !saleCompleted;
+  const canOpenCheckout = cart.length > 0 && !hasShortage && !showCheckoutModal && !saleCompleted && !newCustomerOpen;
   useEffect(() => {
     if (!canOpenCheckout) return undefined;
     const onKeyDown = (e) => {
@@ -433,6 +435,7 @@ export default function POSBento() {
           customers={customersList}
           selectedCustomer={selectedCustomer}
           onSelectCustomer={setSelectedCustomer}
+          onNewCustomer={() => setNewCustomerOpen(true)}
           subtotal={subtotal}
           total={total}
           mobileOpen={showMobileCart}
@@ -475,6 +478,17 @@ export default function POSBento() {
           </span>
         )}
       </button>
+
+      {newCustomerOpen && (
+        <QuickCustomerModal
+          onClose={() => setNewCustomerOpen(false)}
+          onCreated={(created) => {
+            setCustomersList(prev => [created, ...prev]);
+            setSelectedCustomer(created);
+            setNewCustomerOpen(false);
+          }}
+        />
+      )}
 
       {showCheckoutModal && (
         <CheckoutModal

@@ -4,8 +4,6 @@ import com.sciencebot.pos.businesses.internal.services.BusinessStockService;
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.inventory.InventoryFacade;
 import com.sciencebot.pos.subscriptions.SubscriptionFacade;
-import com.sciencebot.pos.users.UserDto;
-import com.sciencebot.pos.users.UserFacade;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,7 +12,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.List;
 import java.util.Optional;
@@ -35,8 +32,6 @@ class BusinessStockMovementTest {
 
     @Autowired private InventoryFacade inventoryFacade;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean(extraInterfaces = org.springframework.security.core.userdetails.UserDetailsService.class)
-    private UserFacade userFacade;
 
     private final BusinessFacade businessFacade = mock(BusinessFacade.class);
     private final SubscriptionFacade subscriptionFacade = mock(SubscriptionFacade.class);
@@ -50,9 +45,11 @@ class BusinessStockMovementTest {
                 BillingMode.SEPARATE_TAX_ID, CatalogMode.INDEPENDENT, 3,
                 List.of(new BranchDto(MAIN, "Principal", "ACTIVE", true), new BranchDto(NORTH, "Norte", "ACTIVE", false),
                         new BranchDto(PENDING, "Sur", "PENDING_VERIFICATION", false)), null)));
-        UserDto owner = mock(UserDto.class);
-        when(owner.id()).thenReturn(501L);
-        when(userFacade.findByUsername("dueno")).thenReturn(Optional.of(owner));
+        // A real user of the main store: the movement is recorded in another one.
+        jdbc.sql("INSERT INTO users (username, password, email, full_name, role, active, email_verified, store_id, "
+                        + "created_at, updated_at) VALUES ('dueno', 'x', 'dueno@mov.test', 'Dueno', 'ADMINISTRATOR', "
+                        + "TRUE, TRUE, :s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
+                .param("s", MAIN).update();
         product(NORTH, "MOV-NORTH", 10);
         product(PENDING, "MOV-PENDING", 10);
         product(OTHER, "MOV-OTHER", 10);
@@ -64,6 +61,7 @@ class BusinessStockMovementTest {
         TenantContext.clear();
         jdbc.sql("DELETE FROM inventory_movements WHERE store_id IN (73001, 73002, 73003, 73004)").update();
         jdbc.sql("DELETE FROM products WHERE store_id IN (73001, 73002, 73003, 73004)").update();
+        jdbc.sql("DELETE FROM users WHERE username = 'dueno'").update();
     }
 
     private void product(long storeId, String code, int quantity) {
@@ -91,7 +89,8 @@ class BusinessStockMovementTest {
         service.register("dueno", entry(NORTH, "MOV-NORTH"));
 
         assertEquals(15, stock("MOV-NORTH"));
-        assertEquals(1, jdbc.sql("SELECT COUNT(*) FROM inventory_movements WHERE store_id = 73002 AND user_id = 501")
+        assertEquals(1, jdbc.sql("SELECT COUNT(*) FROM inventory_movements WHERE store_id = 73002 "
+                        + "AND user_id = (SELECT id FROM users WHERE username = 'dueno')")
                 .query(Integer.class).single());
         assertEquals(MAIN, TenantContext.getStoreId());
     }

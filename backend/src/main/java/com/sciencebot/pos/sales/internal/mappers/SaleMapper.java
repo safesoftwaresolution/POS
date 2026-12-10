@@ -37,12 +37,7 @@ public class SaleMapper {
                 .map(c -> c.fullName())
                 .orElse("Cliente Desconocido");
 
-        String username = "Desconocido";
-        try {
-            username = userFacade.getById(sale.getUserId()).username();
-        } catch (Exception e) {
-            // Fallback
-        }
+        String username = userFacade.findUsernameById(sale.getUserId()).orElse("Desconocido");
 
         List<SaleItemDto> itemDtos = sale.getItems().stream()
                 .map(this::toDto)

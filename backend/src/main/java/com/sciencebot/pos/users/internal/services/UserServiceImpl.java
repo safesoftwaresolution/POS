@@ -314,6 +314,11 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
     }
 
     @Override
+    public Optional<String> findUsernameById(Long id) {
+        return id == null ? Optional.empty() : userRepository.findById(id).map(User::getUsername);
+    }
+
+    @Override
     public Page<UserDto> listUsers(Pageable pageable) {
         Long callerStoreId = TenantContext.getStoreId();
         if (callerStoreId != null) {

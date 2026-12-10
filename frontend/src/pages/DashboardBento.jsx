@@ -10,6 +10,7 @@ import {
   getStockReportApi, getTopProductsReportApi,
 } from '../services/reportsApi';
 import useLoad from '../hooks/useLoad';
+import useStoreTemplate from '../hooks/useStoreTemplate';
 import GettingStarted from '../components/dashboard/GettingStarted';
 import SalesHero from '../components/dashboard/SalesHero';
 import PaymentsCard from '../components/dashboard/PaymentsCard';
@@ -45,6 +46,7 @@ const sumSales = (sales) => sales.reduce((sum, s) => sum + Number(s.totalAmount 
 export default function DashboardBento() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { storeName } = useStoreTemplate();
   const isAdmin = user?.role === 'ADMINISTRATOR';
   const canSeeStock = isAdmin || user?.role === 'SUPERVISOR';
   // El vendedor ve solo lo que él vendió (el backend ya limita sus ventas y facturas); sin stock, compras ni ranking.
@@ -164,7 +166,7 @@ export default function DashboardBento() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
         <div>
           <h1 className="text-2xl sm:text-4xl font-light text-ink tracking-tight">
-            Bienvenido, <span className="font-extrabold text-brand">{user?.fullName || user?.username || 'Usuario'}</span>
+            Bienvenido, <span className="font-extrabold text-brand">{storeName || user?.fullName || user?.username || 'Usuario'}</span>
           </h1>
           <p className="text-xs text-ink-soft font-medium mt-1">
             {isSeller ? 'Resumen de lo que has vendido, siempre al día' : 'Resumen y analíticas de tu negocio, siempre al día'}

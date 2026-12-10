@@ -73,8 +73,8 @@ export default function ProductPresentationsSection({ productId, unitPurchasePri
       {state.error && <p className="text-[11px] font-semibold text-red-500">{state.error}</p>}
       {!state.loading && !state.error && state.list.length === 0 && !form && (
         <p className="text-[11px] text-ink-muted">
-          Sin presentaciones: solo se vende por unidad. Crea un paquete para venderlo con su propio precio y código; el
-          stock sigue contándose en unidades sueltas.
+          Sin presentaciones: solo se vende por unidad. Crea un paquete para venderlo con su propio precio (el código es
+          opcional); en el punto de venta sale como un ítem más y el stock sigue contándose en unidades sueltas.
         </p>
       )}
 

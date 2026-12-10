@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Boxes, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../ui';
-import { EMPTY_PRESENTATION, MAX_PRESENTATIONS } from '../../utils/presentations';
+import { EMPTY_PRESENTATION, MAX_PRESENTATIONS, canSavePresentation, presentationProblem } from '../../utils/presentations';
 import PresentationForm from './PresentationForm';
 
 const ICON_BTN = 'p-1.5 text-ink-muted rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer';
@@ -42,8 +42,8 @@ export default function DraftPresentationsSection({ drafts, onChange, unitPurcha
 
       {drafts.length === 0 && editing === null && (
         <p className="text-[11px] text-ink-muted">
-          Opcional. Si también lo vendes por caja o paquete, agrégalo aquí con su precio y código; el stock se sigue
-          contando en unidades sueltas.
+          Opcional. Si también lo vendes por caja o paquete, agrégalo aquí con su precio (el código es opcional); en el
+          punto de venta sale como un ítem más y el stock se sigue contando en unidades sueltas.
         </p>
       )}
 
@@ -58,6 +58,12 @@ export default function DraftPresentationsSection({ drafts, onChange, unitPurcha
               ${Number(draft.salePrice).toLocaleString('es-CO')}
               {draft.barcode.trim() ? ` · ${draft.barcode.trim()}` : ''}
             </p>
+            {/* The purchase price can change after the draft was added: say so before the server rejects the product. */}
+            {!canSavePresentation(draft, unitPurchasePrice) && (
+              <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                {presentationProblem(draft, unitPurchasePrice)}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-1 shrink-0">
             <button type="button" title="Editar presentación" className={`${ICON_BTN} hover:text-brand`} onClick={() => open(index)}>

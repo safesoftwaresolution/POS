@@ -52,13 +52,17 @@ export async function createSaleApi(saleCommand, idempotencyKey) {
       customerId: saleCommand.customerId || null,
       items: saleCommand.items.map(item => ({
         productId: item.productId ?? null,
+        // Without it the server sells one loose unit at the unit price instead of the pack.
+        presentationId: item.presentationId ?? null,
         serviceId: item.serviceId ?? null,
         quantity: item.quantity,
         unitPrice: item.unitPrice
       })),
       cashReceived: saleCommand.cashReceived,
       sendElectronicInvoice: Boolean(saleCommand.sendElectronicInvoice),
-      paymentMethod: saleCommand.paymentMethod || 'CASH'
+      paymentMethod: saleCommand.paymentMethod || 'CASH',
+      // Only for CREDIT: the due date the cashier agreed with the customer (the server defaults to 30 days).
+      creditDueDate: saleCommand.creditDueDate || null
     }),
   });
 }

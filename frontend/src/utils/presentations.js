@@ -2,6 +2,8 @@
 // create form (sent together with the new product). The server enforces the rules; these helpers only mirror them so
 // the form can warn early.
 
+import { money } from './format';
+
 /** At most this many active presentations per product (RN-PRES-002). */
 export const MAX_PRESENTATIONS = 5;
 
@@ -12,9 +14,25 @@ export function minPresentationPrice(unitPurchasePrice, units) {
   return (Number(unitPurchasePrice) || 0) * (Number(units) || 0);
 }
 
-/** Whether the form has the minimum the server asks for: a name, at least 2 units and a price. */
-export function canSavePresentation(form) {
-  return Boolean(form?.name.trim()) && Number(form.unitsPerPresentation) >= 2 && Number(form.salePrice) > 0;
+/**
+ * What still keeps the form from being saved, in words for the user, or `null` when it can be saved: a name, at least
+ * 2 units, a price, and (when the unit cost is known) a price not under the cost of its units, as the server checks.
+ */
+export function presentationProblem(form, unitPurchasePrice = 0) {
+  if (!form?.name?.trim()) return 'Escribe el nombre del paquete, por ejemplo "Caja x12".';
+  const units = Number(form.unitsPerPresentation);
+  if (!units) return 'Indica cuántas unidades trae el paquete.';
+  if (units < 2) return 'Un paquete trae 2 unidades o más: 1 unidad ya es el producto.';
+  const price = Number(form.salePrice);
+  if (!(price > 0)) return 'Indica el precio de venta del paquete.';
+  const minPrice = minPresentationPrice(unitPurchasePrice, units);
+  if (price < minPrice) return `El precio no puede ser menor que el costo de ${units} unidades (${money(minPrice)}).`;
+  return null;
+}
+
+/** Whether the form has everything the server asks for (see `presentationProblem`). */
+export function canSavePresentation(form, unitPurchasePrice = 0) {
+  return presentationProblem(form, unitPurchasePrice) === null;
 }
 
 /** The body the API expects for a presentation (`SavePresentationCommand`). */

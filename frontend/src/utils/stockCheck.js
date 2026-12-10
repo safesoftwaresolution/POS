@@ -32,17 +32,3 @@ export function stockShortages(cart, catalog) {
   }
   return result;
 }
-
-/**
- * How the stock of a product reads in packs: for 55 loose units and a "Paquete x20" → `{ packs: 2, loose: 15, name }`.
- * Uses the biggest presentation; `null` when the product has none or the stock does not fill even one.
- */
-export function describeStock(stock, presentations = []) {
-  const biggest = presentations.reduce((max, p) => (!max || p.unitsPerPresentation > max.unitsPerPresentation ? p : max), null);
-  if (!biggest || stock < biggest.unitsPerPresentation) return null;
-  return {
-    packs: Math.floor(stock / biggest.unitsPerPresentation),
-    loose: stock % biggest.unitsPerPresentation,
-    name: biggest.name,
-  };
-}

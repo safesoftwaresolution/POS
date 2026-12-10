@@ -3,6 +3,7 @@ import { Wallet, RefreshCw, CheckCircle2, MinusCircle, PlusCircle, CreditCard, U
 import MyCashCard from '../components/cash/MyCashCard';
 import CashSessionsList from '../components/cash/CashSessionsList';
 import CashSummaryCard from '../components/cash/CashSummaryCard';
+import OpenDrawers from '../components/cash/OpenDrawers';
 import useCashSession from '../hooks/useCashSession';
 import usePermissions from '../hooks/usePermissions';
 import { getCashClosingReportApi } from '../services/reportsApi';
@@ -108,8 +109,10 @@ export default function CashBento() {
     <div className="space-y-6">
       <PageHeader
         title="Caja"
-        subtitle="Tu turno de caja, los turnos del local y el recaudo por método de pago"
+        subtitle={isStoreManager ? 'Cuánto hay en cada caja ahora y cómo cerraron los turnos' : 'Tu turno de caja y tus cierres'}
       />
+
+      {isStoreManager && <OpenDrawers refreshKey={refreshKey} onChanged={changed} />}
 
       <MyCashCard session={session} loading={loading} onChanged={changed} />
 
@@ -119,7 +122,16 @@ export default function CashBento() {
 
       {isStoreManager && <CashSummaryCard dateFrom={dayStart(dateFrom)} dateTo={dayEnd(dateTo)} refreshKey={refreshKey} />}
       <CashSessionsList dateFrom={dayStart(dateFrom)} dateTo={dayEnd(dateTo)} refreshKey={refreshKey} onChanged={changed} />
-      {isAdmin && <PeriodClosing dateFrom={dateFrom} dateTo={dateTo} reloadKey={refreshKey} />}
+      {isAdmin && (
+        <details className="space-y-4">
+          <summary className="cursor-pointer text-sm font-extrabold text-ink">
+            Ventas del período (incluye las hechas sin abrir caja)
+          </summary>
+          <div className="pt-4">
+            <PeriodClosing dateFrom={dateFrom} dateTo={dateTo} reloadKey={refreshKey} />
+          </div>
+        </details>
+      )}
     </div>
   );
 }

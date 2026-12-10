@@ -59,7 +59,7 @@ export default function StatusStrip({ days, lowStockCount, expiring, expiringDay
       <Segment key="expiry" icon={expired + soon > 0 ? CalendarClock : CheckCircle2} tone={expiryTone} title="Vencimientos" value={expiryValue} hint={expiryHint} onClick={() => onNavigate('/inventory')} />
     ),
     showPurchases && (
-      <Segment key="purchases" icon={ShoppingBag} tone="info" title={`Compras · ${days} días`} value={money(purchasesTotal)} hint="Invertido en mercancía" onClick={() => onNavigate('/inventory')} />
+      <Segment key="purchases" icon={ShoppingBag} tone="info" title={days === 1 ? 'Compras · hoy' : `Compras · ${days} días`} value={money(purchasesTotal)} hint="Invertido en mercancía" onClick={() => onNavigate('/inventory')} />
     ),
   ].filter(Boolean);
 

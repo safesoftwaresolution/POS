@@ -41,7 +41,7 @@ import useBusiness from '../../hooks/useBusiness';
 
 export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse, unreadCount = 0 }) {
   const { logout, user } = useAuth();
-  const { features } = useStoreTemplate();
+  const { features, showPos } = useStoreTemplate();
   const { business } = useBusiness();
   const { darkMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -73,7 +73,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
     {
       title: 'Operación',
       items: [
-        { path: '/pos', label: 'Punto de Venta', icon: ShoppingCart },
+        ...(showPos ? [{ path: '/pos', label: 'Punto de Venta', icon: ShoppingCart }] : []),
         ...(features.appointments ? [{ path: '/appointments', label: 'Citas', icon: CalendarDays }] : []),
         { path: '/sales', label: 'Ventas', icon: Receipt },
         { path: '/cash', label: 'Caja', icon: Wallet },

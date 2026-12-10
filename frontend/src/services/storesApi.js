@@ -18,6 +18,10 @@ export async function getOwnStoreTemplateApi() {
   return fetchApi('/stores/me/template');
 }
 
+export async function updatePosPreferenceApi(usesPos) {
+  return fetchApi('/stores/me/pos', { method: 'PATCH', body: JSON.stringify({ usesPos }) });
+}
+
 export async function updateOwnStoreApi(payload) {
   return fetchApi('/stores/me', {
     method: 'PUT',

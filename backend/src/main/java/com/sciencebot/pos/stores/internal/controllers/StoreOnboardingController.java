@@ -11,6 +11,7 @@ import com.sciencebot.pos.stores.StoreStatusDto;
 import com.sciencebot.pos.stores.StoreTemplateDto;
 import jakarta.persistence.EntityNotFoundException;
 import com.sciencebot.pos.stores.UpdateOwnStoreCommand;
+import com.sciencebot.pos.stores.UpdatePosPreferenceCommand;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
@@ -58,7 +59,19 @@ public class StoreOnboardingController {
             throw new EntityNotFoundException("El usuario no pertenece a un local.");
         }
         StoreDto store = storeFacade.getById(storeId);
-        return ResponseEntity.ok(new StoreTemplateDto(store.template(), store.theme(), store.templates()));
+        return ResponseEntity.ok(new StoreTemplateDto(store.template(), store.theme(), store.templates(), storeFacade.usesPos(storeId)));
+    }
+
+    @PatchMapping("/me/pos")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Usar o no el punto de venta", description = "Muestra u oculta el punto de venta en el menu del local en contexto. Es solo una preferencia de pantalla.")
+    public ResponseEntity<Void> updatePosPreference(@Valid @RequestBody UpdatePosPreferenceCommand command) {
+        Long storeId = TenantContext.getStoreId();
+        if (storeId == null) {
+            throw new EntityNotFoundException("El usuario no pertenece a un local.");
+        }
+        storeFacade.updateUsesPos(storeId, command.usesPos());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me/status")

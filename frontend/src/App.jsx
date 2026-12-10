@@ -94,6 +94,13 @@ function RequireFeature({ feature, children }) {
   return features[feature] ? children : <Navigate to="/" replace />;
 }
 
+/** El local puede apagar el punto de venta en Configuración; mientras carga no redirige. */
+function RequirePos({ children }) {
+  const { showPos, loading } = useStoreTemplate();
+  if (loading) return null;
+  return showPos ? children : <Navigate to="/" replace />;
+}
+
 /**
  * Mientras el local no esté ACTIVE, bloquea el POS para cualquier rol del local y muestra su estado (el backend
  * responde 403 `StoreNotActive` al resto de la API). El ADMINISTRATOR ve su local completo para corregirlo; el
@@ -207,7 +214,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
           <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<HideForRole path="/"><DashboardBento /></HideForRole>} />
-            <Route path="/pos" element={<POSBento />} />
+            <Route path="/pos" element={<RequirePos><POSBento /></RequirePos>} />
             <Route path="/inventory" element={<InventoryBento />} />
             <Route path="/suppliers" element={<Navigate to="/inventory?tab=suppliers" replace />} />
             <Route path="/products" element={<ProductsBento />} />

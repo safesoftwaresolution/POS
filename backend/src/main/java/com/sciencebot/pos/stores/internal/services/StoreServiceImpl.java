@@ -376,6 +376,23 @@ public class StoreServiceImpl implements StoreFacade {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean usesPos(Long storeId) {
+        return storeRepository.findById(storeId)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + storeId))
+                .isUsesPos();
+    }
+
+    @Override
+    @Transactional
+    public void updateUsesPos(Long storeId, boolean usesPos) {
+        StoreEntity entity = storeRepository.findById(storeId)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + storeId));
+        entity.setUsesPos(usesPos);
+        storeRepository.save(entity);
+    }
+
+    @Override
     public List<StoreDocumentDto> getOwnDocuments(String ownerUsername) {
         return getDocuments(requireOwnStoreId(ownerUsername));
     }

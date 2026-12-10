@@ -91,3 +91,11 @@ Tablas `store_categories`, `stores` y `store_documents` (`V3`; `V7` añade `stor
 - La subida de documentos comprueba que el archivo no esté vacío y su tipo declarado (JPG, PNG, WebP, GIF o PDF), que debe corresponder a la extensión; no inspecciona el contenido.
 - `StoreFacade` expone `MultipartFile` (tipo web) en la API pública del módulo.
 - Sin tests de controlador ni de roles.
+
+## Preferencia: usar el punto de venta (`V60`)
+
+- `stores.uses_pos` (por defecto `true`). Es solo una preferencia de pantalla: no cambia permisos ni bloquea las ventas en la API.
+- `GET /api/v1/stores/me/template` (cualquier rol del local) devuelve `usesPos`.
+- `PATCH /api/v1/stores/me/pos` `{"usesPos": false}` (solo `ADMINISTRATOR`, sobre el local en contexto) responde 204.
+- En el frontend, con `usesPos=false` se ocultan el menú, el botón "Nueva Venta" y la ruta `/pos`; el `SELLER` conserva el POS porque es su única pantalla de trabajo.
+

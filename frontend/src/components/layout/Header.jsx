@@ -17,6 +17,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 import useNow from '../../hooks/useNow';
 import useTheme from '../../hooks/useTheme';
+import useStoreTemplate from '../../hooks/useStoreTemplate';
 import UserMenu from '../UserMenu';
 import BranchSwitcher from '../business/BranchSwitcher';
 import {
@@ -61,6 +62,7 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
   const location = useLocation();
   const { user } = useAuth();
   const { darkMode, toggleTheme } = useTheme();
+  const { showPos } = useStoreTemplate();
   const pageInfo = PAGE_TITLES[location.pathname] || null;
   const isOnPos = location.pathname === '/pos';
 
@@ -230,7 +232,7 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
         </div>
 
         {/* Quick POS Action (hidden while already on POS) */}
-        {!isOnPos && (
+        {!isOnPos && showPos && (
           <button
             onClick={() => navigate('/pos')}
             className="flex items-center gap-1.5 bg-solid hover:bg-solid-hover text-solid-ink font-bold text-xs rounded-xl px-4 py-2.5 transition-all shadow-md shadow-[#0A0A0A]/10 cursor-pointer"

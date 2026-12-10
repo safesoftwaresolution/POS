@@ -35,6 +35,9 @@ public class StoreEntity {
     private String status = "PENDING_VERIFICATION";
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified = false;
+    /** False hides the point of sale from this store's menu (V60). */
+    @Column(name = "uses_pos", nullable = false)
+    private boolean usesPos = true;
     @Column(name = "plan_code", nullable = false, length = 20)
     private String planCode = "BASIC";
     /** Business (group of branches) this store belongs to; null for a standalone store (V45). */

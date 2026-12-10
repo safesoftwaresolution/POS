@@ -2,11 +2,13 @@ import React from 'react';
 import { Plus, Receipt } from 'lucide-react';
 import { Button } from '../ui';
 import { money, paymentLabel } from '../../utils/format';
+import useStoreTemplate from '../../hooks/useStoreTemplate';
 
 const SHOWN = 6;
 
 /** Últimas ventas como lista con avatar, cliente, hora y monto. */
 export default function RecentSales({ loading, sales, onNavigate, className = '' }) {
+  const { showPos } = useStoreTemplate();
   return (
     <div className={`bento-card hover:transform-none p-6 card-rise ${className}`} style={{ '--d': '240ms' }}>
       <div className="flex justify-between items-center gap-3 mb-4">
@@ -23,7 +25,7 @@ export default function RecentSales({ loading, sales, onNavigate, className = ''
         <div className="py-8 text-center space-y-3">
           <div className="w-12 h-12 mx-auto rounded-full bg-page text-ink-muted flex items-center justify-center"><Receipt className="w-5 h-5" /></div>
           <p className="text-xs font-semibold text-ink-soft">No hay ventas en este período</p>
-          <Button size="sm" icon={Plus} onClick={() => onNavigate('/pos')}>Nueva venta</Button>
+          {showPos && <Button size="sm" icon={Plus} onClick={() => onNavigate('/pos')}>Nueva venta</Button>}
         </div>
       ) : (
         <ul className="divide-y divide-line">

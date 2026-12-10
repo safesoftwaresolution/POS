@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { StoreTemplateContext } from './contexts';
 import useLoad from '../hooks/useLoad';
+import useAuth from '../hooks/useAuth';
+import { ROLES } from '../constants/roles';
 import { getOwnStoreTemplateApi } from '../services/storesApi';
 import { DEFAULT_STORE_TEMPLATE } from '../constants/storeTemplates';
 import { templateFeaturesFor } from '../utils/templateFeatures';
@@ -11,16 +13,20 @@ import { templateFeaturesFor } from '../utils/templateFeatures';
  * funcionando como siempre.
  */
 export function StoreTemplateProvider({ children }) {
-  const { data, loading } = useLoad(() => getOwnStoreTemplateApi().catch(() => null), [], { initial: null });
+  const { user } = useAuth();
+  const { data, loading, reload } = useLoad(() => getOwnStoreTemplateApi().catch(() => null), [], { initial: null });
   // El backend manda la lista (`templates`); una respuesta vieja solo trae la principal (`template`).
   const templates = useMemo(
     () => (data?.templates?.length ? data.templates : [data?.template ?? DEFAULT_STORE_TEMPLATE]),
     [data],
   );
 
+  // El local puede ocultar el punto de venta; el vendedor lo conserva porque es su única pantalla de trabajo.
+  const showPos = user?.role === ROLES.SELLER || data?.usesPos !== false;
+
   const value = useMemo(() => {
     const features = templateFeaturesFor(templates);
-    return { template: features.template, templates: features.templates, loading, features };
-  }, [templates, loading]);
+    return { template: features.template, templates: features.templates, loading, features, showPos, reload };
+  }, [templates, loading, showPos, reload]);
   return <StoreTemplateContext.Provider value={value}>{children}</StoreTemplateContext.Provider>;
 }

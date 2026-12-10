@@ -1,10 +1,10 @@
 import React, { memo, useCallback, useEffect, useRef } from 'react';
 import { Search, Package, Plus, ScanLine, Sparkles } from 'lucide-react';
 import { isService } from '../../utils/cartItem';
-import { describeStock } from '../../utils/stockCheck';
 
 // A card is an item of the catalog or, with `presentation`, one of its packs ("Caja x12"): a pack has its own card and
-// price but sells from the product's stock, so what is left of it is the product's stock counted in packs.
+// price but sells from the product's stock, so only the product shows the stock, in loose units; a pack is sold out
+// when that stock does not fill one.
 const ProductCard = memo(function ProductCard({ product, presentation = null, onAdd }) {
   const service = isService(product);
   const stockVal = product.quantityAvailable ?? product.stock ?? 0;
@@ -13,7 +13,6 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
   const isLowStock = !service && !presentation && stockVal <= (product.minStock || 5);
   const isOut = !service && available <= 0;
   const priceVal = presentation ? presentation.salePrice : (product.salePrice || product.price || 0);
-  const stockReading = service || presentation ? null : describeStock(stockVal, product.presentations ?? []);
   const label = presentation ? `${product.name} — ${presentation.name}` : product.name;
 
   return (
@@ -53,9 +52,10 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-rose-500 text-white shadow-sm">Agotado</span>
           ) : isLowStock ? (
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-500 text-white shadow-sm">Stock: {stockVal}</span>
-          ) : (
+          ) : presentation ? null : (
+            // A pack has no stock of its own (it sells from the product's): only "Agotado" when it does not fill one.
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-white/90 dark:bg-black/60 text-ink shadow-xs">
-              Stock: {presentation ? available : stockVal}
+              Stock: {stockVal}
             </span>
           )}
         </div>
@@ -97,11 +97,6 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
             <Plus className="w-3.5 h-3.5" />
           </div>
         </div>
-        {stockReading && (
-          <p className="mt-1 text-[10px] font-medium text-ink-muted">
-            {stockReading.packs} × {stockReading.name}{stockReading.loose > 0 ? ` + ${stockReading.loose} sueltas` : ''}
-          </p>
-        )}
       </div>
     </button>
     </div>

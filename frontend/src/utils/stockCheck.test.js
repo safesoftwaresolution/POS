@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeStock, stockShortages, unitsInCart } from './stockCheck';
+import { stockShortages, unitsInCart } from './stockCheck';
 import { cartKey, presentationLine } from './cartItem';
 
 const product = (id, quantityAvailable) => ({ id, itemType: 'PRODUCT', quantityAvailable });
@@ -38,19 +38,6 @@ describe('stockShortages', () => {
 describe('unitsInCart', () => {
   it('sums loose units and packs of one product only', () => {
     expect(unitsInCart([line(1, 5), pack(1, 2), line(2, 9)], 'PRODUCT-1')).toBe(45);
-  });
-});
-
-describe('describeStock', () => {
-  const presentations = [{ id: 7, name: 'Paquete x20', unitsPerPresentation: 20 }];
-
-  it('reads the stock in packs and loose units', () => {
-    expect(describeStock(55, presentations)).toEqual({ packs: 2, loose: 15, name: 'Paquete x20' });
-  });
-
-  it('is null without presentations or when the stock does not fill a pack', () => {
-    expect(describeStock(55, [])).toBeNull();
-    expect(describeStock(19, presentations)).toBeNull();
   });
 });
 

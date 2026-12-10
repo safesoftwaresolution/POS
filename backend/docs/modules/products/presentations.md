@@ -69,11 +69,11 @@ Un mismo producto se vende de dos formas: el **paquete** (p. ej. 20 unidades) y 
 - El formulario de la presentación dice qué falta (nombre, 2 unidades o más, precio) en vez de solo deshabilitar el botón, y no deja guardar un precio menor que el costo de sus unidades, igual que el servidor. El código de barras es opcional.
 
 ### RF-PRES-002 — Vender por Presentación en el POS
-- Cada presentación activa sale en la grilla como **un ítem propio** (tarjeta "Paquete" con su nombre, su precio y el stock contado en paquetes), enlazado a su producto: tocarlo vende esa presentación y descuenta del mismo stock. Así se vende sin código de barras propio. El buscador la encuentra por el nombre o el código del producto y por los suyos.
-- La tarjeta del producto muestra el stock en unidades y su equivalencia: **"55 uds (2 paq + 15 sueltas)"**.
+- Cada presentación activa sale en la grilla como **un ítem propio** (tarjeta "Paquete" con su nombre y su precio), enlazado a su producto: tocarlo vende esa presentación y descuenta del mismo stock. Así se vende sin código de barras propio. El buscador la encuentra por el nombre o el código del producto y por los suyos.
+- Solo la tarjeta del producto muestra el stock, en unidades sueltas. La del paquete no muestra stock: dice **"Agotado"** cuando el stock no alcanza para uno.
 - Cada presentación se agrega como **línea propia** del ticket (la unidad y el paquete son líneas distintas).
 - Escanear el código de barras de una presentación agrega esa presentación.
-- Una presentación se bloquea cuando `stock < factor`, con aviso. El aviso de stock en vivo (SSE) sigue enviando **unidades**; el POS recalcula paquetes y sueltas.
+- Una presentación se bloquea cuando `stock < factor`, con aviso. El aviso de stock en vivo (SSE) sigue enviando **unidades**; el POS recalcula si alcanza para un paquete.
 - La validación de "no alcanza" se hace por producto, sumando las unidades de todas sus líneas.
 
 ### RF-PRES-003 — Comprar por Presentación

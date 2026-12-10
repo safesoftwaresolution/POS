@@ -1,0 +1,62 @@
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import ProductCatalog from './ProductCatalog';
+import { ITEM_PRODUCT } from '../../utils/cartItem';
+import { catalogEntries } from '../../utils/posCatalog';
+
+afterEach(cleanup);
+
+const dozen = { id: 5, name: 'Docena', unitsPerPresentation: 12, salePrice: 30000, barcode: null };
+const rocket = (stock) => ({
+  id: 9, itemType: ITEM_PRODUCT, name: 'Volador', internalCode: 'VOL-1', categoryName: 'Pólvora',
+  salePrice: 3000, quantityAvailable: stock, minStock: 0, presentations: [dozen],
+});
+
+const setup = (stock) => {
+  const onAdd = vi.fn();
+  render(
+    <ProductCatalog
+      inputRef={{ current: null }}
+      searchQuery=""
+      onSearchChange={() => {}}
+      onSearchKeyDown={() => {}}
+      categories={['Todos']}
+      selectedCategory="Todos"
+      onSelectCategory={() => {}}
+      entries={catalogEntries([rocket(stock)])}
+      loading={false}
+      onAdd={onAdd}
+    />,
+  );
+  return { onAdd };
+};
+
+const card = (name) => screen.getByRole('button', { name }).textContent;
+
+describe('ProductCatalog', () => {
+  it('shows the stock only on the product: a pack sells from that same stock and has none of its own', () => {
+    setup(144);
+    expect(card('Agregar Volador')).toContain('Stock: 144');
+    expect(card('Agregar Volador — Docena')).not.toContain('Stock');
+  });
+
+  it('counts the product stock in loose units only, without reading it in packs', () => {
+    setup(150);
+    expect(card('Agregar Volador')).not.toContain('Docena');
+    expect(card('Agregar Volador')).not.toContain('sueltas');
+  });
+
+  it('adds the pack, linked to its product, when its card is tapped', () => {
+    const { onAdd } = setup(144);
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar Volador — Docena' }));
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }), dozen);
+  });
+
+  it('still marks a pack as sold out when the stock does not fill one', () => {
+    setup(11);
+    const pack = screen.getByRole('button', { name: 'Agregar Volador — Docena' });
+    expect(pack.textContent).toContain('Agotado');
+    expect(pack.disabled).toBe(true);
+  });
+});

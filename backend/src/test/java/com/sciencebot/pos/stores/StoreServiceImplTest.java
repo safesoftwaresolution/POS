@@ -57,6 +57,7 @@ class StoreServiceImplTest {
     @Mock private com.sciencebot.pos.stores.internal.services.StoreApprovalMailer approvalMailer;
     @Mock private com.sciencebot.pos.settings.SettingsFacade settingsFacade;
     @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
+    @Mock private com.sciencebot.pos.stores.PlanStoreResolver planStores;
     @InjectMocks private StoreServiceImpl storeService;
 
     @AfterEach
@@ -615,6 +616,14 @@ class StoreServiceImplTest {
         TenantContext.setStoreId(9L);
         when(storeRepository.findById(9L)).thenReturn(Optional.empty());
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.getOwnPlanCatalog());
+    }
+
+    @Test
+    void getOwnPlanCatalog_ABranchHasNoPlanScreen() {
+        TenantContext.setStoreId(8L);
+        when(planStores.inheritsPlan(8L)).thenReturn(true);
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> storeService.getOwnPlanCatalog());
     }
 
     @Test

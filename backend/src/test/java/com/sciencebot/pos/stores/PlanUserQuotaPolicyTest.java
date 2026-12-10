@@ -18,7 +18,8 @@ class PlanUserQuotaPolicyTest {
 
     private final StoreRepository storeRepository = mock(StoreRepository.class);
     private final PlanRepository planRepository = mock(PlanRepository.class);
-    private final PlanUserQuotaPolicy policy = new PlanUserQuotaPolicy(storeRepository, planRepository);
+    private final PlanUserQuotaPolicy policy = new PlanUserQuotaPolicy(storeRepository, planRepository,
+            storeId -> storeId != null && storeId == 2L ? 1L : storeId);
 
     private StoreEntity storeOnPlan(String planCode) {
         StoreEntity store = new StoreEntity();
@@ -45,6 +46,14 @@ class PlanUserQuotaPolicyTest {
         assertEquals("BASIC", quota.planCode());
         assertEquals("Básico", quota.planName());
         assertEquals(2, quota.maxActiveUsers());
+    }
+
+    @Test
+    void aBranchHasTheQuotaOfTheMainStoresPlan() {
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(storeOnPlan("PRO")));
+        when(planRepository.findById("PRO")).thenReturn(Optional.of(plan("PRO", "Pro", 4)));
+
+        assertEquals(5, policy.quotaFor(2L).orElseThrow().maxActiveUsers());
     }
 
     @Test

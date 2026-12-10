@@ -102,6 +102,13 @@ function RequirePos({ children }) {
   return showPos ? children : <Navigate to="/" replace />;
 }
 
+/** Una sucursal usa el plan del local principal: no tiene pantalla de planes. */
+function RequireOwnPlan({ children }) {
+  const { inheritsPlan, loading } = useStoreTemplate();
+  if (loading) return null;
+  return inheritsPlan ? <Navigate to="/" replace /> : children;
+}
+
 /**
  * Mientras el local no esté ACTIVE, bloquea el POS para cualquier rol del local y muestra su estado (el backend
  * responde 403 `StoreNotActive` al resto de la API). El ADMINISTRATOR ve su local completo para corregirlo; el
@@ -234,7 +241,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
             <Route path="/business" element={<RequireRole roles={['ADMINISTRATOR']}><BusinessBento /></RequireRole>} />
             <Route path="/users" element={<RequireRole roles={['ADMINISTRATOR']}><UsersBento /></RequireRole>} />
             <Route path="/my-inventory" element={<RequireRole roles={['ADMINISTRATOR']}><MyInventoryBento /></RequireRole>} />
-            <Route path="/plan" element={<RequireRole roles={['ADMINISTRATOR']}><PlanBento /></RequireRole>} />
+            <Route path="/plan" element={<RequireRole roles={['ADMINISTRATOR']}><RequireOwnPlan><PlanBento /></RequireOwnPlan></RequireRole>} />
             <Route path="/settings" element={<RequireRole roles={['ADMINISTRATOR', 'SUPERVISOR']}><SettingsBento /></RequireRole>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -2,6 +2,7 @@ package com.sciencebot.pos.subscriptions.internal.services;
 
 import com.sciencebot.pos.notifications.CreateNotificationCommand;
 import com.sciencebot.pos.notifications.NotificationFacade;
+import com.sciencebot.pos.stores.PlanStoreResolver;
 import com.sciencebot.pos.subscriptions.SubscriptionKind;
 import com.sciencebot.pos.subscriptions.SubscriptionStatus;
 import com.sciencebot.pos.subscriptions.internal.entities.StoreSubscription;
@@ -31,12 +32,14 @@ class SubscriptionReminders {
     private final StoreSubscriptionRepository subscriptions;
     private final SubscriptionPolicy policy;
     private final NotificationFacade notificationFacade;
+    private final PlanStoreResolver planStores;
 
     SubscriptionReminders(StoreSubscriptionRepository subscriptions, SubscriptionPolicy policy,
-                          NotificationFacade notificationFacade) {
+                          NotificationFacade notificationFacade, PlanStoreResolver planStores) {
         this.subscriptions = subscriptions;
         this.policy = policy;
         this.notificationFacade = notificationFacade;
+        this.planStores = planStores;
     }
 
     /**
@@ -45,6 +48,9 @@ class SubscriptionReminders {
      */
     @Transactional
     public ReminderState remind(Long storeId) {
+        if (planStores.inheritsPlan(storeId)) {
+            return null; // a branch's own row is not what applies to it; the main store gets the warning
+        }
         StoreSubscription subscription = subscriptions.findByIdForUpdate(storeId).orElse(null);
         if (subscription == null || subscription.getCurrentPeriodEnd() == null) {
             return null;

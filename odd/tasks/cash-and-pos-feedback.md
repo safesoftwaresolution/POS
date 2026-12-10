@@ -19,11 +19,11 @@ User's words, verbatim (Spanish):
 
 | ID | Spec | Route | Status | Commit / evidence |
 |---|---|---|---|---|
-| T1 | S3 | `Modal` renders into `document.body` | pending | |
-| T2 | S1, S5 | store name prominent; own row on phones; branch list inside the screen | pending | |
-| T3 | S2 | quick customer dialog from the POS ticket | pending | |
-| T4 | S4, S6 | cash page: what each cashier has now, then history, then period sales | pending | |
-| T5 | S7 | a branch uses the main store's subscription; no plan screen in a branch | pending | |
+| T1 | S3 | `Modal` renders into `document.body` | done | |
+| T2 | S1, S5 | store name prominent; own row on phones; branch list inside the screen | done | |
+| T3 | S2 | quick customer dialog from the POS ticket | done | |
+| T4 | S4, S6 | cash page: what each cashier has now, then history, then period sales | done | |
+| T5 | S7 | a branch uses the main store's subscription; no plan screen in a branch | done | |
 
 Not included, needs the user's word: cash-in / cash-out movements in a shift (new data and migration), cash across all branches at once.
 

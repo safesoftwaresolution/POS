@@ -31,7 +31,10 @@ public class StoreOnboardingController {
 
     private final StoreFacade storeFacade;
 
-    public StoreOnboardingController(StoreFacade storeFacade) {
+    private final com.sciencebot.pos.stores.PlanStoreResolver planStores;
+
+    public StoreOnboardingController(StoreFacade storeFacade, com.sciencebot.pos.stores.PlanStoreResolver planStores) {
+        this.planStores = planStores;
         this.storeFacade = storeFacade;
     }
 
@@ -60,7 +63,7 @@ public class StoreOnboardingController {
         }
         StoreDto store = storeFacade.getById(storeId);
         return ResponseEntity.ok(new StoreTemplateDto(store.template(), store.theme(), store.templates(),
-                storeFacade.usesPos(storeId), store.name()));
+                storeFacade.usesPos(storeId), store.name(), planStores.inheritsPlan(storeId)));
     }
 
     @PatchMapping("/me/pos")

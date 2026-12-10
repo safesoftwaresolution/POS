@@ -42,7 +42,7 @@ import useBusiness from '../../hooks/useBusiness';
 
 export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse, unreadCount = 0 }) {
   const { logout, user } = useAuth();
-  const { features, showPos } = useStoreTemplate();
+  const { features, showPos, inheritsPlan } = useStoreTemplate();
   const { business } = useBusiness();
   const { darkMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -99,7 +99,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
       title: 'Sistema',
       items: [
         ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/users', label: 'Usuarios', icon: UserCog }] : []),
-        ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/plan', label: 'Mi plan', icon: BadgeCheck }] : []),
+        ...(user?.role === 'ADMINISTRATOR' && !inheritsPlan ? [{ path: '/plan', label: 'Mi plan', icon: BadgeCheck }] : []),
         ...(user?.role !== 'SELLER' ? [{ path: '/settings', label: 'Configuración', icon: Settings }] : []),
       ],
     },

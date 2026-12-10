@@ -59,7 +59,8 @@ public class StoreOnboardingController {
             throw new EntityNotFoundException("El usuario no pertenece a un local.");
         }
         StoreDto store = storeFacade.getById(storeId);
-        return ResponseEntity.ok(new StoreTemplateDto(store.template(), store.theme(), store.templates(), storeFacade.usesPos(storeId)));
+        return ResponseEntity.ok(new StoreTemplateDto(store.template(), store.theme(), store.templates(),
+                storeFacade.usesPos(storeId), store.name()));
     }
 
     @PatchMapping("/me/pos")

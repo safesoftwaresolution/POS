@@ -51,7 +51,7 @@ export default function BranchSwitcher({ align = 'right' }) {
   };
 
   return (
-    <div className="relative" ref={rootRef}>
+    <div className="relative min-w-0 w-full sm:w-auto" ref={rootRef}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -59,17 +59,17 @@ export default function BranchSwitcher({ align = 'right' }) {
         aria-haspopup="listbox"
         aria-expanded={open}
         title="Cambiar de sucursal"
-        className="flex items-center gap-2 h-10 max-w-[14rem] px-3 text-ink bg-card border border-line hover:bg-[#F5F5F3] dark:hover:bg-line rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
+        className="flex items-center gap-2.5 h-11 w-full sm:w-auto sm:max-w-[18rem] px-3.5 text-ink bg-brand/10 border border-brand/40 hover:bg-brand/15 rounded-xl transition-all cursor-pointer disabled:opacity-60"
       >
-        <Store className="w-4 h-4 text-brand shrink-0" />
-        <span className="truncate">{switching ? 'Cambiando...' : current.name}</span>
+        <Store className="w-5 h-5 text-brand shrink-0" />
+        <span className="truncate flex-1 text-left text-sm font-black">{switching ? 'Cambiando...' : current.name}</span>
         <ChevronDown className="w-3.5 h-3.5 text-ink-muted shrink-0" />
       </button>
 
       {open && (
         <ul
           role="listbox"
-          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} mt-2 w-72 max-h-80 overflow-y-auto bg-card border border-line rounded-2xl shadow-xl z-50 py-1`}
+          className={`absolute left-0 right-0 ${align === 'left' ? 'sm:right-auto' : 'sm:left-auto'} sm:w-72 mt-2 max-h-80 overflow-y-auto bg-card border border-line rounded-2xl shadow-xl z-50 py-1`}
         >
           <li className="px-4 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-ink-muted">
             {business.name}

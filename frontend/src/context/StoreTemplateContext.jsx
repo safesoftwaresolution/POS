@@ -26,7 +26,8 @@ export function StoreTemplateProvider({ children }) {
 
   const value = useMemo(() => {
     const features = templateFeaturesFor(templates);
-    return { template: features.template, templates: features.templates, loading, features, showPos, reload };
-  }, [templates, loading, showPos, reload]);
+    return { template: features.template, templates: features.templates, loading, features, showPos, reload,
+      storeName: data?.name ?? null };
+  }, [templates, loading, showPos, reload, data?.name]);
   return <StoreTemplateContext.Provider value={value}>{children}</StoreTemplateContext.Provider>;
 }

@@ -3,6 +3,8 @@ package com.sciencebot.pos.businesses.internal.controllers;
 import com.sciencebot.pos.businesses.BranchDto;
 import com.sciencebot.pos.businesses.BranchInventoryDto;
 import com.sciencebot.pos.businesses.BranchMovementCommand;
+import com.sciencebot.pos.businesses.BranchPriceCommand;
+import org.springframework.web.bind.annotation.PutMapping;
 import com.sciencebot.pos.businesses.internal.services.BusinessStockService;
 import com.sciencebot.pos.inventory.InventoryMovementDto;
 import com.sciencebot.pos.businesses.internal.services.BusinessInventoryService;
@@ -85,6 +87,14 @@ public class BusinessOwnerController {
     public ResponseEntity<InventoryMovementDto> registerMovement(@Valid @RequestBody BranchMovementCommand command,
                                                                  Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED).body(stockService.register(authentication.getName(), command));
+    }
+
+    @PutMapping("/inventory/prices")
+    @Operation(summary = "Costo y precio de venta de un producto de una sucursal sin cambiarse a ella")
+    public ResponseEntity<Void> updatePrices(@Valid @RequestBody BranchPriceCommand command,
+                                             Authentication authentication) {
+        stockService.updatePrices(authentication.getName(), command);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/branches")

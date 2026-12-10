@@ -36,12 +36,13 @@ public class BusinessInventoryDao {
     public List<BranchInventoryDto.Item> items(Collection<Long> storeIds, Map<Long, String> storeNames, String pattern,
                                                long offset, int limit) {
         return jdbcClient.sql("SELECT p.id, p.store_id, p.internal_code, p.barcode, p.name, p.quantity_available, "
-                        + "p.min_stock, p.sale_price " + WHERE
+                        + "p.min_stock, p.purchase_price, p.sale_price " + WHERE
                         + "ORDER BY LOWER(p.name), p.store_id, p.id LIMIT :limit OFFSET :offset")
                 .param("storeIds", storeIds).param("q", pattern).param("limit", limit).param("offset", offset)
                 .query((rs, i) -> new BranchInventoryDto.Item(rs.getLong("store_id"), storeNames.get(rs.getLong("store_id")),
                         rs.getLong("id"), rs.getString("internal_code"), rs.getString("barcode"), rs.getString("name"),
-                        rs.getInt("quantity_available"), rs.getInt("min_stock"), rs.getBigDecimal("sale_price")))
+                        rs.getInt("quantity_available"), rs.getInt("min_stock"), rs.getBigDecimal("purchase_price"),
+                        rs.getBigDecimal("sale_price")))
                 .list();
     }
 }

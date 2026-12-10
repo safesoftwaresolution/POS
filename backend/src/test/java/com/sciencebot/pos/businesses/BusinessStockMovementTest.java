@@ -3,6 +3,7 @@ package com.sciencebot.pos.businesses;
 import com.sciencebot.pos.businesses.internal.services.BusinessStockService;
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.inventory.InventoryFacade;
+import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.subscriptions.SubscriptionFacade;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,6 +33,7 @@ class BusinessStockMovementTest {
     private static final long OTHER = 73_004L;
 
     @Autowired private InventoryFacade inventoryFacade;
+    @Autowired private ProductFacade productFacade;
     @Autowired private JdbcClient jdbc;
 
     private final BusinessFacade businessFacade = mock(BusinessFacade.class);
@@ -40,7 +43,7 @@ class BusinessStockMovementTest {
     @BeforeEach
     void setUp() {
         cleanUp();
-        service = new BusinessStockService(businessFacade, inventoryFacade, subscriptionFacade);
+        service = new BusinessStockService(businessFacade, inventoryFacade, productFacade, subscriptionFacade);
         when(businessFacade.findByOwnerUsername("dueno")).thenReturn(Optional.of(new BusinessDto(7L, "Mi Negocio", 5L, MAIN,
                 BillingMode.SEPARATE_TAX_ID, CatalogMode.INDEPENDENT, 3,
                 List.of(new BranchDto(MAIN, "Principal", "ACTIVE", true), new BranchDto(NORTH, "Norte", "ACTIVE", false),
@@ -93,6 +96,41 @@ class BusinessStockMovementTest {
                         + "AND user_id = (SELECT id FROM users WHERE username = 'dueno')")
                 .query(Integer.class).single());
         assertEquals(MAIN, TenantContext.getStoreId());
+    }
+
+    private String prices(String code) {
+        return jdbc.sql("SELECT CAST(CAST(purchase_price AS INTEGER) AS VARCHAR) || '/' || CAST(CAST(sale_price AS INTEGER) AS VARCHAR) "
+                        + "FROM products WHERE internal_code = :c")
+                .param("c", code).query(String.class).single();
+    }
+
+    private BranchPriceCommand newPrices(long storeId, String code, int cost, int sale) {
+        return new BranchPriceCommand(storeId, id(code), BigDecimal.valueOf(cost), BigDecimal.valueOf(sale));
+    }
+
+    @Test
+    void changesThePricesInThatBranch_andKeepsTheSessionStore() {
+        service.updatePrices("dueno", newPrices(NORTH, "MOV-NORTH", 1500, 2500));
+
+        assertEquals("1500/2500", prices("MOV-NORTH"));
+        assertEquals(MAIN, TenantContext.getStoreId());
+    }
+
+    @Test
+    void rejectsASalePriceUnderTheCost() {
+        BranchPriceCommand command = newPrices(NORTH, "MOV-NORTH", 3000, 2500);
+        assertThrows(IllegalArgumentException.class, () -> service.updatePrices("dueno", command));
+        assertEquals("1/2", prices("MOV-NORTH"));
+        assertEquals(MAIN, TenantContext.getStoreId());
+    }
+
+    @Test
+    void doesNotChangePricesOutsideTheBranch() {
+        BranchPriceCommand foreignStore = newPrices(OTHER, "MOV-OTHER", 10, 20);
+        assertThrows(AccessDeniedException.class, () -> service.updatePrices("dueno", foreignStore));
+        BranchPriceCommand foreignProduct = newPrices(NORTH, "MOV-OTHER", 10, 20);
+        assertThrows(RuntimeException.class, () -> service.updatePrices("dueno", foreignProduct));
+        assertEquals("1/2", prices("MOV-OTHER"));
     }
 
     @Test

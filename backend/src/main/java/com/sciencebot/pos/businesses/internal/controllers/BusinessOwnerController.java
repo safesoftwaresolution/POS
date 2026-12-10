@@ -2,6 +2,9 @@ package com.sciencebot.pos.businesses.internal.controllers;
 
 import com.sciencebot.pos.businesses.BranchDto;
 import com.sciencebot.pos.businesses.BranchInventoryDto;
+import com.sciencebot.pos.businesses.BranchMovementCommand;
+import com.sciencebot.pos.businesses.internal.services.BusinessStockService;
+import com.sciencebot.pos.inventory.InventoryMovementDto;
 import com.sciencebot.pos.businesses.internal.services.BusinessInventoryService;
 import com.sciencebot.pos.businesses.BranchesStatsDto;
 import com.sciencebot.pos.businesses.BusinessStatsDto;
@@ -38,8 +41,11 @@ public class BusinessOwnerController {
 
     private final BusinessInventoryService inventoryService;
 
+    private final BusinessStockService stockService;
+
     public BusinessOwnerController(BusinessFacade businessFacade, BusinessStatsService statsService,
-                                   BusinessInventoryService inventoryService) {
+                                   BusinessInventoryService inventoryService, BusinessStockService stockService) {
+        this.stockService = stockService;
         this.inventoryService = inventoryService;
         this.businessFacade = businessFacade;
         this.statsService = statsService;
@@ -72,6 +78,13 @@ public class BusinessOwnerController {
             @RequestParam(defaultValue = "50") int size,
             Authentication authentication) {
         return ResponseEntity.ok(inventoryService.inventory(authentication.getName(), q, storeId, page, size));
+    }
+
+    @PostMapping("/inventory/movements")
+    @Operation(summary = "Entrada o salida de stock en una sucursal sin cambiarse a ella")
+    public ResponseEntity<InventoryMovementDto> registerMovement(@Valid @RequestBody BranchMovementCommand command,
+                                                                 Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(stockService.register(authentication.getName(), command));
     }
 
     @PostMapping("/branches")

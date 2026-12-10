@@ -111,3 +111,9 @@ U2 y U4 tocan ítems de alto riesgo: cada una va en su propio commit y con verif
 
 - `GET /api/v1/business/inventory?q=&storeId=&page=0&size=50` (solo `ADMINISTRATOR` dueño): productos activos de todas las sucursales, ordenados por nombre. `size` máximo 100.
 - `storeId` filtra una sucursal y debe ser del negocio del usuario (403 si no). Las sucursales nunca salen del cliente.
+
+## Movimientos de stock en otra sucursal
+
+- `POST /api/v1/business/inventory/movements` `{storeId, productId, movementType: ENTRY|EXIT, quantity, reason}` (solo `ADMINISTRATOR` dueño), 201.
+- Se valida la sucursal destino como lo hace el filtro JWT con la sesión: del negocio, `ACTIVE` y sin suscripción en solo lectura (403 si no). Además aplica el filtro a la sucursal de la sesión.
+- El movimiento usa el flujo normal de inventario con la sucursal destino en `TenantContext` (kardex en esa sucursal, con el usuario del dueño).

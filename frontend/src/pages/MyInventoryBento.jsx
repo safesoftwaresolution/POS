@@ -3,8 +3,9 @@ import { AlertCircle, Search, Store } from 'lucide-react';
 import useBusiness from '../hooks/useBusiness';
 import useLoad from '../hooks/useLoad';
 import useDebouncedValue from '../hooks/useDebouncedValue';
-import { EmptyState, Input, PageHeader, Select } from '../components/ui';
+import { Button, EmptyState, Input, PageHeader, Select } from '../components/ui';
 import Pager from '../components/ui/Pager';
+import BranchStockModal from '../components/business/BranchStockModal';
 import { getBusinessInventoryApi } from '../services/businessApi';
 import { formatNumber, money } from '../utils/format';
 
@@ -16,9 +17,10 @@ export default function MyInventoryBento() {
   const [query, setQuery] = useState('');
   const [storeId, setStoreId] = useState('');
   const [page, setPage] = useState(0);
+  const [editing, setEditing] = useState(null);
   const q = useDebouncedValue(query);
 
-  const { data, loading, error } = useLoad(
+  const { data, loading, error, reload } = useLoad(
     () => getBusinessInventoryApi({ q, storeId, page }),
     [q, storeId, page, business?.id],
     { enabled: Boolean(business), errorMessage: 'No se pudo cargar el inventario de tus sucursales.' },
@@ -36,6 +38,8 @@ export default function MyInventoryBento() {
   }
 
   const items = data?.items || [];
+  // Una sucursal que no opera se puede consultar pero no mover (el servidor también lo rechaza).
+  const inactive = new Set(business.branches.filter((b) => b.status && b.status !== 'ACTIVE').map((b) => b.storeId));
 
   return (
     <div className="space-y-6 pb-12">
@@ -76,7 +80,8 @@ export default function MyInventoryBento() {
                   <th className="px-6 py-3">Producto</th>
                   <th className="px-3 py-3">Sucursal</th>
                   <th className="px-3 py-3 text-right">Stock</th>
-                  <th className="px-6 py-3 text-right">Precio</th>
+                  <th className="px-3 py-3 text-right">Precio</th>
+                  <th className="px-6 py-3" />
                 </tr>
               </thead>
               <tbody>
@@ -92,7 +97,12 @@ export default function MyInventoryBento() {
                         ? <span className="text-amber-600 dark:text-amber-400">{`${formatNumber(p.quantityAvailable)} · bajo`}</span>
                         : formatNumber(p.quantityAvailable)}
                     </td>
-                    <td className="px-6 py-3 text-right font-semibold tabular-nums">{money(p.salePrice)}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(p.salePrice)}</td>
+                    <td className="px-6 py-3 text-right">
+                      <Button variant="outline" size="sm" disabled={inactive.has(p.storeId)} onClick={() => setEditing(p)}>
+                        Ajustar
+                      </Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -105,6 +115,14 @@ export default function MyInventoryBento() {
             <Pager page={page} totalPages={Math.ceil((data?.total || 0) / PAGE_SIZE)} totalElements={data?.total || 0} onChange={setPage} />
           </div>
         </div>
+      )}
+
+      {editing && (
+        <BranchStockModal
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); reload(); }}
+        />
       )}
     </div>
   );

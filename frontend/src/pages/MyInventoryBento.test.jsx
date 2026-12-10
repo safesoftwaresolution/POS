@@ -2,10 +2,10 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import MyInventoryBento from './MyInventoryBento';
-import { getBusinessInventoryApi } from '../services/businessApi';
+import { getBusinessInventoryApi, registerBranchMovementApi } from '../services/businessApi';
 
 const state = vi.hoisted(() => ({ business: null }));
-vi.mock('../services/businessApi', () => ({ getBusinessInventoryApi: vi.fn() }));
+vi.mock('../services/businessApi', () => ({ getBusinessInventoryApi: vi.fn(), registerBranchMovementApi: vi.fn() }));
 vi.mock('../hooks/useBusiness', () => ({ default: () => ({ business: state.business, loading: false }) }));
 
 const item = (productId, storeName, name, quantityAvailable) => ({
@@ -42,4 +42,17 @@ it('explains itself to a store without branches and asks for nothing', () => {
   render(<MyInventoryBento />);
   expect(screen.getByText('Tu local no tiene sucursales')).toBeTruthy();
   expect(getBusinessInventoryApi).not.toHaveBeenCalled();
+});
+
+it('registers a movement in the branch of the row and reloads the list', async () => {
+  registerBranchMovementApi.mockResolvedValue({});
+  render(<MyInventoryBento />);
+  await screen.findByText('Arroz');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Ajustar' })[1]);
+  fireEvent.change(screen.getByLabelText('Cantidad (unidades)'), { target: { value: '5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(registerBranchMovementApi).toHaveBeenCalledWith(
+    { storeId: 2, productId: 2, movementType: 'ENTRY', quantity: 5, reason: null }));
+  await waitFor(() => expect(getBusinessInventoryApi).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole('dialog')).toBeNull();
 });

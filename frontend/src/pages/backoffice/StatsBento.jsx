@@ -10,7 +10,7 @@ import { formatNumber } from '../../utils/format';
 import { ROLE_LABELS_PLURAL } from '../../constants/roles';
 
 const money = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
-// Importes grandes en formato corto para el resumen del mejor mes (1,2 M).
+// Importes grandes en formato corto para el resumen del mejor día (1,2 M).
 const shortMoney = (n) => {
   const v = Number(n) || 0;
   if (v >= 1_000_000) return `${(v / 1_000_000).toLocaleString('es-CO', { maximumFractionDigits: 1 })} M`;
@@ -39,10 +39,11 @@ const STATUS_COLORS = {
 const MONTH_NAMES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const MONTH_FULL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
-/** Puntos de gráfica a partir de `[{ month: 'YYYY-MM', ... }]`: etiqueta corta y mes completo para el tooltip. */
-const monthSeries = (rows, valueOf) => rows.map((row) => {
-  const index = Number(row.month.slice(5, 7)) - 1;
-  return { key: row.month, label: MONTH_NAMES[index], detail: `${MONTH_FULL[index]} ${row.month.slice(0, 4)}`, value: valueOf(row) };
+/** Puntos de gráfica a partir de `[{ day: 'YYYY-MM-DD', ... }]`: etiqueta corta y fecha completa para el tooltip. */
+const daySeries = (rows, valueOf) => rows.map((row) => {
+  const month = Number(row.day.slice(5, 7)) - 1;
+  const date = Number(row.day.slice(8, 10));
+  return { key: row.day, label: `${date} ${MONTH_NAMES[month]}`, detail: `${date} de ${MONTH_FULL[month]}`, value: valueOf(row) };
 });
 
 const TABS = [
@@ -95,7 +96,7 @@ export default function StatsBento() {
   );
 
   const k = stats?.kpis;
-  const animatedAmount = useCountUp(Number(k?.salesAmountLast30Days) || 0);
+  const animatedAmount = useCountUp(Number(k?.salesAmountToday) || 0);
 
   let body = null;
   if (loading) {
@@ -109,22 +110,22 @@ export default function StatsBento() {
       </div>
     );
   } else if (stats) {
-    const salesSeries = monthSeries(stats.salesByMonth, (p) => Number(p.amount));
-    const bestMonth = salesSeries.reduce((best, p) => (p.value > (best?.value ?? 0) ? p : best), null);
-    const signups = monthSeries(stats.newStoresByMonth, (p) => p.count);
+    const salesSeries = daySeries(stats.salesByDay, (p) => Number(p.amount));
+    const bestDay = salesSeries.reduce((best, p) => (p.value > (best?.value ?? 0) ? p : best), null);
+    const signups = daySeries(stats.newStoresByDay, (p) => p.count);
     const invoiceTotal = stats.invoicesByStatus.reduce((sum, i) => sum + i.count, 0);
     const statusSegments = stats.storesByStatus.map((i) => ({ label: STATUS_LABELS[i.key] || i.key, value: i.count, color: STATUS_COLORS[i.key] || '#9ca3af' }));
     const statusTotal = statusSegments.reduce((sum, s) => sum + s.value, 0);
 
     const topStores = stats.topStoresBySales.map((s) => ({ label: s.name, value: Number(s.amount) }));
     const insights = {
-      stores: <Podium entries={topStores} formatValue={(v) => shortMoney(v)} emptyLabel="Ningún local registró ventas en los últimos 30 días" />,
+      stores: <Podium entries={topStores} formatValue={(v) => shortMoney(v)} emptyLabel="Ningún local ha registrado ventas hoy" />,
       plans: <Ranking entries={stats.storesByPlan.map((i) => ({ label: i.key, value: i.count }))} formatValue={(n) => `${n} ${n === 1 ? 'local' : 'locales'}`} emptyLabel="Aún no hay locales" />,
       users: <Ranking avatar entries={stats.usersByRole.map((i) => ({ label: ROLE_LABELS_PLURAL[i.key] || i.key, value: i.count }))} formatValue={formatNumber} emptyLabel="Aún no hay usuarios" />,
       invoices: <Ranking entries={stats.invoicesByStatus.map((i) => ({ label: INVOICE_LABELS[i.key] || i.key, value: i.count }))} formatValue={formatNumber} emptyLabel="Aún no se han emitido facturas" />,
     };
     const subtitles = {
-      stores: 'Top 5 por importe en los últimos 30 días',
+      stores: 'Top 5 por importe de hoy',
       plans: 'Distribución de los planes contratados',
       users: 'Usuarios activos de toda la plataforma',
       invoices: 'Estado de las facturas emitidas ante la DIAN',
@@ -136,23 +137,23 @@ export default function StatsBento() {
           <div className="lg:col-span-8 bento-card hover:transform-none p-6 sm:p-7 card-rise">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-ink-muted">Importe vendido · últimos 30 días</span>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-ink-muted">Importe vendido hoy</span>
                 <div className="text-4xl sm:text-5xl font-black tracking-tight text-ink tabular-nums mt-1">{money(animatedAmount)}</div>
               </div>
-              {bestMonth && (
+              {bestDay && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand/10 text-brand text-[11px] font-extrabold self-start">
-                  Mejor mes: {bestMonth.label} · ${shortMoney(bestMonth.value)}
+                  Mejor día: {bestDay.label} · ${shortMoney(bestDay.value)}
                 </span>
               )}
             </div>
             <div className="mt-2">
               {salesSeries.every((p) => p.value === 0)
-                ? <p className="text-xs text-ink-muted font-semibold py-16 text-center">Sin ventas en los últimos 12 meses</p>
+                ? <p className="text-xs text-ink-muted font-semibold py-16 text-center">Sin ventas en los últimos 30 días</p>
                 : <AreaChart data={salesSeries} formatValue={money} />}
             </div>
             <div className="mt-4 pt-3 border-t border-line grid grid-cols-3 divide-x divide-line">
-              <MiniStat title="Ventas" value={formatNumber(k.salesLast30Days)} hint="en 30 días" />
-              <MiniStat title="Locales con ventas" value={k.storesWithSalesLast30Days} hint={`de ${k.activeStores} activos`} />
+              <MiniStat title="Ventas" value={formatNumber(k.salesToday)} hint="hoy" />
+              <MiniStat title="Locales con ventas" value={k.storesWithSalesToday} hint={`hoy, de ${k.activeStores} activos`} />
               <MiniStat title="Facturas DIAN" value={formatNumber(invoiceTotal)} hint="emitidas en total" />
             </div>
           </div>
@@ -185,7 +186,7 @@ export default function StatsBento() {
 
         <div className="bento-card hover:transform-none overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-line card-rise" style={{ '--d': '120ms' }}>
           <Segment icon={CheckCircle2} tone="ok" title="Locales activos" value={`${k.activeStores} de ${k.totalStores}`} hint="Operando en la plataforma" />
-          <Segment icon={UserPlus} tone="info" title="Nuevos · 30 días" value={k.newStoresLast30Days} hint={`${formatNumber(k.activeUsers)} usuarios activos en total`} />
+          <Segment icon={UserPlus} tone="info" title="Nuevos · hoy" value={k.newStoresToday} hint={`${formatNumber(k.activeUsers)} usuarios activos en total`} />
           <Segment
             icon={k.storesAtUserLimit > 0 ? Gauge : Users}
             tone={k.storesAtUserLimit > 0 ? 'warn' : 'neutral'}
@@ -214,12 +215,12 @@ export default function StatsBento() {
             <div className="flex items-center gap-3 mb-2">
               <div className="w-10 h-10 rounded-full bg-brand/10 flex items-center justify-center text-brand shrink-0"><Store className="w-5 h-5" /></div>
               <div>
-                <h3 className="text-sm font-extrabold text-ink">Locales nuevos por mes</h3>
-                <p className="text-[11px] text-ink-soft font-medium">Registros de los últimos 12 meses</p>
+                <h3 className="text-sm font-extrabold text-ink">Locales nuevos por día</h3>
+                <p className="text-[11px] text-ink-soft font-medium">Registros de los últimos 30 días</p>
               </div>
             </div>
             {signups.every((p) => p.value === 0)
-              ? <p className="text-xs text-ink-muted font-semibold py-16 text-center">Sin registros en los últimos 12 meses</p>
+              ? <p className="text-xs text-ink-muted font-semibold py-16 text-center">Sin registros en los últimos 30 días</p>
               : <AreaChart data={signups} formatValue={(n) => `${n} ${n === 1 ? 'local' : 'locales'}`} className="h-44" />}
           </div>
         </div>
@@ -230,7 +231,7 @@ export default function StatsBento() {
   return (
     <div className="space-y-6 pb-12">
       <div>
-        <h1 className="text-2xl font-black text-ink">Estadísticas</h1>
+        <h1 className="text-2xl font-black text-ink">Estadísticas diarias</h1>
         <p className="text-xs text-ink-soft font-medium">Panorama general de la plataforma: locales, usuarios, ventas y facturación</p>
       </div>
 

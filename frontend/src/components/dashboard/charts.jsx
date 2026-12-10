@@ -82,7 +82,7 @@ export function AreaChart({ data, compare, formatValue, className = 'h-52' }) {
         {data.map((d, i) => (i % step === 0 || i === data.length - 1) && (
           <span
             key={d.key}
-            className={`absolute -translate-x-1/2 text-[10px] font-bold ${i === active ? 'text-brand' : 'text-ink-soft'}`}
+            className={`absolute -translate-x-1/2 whitespace-nowrap text-[10px] font-bold ${i === active ? 'text-brand' : 'text-ink-soft'}`}
             style={{ left: `${points[i].x}%` }}
           >
             {d.label}

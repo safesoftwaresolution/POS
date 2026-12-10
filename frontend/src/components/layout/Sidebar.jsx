@@ -32,6 +32,7 @@ import useTheme from '../../hooks/useTheme';
 import { getPosCatalogApi } from '../../services/productsApi';
 import useLoad from '../../hooks/useLoad';
 import asList from '../../utils/asList';
+import { isPathHiddenForRole } from '../../utils/roleHome';
 import { ROLE_LABELS } from '../../constants/roles';
 import StoreBrandLogo from '../brand/StoreBrandLogo';
 import Avatar from '../ui/Avatar';
@@ -100,6 +101,11 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
     },
   ];
 
+  // Lo que el rol no usa no se muestra: el vendedor ve solo lo de caja (ver utils/roleHome).
+  const visibleNavGroups = navGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !isPathHiddenForRole(user?.role, item.path)) }))
+    .filter((group) => group.items.length > 0);
+
   const handleLogout = async () => {
     await logout();
     if (onClose) onClose();
@@ -148,7 +154,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
 
         {/* Navigation Menu */}
         <nav className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-4 w-full px-3 mt-4">
-          {navGroups.map((group, groupIdx) => (
+          {visibleNavGroups.map((group, groupIdx) => (
             <div key={group.title} className="flex flex-col gap-1.5 w-full">
               {(!isCollapsed || isOpen) ? (
                 <p className="px-3.5 text-[10px] font-extrabold uppercase tracking-wider text-ink-muted">

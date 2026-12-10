@@ -1,0 +1,39 @@
+# Business panel: branches as houses, "Mis inventarios", optional POS, seller on the POS
+
+Status: T1 done; T2-T5 pending.
+Engram mirror `odd/business-panel/tasks`: pending (engram server failed to connect in this session).
+
+## Specs
+
+User's words, verbatim (Spanish):
+
+- S1: "queremos que existan carros con forma de casita donde aparezcan los nombres de las sucursales. Al hacer clic, se reivindicarán las diferentes sucursales como administrador."
+- S2: "quiero que mi negocio tenga un panel, o sea, algo centralizado" / "Necesitamos centralizar la información cuando el administrador tiene sucursales a su nombre."
+- S3: "quiero que haya un apartado llamado “Mis inventarios” donde pueda gestionar todos los inventarios." Answer to the follow-up: "Ver y editar".
+- S4: "podríamos permitirle elegir si va a usar el punto de venta o no, para evitar una carga visual innecesaria."
+- S5: "Cuando un usuario tenga el rol de vendedor, el punto de venta debe ser la pantalla principal; no se mostrará el dashboard de inicio, ni las opciones de usuarios, facturación, etc."
+
+## Baseline (explorer report, verified by reading)
+
+- Branch switch today: dropdown `components/business/BranchSwitcher.jsx`, `POST /api/v1/auth/switch-store`, reloads the app.
+- Cross-branch reads exist only in `/api/v1/business/stats/*` (`BusinessStatsDao`); no stock across branches.
+- Stock edits are bound to `TenantContext` (`InventoryServiceImpl` -> `ProductFacade.adjustStock` -> `adjustStockInStore`).
+- Seller lands on `/` (Dashboard) after login (`LoginBento.jsx:41`); sidebar hides only Finance, Users, Plan and Settings for sellers.
+- No per-store flag to hide the POS; `StoreEntity` is where per-store config lives.
+
+## Tasks
+
+| ID | Spec | Route | Status | Commit / evidence |
+|---|---|---|---|---|
+| T1 | S5 | frontend only: landing by role, reduced sidebar and guards for SELLER | done | `utils/roleHome.test.js` red then green; lint 0; 420 tests pass; not checked live (no SELLER in the dev seed) |
+| T2 | S1 | frontend only: house-shaped branch cards (from `BusinessBento` and the switcher) | pending | |
+| T3 | S4 | backend `stores` flag `uses_pos` (Flyway `V60` or next free) + frontend gating | pending, high risk (persisted format, consumed contract) | |
+| T4 | S2, S3 (view) | backend owner-only read endpoint under `/api/v1/business/inventory` + frontend page | pending | |
+| T5 | S3 (edit) | owner edits stock of a branch without switching: validate the branch belongs to the owner's business, run the existing inventory flow with that store in `TenantContext`, kardex records user and branch | pending, high risk (security, concurrency) | |
+
+Open design question for T5: scoped `TenantContext` switch inside an owner-only endpoint (reuses the atomic `adjustStock`, no duplicated rules) versus a new store-explicit path through the facades. Proposal: the first, with a test per rule and a test that another business's store is rejected.
+
+## Log
+
+- L1 (verbatim request): "Ok, claro, lo que queremos es que, por ejemplo, en mi negocio necesitemos algo mucho más sencillo. Queremos que existan carros con forma de casita donde aparezcan los nombres de las sucursales. Al hacer clic, se reivindicarán las diferentes sucursales como administrador. Pero quiero que mi negocio tenga un panel, o sea, algo centralizado, porque de pronto un administrador, bueno, un dueño de una de las sucursales tendría que entrar en cada sucursal para realizar lo que antes hacía, y el panel actúa es muy pobre, es muy pobre en muchos aspectos. Entonces lo que necesitamos es que... Desde la sección de administrador, quiero que haya un apartado llamado “Mis inventarios” donde pueda gestionar todos los inventarios. Necesitamos centralizar la información cuando el administrador tiene sucursales a su nombre. Además, podríamos permitirle elegir si va a usar el punto de venta o no, para evitar una carga visual innecesaria. Cuando un usuario tenga el rol de vendedor, el punto de venta debe ser la pantalla principal; no se mostrará el dashboard de inicio, ni las opciones de usuarios, facturación, etc."
+- L2: user chose "Ver y editar" for "Mis inventarios" (S3).

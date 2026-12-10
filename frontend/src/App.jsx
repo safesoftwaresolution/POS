@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext';
 import useAuth from './hooks/useAuth';
 import useUnreadNotifications from './hooks/useUnreadNotifications';
 import useStoreTemplate from './hooks/useStoreTemplate';
+import { homePathFor, isPathHiddenForRole } from './utils/roleHome';
 import { ThemeProvider } from './context/ThemeContext';
 import { ModalProvider } from './context/ModalContext';
 import { StoreTemplateProvider } from './context/StoreTemplateContext';
@@ -74,7 +75,13 @@ function PageFallback() {
  */
 function RequireRole({ roles, children }) {
   const { user } = useAuth();
-  return roles.includes(user?.role) ? children : <Navigate to="/" replace />;
+  return roles.includes(user?.role) ? children : <Navigate to={homePathFor(user?.role)} replace />;
+}
+
+/** Oculta una ruta a los roles a los que `roleHome` se la quita (hoy: el vendedor no abre el dashboard ni la facturación). */
+function HideForRole({ path, children }) {
+  const { user } = useAuth();
+  return isPathHiddenForRole(user?.role, path) ? <Navigate to={homePathFor(user?.role)} replace /> : children;
 }
 
 /**
@@ -199,7 +206,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
         <main className={`p-4 sm:p-6 lg:p-8 flex-1 ${fitsViewport ? 'lg:relative lg:min-h-0' : ''}`}>
           <Suspense fallback={<PageFallback />}>
           <Routes>
-            <Route path="/" element={<DashboardBento />} />
+            <Route path="/" element={<HideForRole path="/"><DashboardBento /></HideForRole>} />
             <Route path="/pos" element={<POSBento />} />
             <Route path="/inventory" element={<InventoryBento />} />
             <Route path="/suppliers" element={<Navigate to="/inventory?tab=suppliers" replace />} />
@@ -209,7 +216,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
             <Route path="/appointments" element={<RequireFeature feature="appointments"><AppointmentsBento /></RequireFeature>} />
             <Route path="/customers" element={<CustomersBento />} />
             <Route path="/credit" element={<CreditBento />} />
-            <Route path="/invoicing" element={<InvoicingBento />} />
+            <Route path="/invoicing" element={<HideForRole path="/invoicing"><InvoicingBento /></HideForRole>} />
             <Route path="/sales" element={<SalesBento />} />
             <Route path="/cash" element={<RequireRole roles={['ADMINISTRATOR', 'SUPERVISOR', 'SELLER']}><CashBento /></RequireRole>} />
             <Route path="/finance" element={<RequireRole roles={['ADMINISTRATOR']}><FinanceBento /></RequireRole>} />

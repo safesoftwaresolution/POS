@@ -106,3 +106,8 @@ U2 y U4 tocan ítems de alto riesgo: cada una va en su propio commit y con verif
 2. ¿Puede haber más de un "admin padre" por negocio? El diseño asume uno (`UNIQUE(owner_user_id)`).
 3. En `SHARED_TAX_ID`, ¿alguna sucursal necesitará su propio prefijo de numeración bajo el mismo NIT? Fuera de fase 1: todas usan el rango de la principal.
 4. Alegra: confirmar con una prueba en sandbox que varias sucursales pueden emitir contra la misma `company.id` sin conflicto de `reference_code`.
+
+## Inventario de las sucursales (lectura)
+
+- `GET /api/v1/business/inventory?q=&storeId=&page=0&size=50` (solo `ADMINISTRATOR` dueño): productos activos de todas las sucursales, ordenados por nombre. `size` máximo 100.
+- `storeId` filtra una sucursal y debe ser del negocio del usuario (403 si no). Las sucursales nunca salen del cliente.

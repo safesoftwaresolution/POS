@@ -210,6 +210,8 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 - **`sale_items`**: `presentation_id` (NULL = unidad suelta), `presentation_name` (copia), `units INT NOT NULL` (unidades sueltas que descontó la línea; backfill `units = quantity`).
 - **`sale_return_items`**: `units INT NOT NULL` (unidades sueltas que repone; backfill `units = quantity`).
 - `V59`: `purchase_items` gana `presentation_id`, `presentation_name` y `units` (backfill `units = quantity`). `quantity` y `unit_cost` son lo que factura el proveedor (paquetes y costo de un paquete); `units` es lo que entró al stock.
+- `V60`: `stores.uses_pos`.
+- `V61` (migración Java, `db/migration/`): quita las `UNIQUE` globales de `V1` en `products.internal_code`/`barcode`, `customers.identification` y `suppliers.tax_id` que en H2 sobrevivían a `V25`. La unicidad es por local.
 
 ## Turnos de caja (módulo cashregister, V57)
 - `cash_sessions`: un turno por usuario (`open_user_id` único mientras está abierto), con fondo inicial, y al cerrar el esperado, el contado y la diferencia congelados.
@@ -277,7 +279,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V60`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V62`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.

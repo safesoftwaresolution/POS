@@ -24,6 +24,7 @@ import {
   HandCoins,
   CalendarDays,
   Network,
+  Boxes,
   BadgeCheck
 } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
@@ -32,6 +33,7 @@ import useTheme from '../../hooks/useTheme';
 import { getPosCatalogApi } from '../../services/productsApi';
 import useLoad from '../../hooks/useLoad';
 import asList from '../../utils/asList';
+import { isPathHiddenForRole } from '../../utils/roleHome';
 import { ROLE_LABELS } from '../../constants/roles';
 import StoreBrandLogo from '../brand/StoreBrandLogo';
 import Avatar from '../ui/Avatar';
@@ -40,7 +42,7 @@ import useBusiness from '../../hooks/useBusiness';
 
 export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse, unreadCount = 0 }) {
   const { logout, user } = useAuth();
-  const { features } = useStoreTemplate();
+  const { features, showPos, inheritsPlan } = useStoreTemplate();
   const { business } = useBusiness();
   const { darkMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -66,13 +68,16 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
       title: 'Principal',
       items: [
         { path: '/', label: 'Dashboard', icon: LayoutDashboard },
-        ...(business ? [{ path: '/business', label: 'Mi negocio', icon: Network }] : []),
+        ...(business ? [
+          { path: '/business', label: 'Mi negocio', icon: Network },
+          { path: '/my-inventory', label: 'Mis inventarios', icon: Boxes },
+        ] : []),
       ],
     },
     {
       title: 'Operación',
       items: [
-        { path: '/pos', label: 'Punto de Venta', icon: ShoppingCart },
+        ...(showPos ? [{ path: '/pos', label: 'Punto de Venta', icon: ShoppingCart }] : []),
         ...(features.appointments ? [{ path: '/appointments', label: 'Citas', icon: CalendarDays }] : []),
         { path: '/sales', label: 'Ventas', icon: Receipt },
         { path: '/cash', label: 'Caja', icon: Wallet },
@@ -94,11 +99,16 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
       title: 'Sistema',
       items: [
         ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/users', label: 'Usuarios', icon: UserCog }] : []),
-        ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/plan', label: 'Mi plan', icon: BadgeCheck }] : []),
+        ...(user?.role === 'ADMINISTRATOR' && !inheritsPlan ? [{ path: '/plan', label: 'Mi plan', icon: BadgeCheck }] : []),
         ...(user?.role !== 'SELLER' ? [{ path: '/settings', label: 'Configuración', icon: Settings }] : []),
       ],
     },
   ];
+
+  // Lo que el rol no usa no se muestra: el vendedor ve solo lo de caja (ver utils/roleHome).
+  const visibleNavGroups = navGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !isPathHiddenForRole(user?.role, item.path)) }))
+    .filter((group) => group.items.length > 0);
 
   const handleLogout = async () => {
     await logout();
@@ -148,7 +158,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
 
         {/* Navigation Menu */}
         <nav className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-4 w-full px-3 mt-4">
-          {navGroups.map((group, groupIdx) => (
+          {visibleNavGroups.map((group, groupIdx) => (
             <div key={group.title} className="flex flex-col gap-1.5 w-full">
               {(!isCollapsed || isOpen) ? (
                 <p className="px-3.5 text-[10px] font-extrabold uppercase tracking-wider text-ink-muted">

@@ -5,7 +5,7 @@ import { isService } from '../../utils/cartItem';
 // A card is an item of the catalog or, with `presentation`, one of its packs ("Caja x12"): a pack has its own card and
 // price but sells from the product's stock, so only the product shows the stock, in loose units; a pack is sold out
 // when that stock does not fill one.
-const ProductCard = memo(function ProductCard({ product, presentation = null, onAdd }) {
+const ProductCard = memo(function ProductCard({ product, presentation = null, onAdd, showImage }) {
   const service = isService(product);
   const stockVal = product.quantityAvailable ?? product.stock ?? 0;
   const factor = presentation?.unitsPerPresentation ?? 1;
@@ -15,9 +15,30 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
   const priceVal = presentation ? presentation.salePrice : (product.salePrice || product.price || 0);
   const label = presentation ? `${product.name} — ${presentation.name}` : product.name;
 
+  const stockBadge = service ? (
+    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-brand text-white shadow-sm">Servicio</span>
+  ) : isOut ? (
+    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-rose-500 text-white shadow-sm">Agotado</span>
+  ) : isLowStock ? (
+    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-500 text-white shadow-sm">Stock: {stockVal}</span>
+  ) : presentation ? null : (
+    // A pack has no stock of its own (it sells from the product's): only "Agotado" when it does not fill one.
+    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-white/90 dark:bg-black/60 text-ink shadow-xs">
+      Stock: {stockVal}
+    </span>
+  );
+  const packBadge = presentation && (
+    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-brand text-white shadow-sm">Paquete</span>
+  );
+  const categoryBadge = product.categoryName && (
+    <span className="block max-w-full truncate text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-[#0A0A0A]/80 text-white">
+      {product.categoryName}
+    </span>
+  );
+
   return (
     <div
-      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 260px' }}
+      style={{ contentVisibility: 'auto', containIntrinsicSize: showImage ? 'auto 260px' : 'auto 140px' }}
       className={`flex flex-col rounded-2xl bg-card border border-line hover:border-ink ${isOut ? 'opacity-60' : ''}`}
     >
     <button
@@ -28,52 +49,34 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
         isOut ? 'cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
-      <div className="w-full aspect-square rounded-xl overflow-hidden bg-page mb-2 relative">
-        {product.imageUrl ? (
-          <img
-            src={product.imageUrl}
-            alt={label}
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            {service
-              ? <Sparkles className="w-8 h-8 text-gray-300 dark:text-gray-600" />
-              : <Package className="w-8 h-8 text-gray-300 dark:text-gray-600" />}
-          </div>
-        )}
-
-        <div className="absolute top-1.5 right-1.5">
-          {service ? (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-brand text-white shadow-sm">Servicio</span>
-          ) : isOut ? (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-rose-500 text-white shadow-sm">Agotado</span>
-          ) : isLowStock ? (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-500 text-white shadow-sm">Stock: {stockVal}</span>
-          ) : presentation ? null : (
-            // A pack has no stock of its own (it sells from the product's): only "Agotado" when it does not fill one.
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-white/90 dark:bg-black/60 text-ink shadow-xs">
-              Stock: {stockVal}
-            </span>
+      {showImage ? (
+        <div className="w-full aspect-square rounded-xl overflow-hidden bg-page mb-2 relative">
+          {product.imageUrl ? (
+            <img
+              src={product.imageUrl}
+              alt={label}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center">
+              {service
+                ? <Sparkles className="w-8 h-8 text-gray-300 dark:text-gray-600" />
+                : <Package className="w-8 h-8 text-gray-300 dark:text-gray-600" />}
+            </div>
           )}
+          <div className="absolute top-1.5 right-1.5">{stockBadge}</div>
+          {packBadge && <div className="absolute top-1.5 left-1.5">{packBadge}</div>}
+          {categoryBadge && <div className="absolute bottom-1.5 inset-x-1.5 flex">{categoryBadge}</div>}
         </div>
-
-        {presentation && (
-          <div className="absolute top-1.5 left-1.5">
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-brand text-white shadow-sm">Paquete</span>
-          </div>
-        )}
-
-        {product.categoryName && (
-          <div className="absolute bottom-1.5 left-1.5">
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-[#0A0A0A]/80 text-white">
-              {product.categoryName}
-            </span>
-          </div>
-        )}
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1 mb-2">
+          {packBadge}
+          {stockBadge}
+          {categoryBadge}
+        </div>
+      )}
 
       <div className="flex-1 flex flex-col justify-between">
         <div>
@@ -111,7 +114,7 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
 export default function ProductCatalog({
   inputRef, searchQuery, onSearchChange, onSearchKeyDown,
   categories, selectedCategory, onSelectCategory,
-  entries, loading, onAdd, onOpenScanner,
+  entries, loading, onAdd, onOpenScanner, showImages = true,
 }) {
   // `onAdd` cambia con cada cambio del ticket; las tarjetas reciben una función estable para no redibujarse.
   const onAddRef = useRef(onAdd);
@@ -181,7 +184,7 @@ export default function ProductCatalog({
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
             {entries.map(({ key, item, presentation }) => (
-              <ProductCard key={key} product={item} presentation={presentation} onAdd={stableOnAdd} />
+              <ProductCard key={key} product={item} presentation={presentation} onAdd={stableOnAdd} showImage={showImages} />
             ))}
           </div>
         )}

@@ -62,7 +62,11 @@ export async function createSaleApi(saleCommand, idempotencyKey) {
       sendElectronicInvoice: Boolean(saleCommand.sendElectronicInvoice),
       paymentMethod: saleCommand.paymentMethod || 'CASH',
       // Only for CREDIT: the due date the cashier agreed with the customer (the server defaults to 30 days).
-      creditDueDate: saleCommand.creditDueDate || null
+      creditDueDate: saleCommand.creditDueDate || null,
+      // What the cashier saw: the server refuses the sale if today's prices give another total.
+      ...(saleCommand.totalAmount != null && { totalAmount: saleCommand.totalAmount }),
+      ...(saleCommand.discountAmount && { discountAmount: saleCommand.discountAmount }),
+      ...(saleCommand.payments && { payments: saleCommand.payments })
     }),
   });
 }

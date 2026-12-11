@@ -79,6 +79,8 @@ public class StoreServiceImpl implements StoreFacade {
     private final SettingsFacade settingsFacade;
     private final ApplicationEventPublisher eventPublisher;
 
+    private final com.sciencebot.pos.stores.PlanStoreResolver planStores;
+
     public StoreServiceImpl(StoreRepository storeRepository,
                             StoreCategoryRepository categoryRepository,
                             StoreDocumentRepository documentRepository,
@@ -96,7 +98,9 @@ public class StoreServiceImpl implements StoreFacade {
                             PlanExtraPackRepository planExtraPackRepository,
                             StoreApprovalMailer approvalMailer,
                             SettingsFacade settingsFacade,
-                            ApplicationEventPublisher eventPublisher) {
+                            ApplicationEventPublisher eventPublisher,
+                            com.sciencebot.pos.stores.PlanStoreResolver planStores) {
+        this.planStores = planStores;
         this.storeRepository = storeRepository;
         this.categoryRepository = categoryRepository;
         this.documentRepository = documentRepository;
@@ -373,6 +377,23 @@ public class StoreServiceImpl implements StoreFacade {
         // Deliberadamente no se tocan email/status/emailVerified/storeCategoryId aqui: siguen
         // bajo control del backoffice (ver UpdateOwnStoreCommand).
         return toStoreDto(storeRepository.save(entity));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean usesPos(Long storeId) {
+        return storeRepository.findById(storeId)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + storeId))
+                .isUsesPos();
+    }
+
+    @Override
+    @Transactional
+    public void updateUsesPos(Long storeId, boolean usesPos) {
+        StoreEntity entity = storeRepository.findById(storeId)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + storeId));
+        entity.setUsesPos(usesPos);
+        storeRepository.save(entity);
     }
 
     @Override
@@ -653,6 +674,10 @@ public class StoreServiceImpl implements StoreFacade {
         Long storeId = TenantContext.getStoreId();
         if (storeId == null) {
             throw new EntityNotFoundException("El usuario no pertenece a un local.");
+        }
+        if (planStores.inheritsPlan(storeId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "El plan de una sucursal se maneja desde el local principal.");
         }
         StoreEntity store = storeRepository.findById(storeId)
                 .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + storeId));

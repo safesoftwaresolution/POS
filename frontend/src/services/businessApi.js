@@ -38,6 +38,23 @@ export function periodQuery(from, to) {
   return query ? `?${query}` : '';
 }
 
+// Stock de todas las sucursales (o de una), paginado de 50 en 50.
+export async function getBusinessInventoryApi({ q = '', storeId = '', page = 0 } = {}) {
+  const params = new URLSearchParams({ page: String(page), size: '50' });
+  if (q.trim()) params.set('q', q.trim());
+  if (storeId) params.set('storeId', storeId);
+  return fetchApi(`/business/inventory?${params}`);
+}
+
+// Entrada o salida de stock en una sucursal sin cambiarse a ella.
+export async function registerBranchMovementApi(payload) {
+  return fetchApi('/business/inventory/movements', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export async function updateBranchPricesApi(payload) {
+  return fetchApi('/business/inventory/prices', { method: 'PUT', body: JSON.stringify(payload) });
+}
+
 // Totales de todas las sucursales juntas.
 export async function getBusinessOverviewApi(from, to) {
   return fetchApi(`/business/stats/overview${periodQuery(from, to)}`);

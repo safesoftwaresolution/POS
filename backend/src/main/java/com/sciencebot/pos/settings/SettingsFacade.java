@@ -6,6 +6,9 @@ import java.util.Optional;
 public interface SettingsFacade {
     SettingsDto getSettings();
     SettingsDto updateSettings(UpdateSettingsCommand command);
+    /** Point-of-sale preferences of the current store; the defaults when it has none saved. */
+    PosSettingsDto getPosSettings();
+    PosSettingsDto updatePosSettings(PosSettingsDto command);
     void seedSettings(SettingsDto defaultSettings);
     /**
      * Igual que {@link #seedSettings(SettingsDto)} pero para un local explícito, sin depender del local de la petición

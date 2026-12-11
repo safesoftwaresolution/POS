@@ -31,12 +31,7 @@ public class SaleReturnMapper {
             return null;
         }
 
-        String username = "Desconocido";
-        try {
-            username = userFacade.getById(saleReturn.getUserId()).username();
-        } catch (Exception e) {
-            // Fallback
-        }
+        String username = userFacade.findUsernameById(saleReturn.getUserId()).orElse("Desconocido");
 
         List<SaleReturnItemDto> itemDtos = saleReturn.getItems().stream()
                 .map(this::toDto)

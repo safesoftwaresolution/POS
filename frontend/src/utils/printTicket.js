@@ -15,12 +15,15 @@ export function printSaleTicket(sale) {
     .join('');
   const change = sale.change > 0 ? `<tr><td>Cambio</td><td class="r">${money(sale.change)}</td></tr>` : '';
   const credit = sale.onCredit ? '<tr><td colspan="2">Venta a fiado</td></tr>' : '';
+  const discount = sale.discount > 0 ? `<tr><td>Descuento</td><td class="r">-${money(sale.discount)}</td></tr>` : '';
+  const payments = (sale.payments || [])
+    .map((p) => `<tr><td>${escapeHtml(p.label)}</td><td class="r">${money(p.amount)}</td></tr>`).join('');
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Tiquete ${escapeHtml(sale.number)}</title>
 <style>body{font:12px monospace;width:72mm;margin:0 auto;padding:8px}h1{font-size:14px;text-align:center;margin:0 0 6px}
 table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}.r{text-align:right}hr{border:0;border-top:1px dashed #000}</style></head>
 <body><h1>Venta ${escapeHtml(sale.number)}</h1><div>Cliente: ${escapeHtml(sale.customerName)}</div><hr>
 <table>${rows}</table><hr>
-<table><tr><td><b>Total</b></td><td class="r"><b>${money(sale.total)}</b></td></tr>${change}${credit}</table>
+<table>${discount}<tr><td><b>Total</b></td><td class="r"><b>${money(sale.total)}</b></td></tr>${payments}${change}${credit}</table>
 </body></html>`);
   win.document.close();
   win.focus();

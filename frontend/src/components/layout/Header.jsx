@@ -17,8 +17,9 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 import useNow from '../../hooks/useNow';
 import useTheme from '../../hooks/useTheme';
+import useStoreTemplate from '../../hooks/useStoreTemplate';
 import UserMenu from '../UserMenu';
-import BranchSwitcher from '../business/BranchSwitcher';
+import StoreIdentity from '../business/StoreIdentity';
 import {
   getNotificationsApi,
   markNotificationReadApi,
@@ -61,6 +62,7 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
   const location = useLocation();
   const { user } = useAuth();
   const { darkMode, toggleTheme } = useTheme();
+  const { showPos } = useStoreTemplate();
   const pageInfo = PAGE_TITLES[location.pathname] || null;
   const isOnPos = location.pathname === '/pos';
 
@@ -124,6 +126,7 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
   };
 
   return (
+    <>
     <header className="bg-white dark:bg-page flex justify-between items-center px-4 sm:px-8 py-4 h-20 w-full z-40 select-none border-b border-line">
 
       {/* Page Title & Subtitle */}
@@ -143,13 +146,12 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
             <p className="text-xs text-ink-soft truncate hidden sm:block">{pageInfo.subtitle}</p>
           </div>
         )}
+
+        <div className="hidden sm:flex min-w-0"><StoreIdentity /></div>
       </div>
 
       {/* Right Action Tools: Date, Dark/Light Mode, Bell, Terminal, Profile, + Nueva Venta */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {/* Sucursal activa (solo dueños de un negocio con varias sucursales) */}
-        <BranchSwitcher />
-
         {/* Current Date */}
         <div className="hidden md:flex items-center gap-2 h-10 px-3.5 text-gray-600 dark:text-gray-300 bg-card border border-line rounded-xl text-xs font-semibold">
           <Calendar className="w-4 h-4" />
@@ -230,7 +232,7 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
         </div>
 
         {/* Quick POS Action (hidden while already on POS) */}
-        {!isOnPos && (
+        {!isOnPos && showPos && (
           <button
             onClick={() => navigate('/pos')}
             className="flex items-center gap-1.5 bg-solid hover:bg-solid-hover text-solid-ink font-bold text-xs rounded-xl px-4 py-2.5 transition-all shadow-md shadow-[#0A0A0A]/10 cursor-pointer"
@@ -245,5 +247,9 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
       </div>
 
     </header>
+
+    {/* En el teléfono el nombre del local va en su propia franja: en la barra no cabe. */}
+    <div className="sm:hidden flex px-4 py-2 border-b border-line bg-white dark:bg-page empty:hidden"><StoreIdentity /></div>
+    </>
   );
 }

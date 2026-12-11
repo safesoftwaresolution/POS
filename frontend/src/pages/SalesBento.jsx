@@ -163,7 +163,13 @@ export default function SalesBento() {
             <div className="space-y-1.5 text-xs font-semibold text-ink-soft border-t border-line pt-3">
               <div className="flex justify-between"><span>Método de pago</span><span className="text-ink">{paymentLabel(selected.paymentMethod)}</span></div>
               <div className="flex justify-between"><span>Vendedor</span><span className="text-ink">{selected.sellerUsername || '—'}</span></div>
-              {selected.paymentMethod === 'CASH' && (
+              {(selected.payments || []).map((p) => (
+                <div key={p.paymentMethod} className="flex justify-between"><span>{paymentLabel(p.paymentMethod)}</span><span className="text-ink tabular-nums">{money(p.amount)}</span></div>
+              ))}
+              {Number(selected.discountAmount) > 0 && (
+                <div className="flex justify-between"><span>Descuento</span><span className="text-ink tabular-nums">−{money(selected.discountAmount)}</span></div>
+              )}
+              {(selected.paymentMethod === 'CASH' || selected.payments?.some((p) => p.paymentMethod === 'CASH')) && (
                 <>
                   <div className="flex justify-between"><span>Efectivo recibido</span><span className="text-ink tabular-nums">{money(selected.cashReceived)}</span></div>
                   <div className="flex justify-between"><span>Cambio</span><span className="text-ink tabular-nums">{money(selected.cashChange)}</span></div>

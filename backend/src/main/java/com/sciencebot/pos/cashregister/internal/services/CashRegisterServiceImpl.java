@@ -1,5 +1,12 @@
 package com.sciencebot.pos.cashregister.internal.services;
 
+import com.sciencebot.pos.cashregister.CashMovementCommand;
+import com.sciencebot.pos.cashregister.CashMovementDto;
+import com.sciencebot.pos.cashregister.CashMovementType;
+import com.sciencebot.pos.cashregister.CashSessionRequiredException;
+import com.sciencebot.pos.cashregister.CashSessionClosedException;
+import com.sciencebot.pos.cashregister.internal.entities.CashMovement;
+import com.sciencebot.pos.cashregister.internal.repositories.CashMovementRepository;
 import com.sciencebot.pos.audit.AuditAction;
 import com.sciencebot.pos.audit.AuditFacade;
 import com.sciencebot.pos.audit.FieldChange;
@@ -55,12 +62,15 @@ public class CashRegisterServiceImpl implements CashRegisterFacade {
     private final AuditFacade auditFacade;
     private final StoreFacade stores;
     private final Duration maxOpen;
+    private final CashMovementRepository movementRepository;
 
     public CashRegisterServiceImpl(CashSessionRepository sessions, CashSessionTotalRepository totalsRepository,
                                    CashRegisterSettingsRepository settings, CashRegisterReadDao readDao,
                                    CashSessionMapper mapper, @Lazy UserFacade userFacade, AuditFacade auditFacade,
                                    @Lazy StoreFacade stores,
-                                   @Value("${cash-register.max-open-hours:24}") long maxOpenHours) {
+                                   @Value("${cash-register.max-open-hours:24}") long maxOpenHours,
+                                   CashMovementRepository movementRepository) {
+        this.movementRepository = movementRepository;
         this.sessions = sessions;
         this.totalsRepository = totalsRepository;
         this.settings = settings;
@@ -200,6 +210,58 @@ public class CashRegisterServiceImpl implements CashRegisterFacade {
             auditFacade.record(AUDIT_ENTITY, id, AuditAction.UPDATE, actor.userId(), actor.username(), changes);
         }
         return toDto(id, storeId);
+    }
+
+    @Override
+    @Transactional
+    public CashSessionDto addMovement(CashMovementCommand command) {
+        if (command == null || command.type() == null) {
+            throw new IllegalArgumentException("Indica si es una entrada o una salida de efectivo");
+        }
+        if (command.amount() == null || command.amount().setScale(2, RoundingMode.HALF_UP).signum() <= 0) {
+            throw new IllegalArgumentException("El valor debe ser mayor que cero");
+        }
+        String reason = clean(command.reason());
+        if (reason == null || reason.length() > 200) {
+            throw new IllegalArgumentException("Escribe el motivo (hasta 200 caracteres)");
+        }
+        Long storeId = requireStoreId();
+        Actor actor = actor();
+        CashSession session = sessions.findByStoreIdAndOpenUserId(storeId, actor.userId())
+                .orElseThrow(CashSessionRequiredException::new);
+        Long id = session.getId();
+        LocalDateTime now = LocalDateTime.now();
+        // Same row lock a sale takes: a close waits for this movement, and two withdrawals are checked one at a time.
+        if (sessions.touchIfOpen(id, storeId, now, CashSessionStatus.OPEN) == 0) {
+            throw new CashSessionClosedException();
+        }
+        BigDecimal amount = command.amount().setScale(2, RoundingMode.HALF_UP);
+        if (command.type() == CashMovementType.OUT) {
+            BigDecimal inDrawer = readDao.liveTotals(List.of(id)).getOrDefault(id, LiveTotals.empty())
+                    .expectedCash(session.getOpeningFloat());
+            if (amount.compareTo(inDrawer) > 0) {
+                throw new IllegalArgumentException("En la caja solo hay " + inDrawer.stripTrailingZeros().toPlainString()
+                        + ": no puedes sacar más que eso");
+            }
+        }
+        CashMovement movement = new CashMovement();
+        movement.setStoreId(storeId);
+        movement.setSessionId(id);
+        movement.setUserId(actor.userId());
+        movement.setType(command.type());
+        movement.setAmount(amount);
+        movement.setReason(reason);
+        movement.setCreatedAt(now);
+        movementRepository.saveAndFlush(movement);
+        return toDto(id, storeId);
+    }
+
+    @Override
+    public List<CashMovementDto> movements(Long sessionId) {
+        getById(sessionId); // same visibility: a seller only sees their own
+        return movementRepository.findBySessionIdAndStoreIdOrderByIdDesc(sessionId, requireStoreId()).stream()
+                .map(mapper::toDto)
+                .toList();
     }
 
     @Override

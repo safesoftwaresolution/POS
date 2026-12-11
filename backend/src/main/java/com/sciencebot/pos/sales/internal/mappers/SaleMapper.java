@@ -2,6 +2,7 @@ package com.sciencebot.pos.sales.internal.mappers;
 
 import com.sciencebot.pos.sales.SaleDto;
 import com.sciencebot.pos.sales.SaleItemDto;
+import com.sciencebot.pos.sales.SalePaymentDto;
 import com.sciencebot.pos.sales.internal.entities.Sale;
 import com.sciencebot.pos.sales.internal.entities.SaleItem;
 import com.sciencebot.pos.products.ProductFacade;
@@ -37,12 +38,7 @@ public class SaleMapper {
                 .map(c -> c.fullName())
                 .orElse("Cliente Desconocido");
 
-        String username = "Desconocido";
-        try {
-            username = userFacade.getById(sale.getUserId()).username();
-        } catch (Exception e) {
-            // Fallback
-        }
+        String username = userFacade.findUsernameById(sale.getUserId()).orElse("Desconocido");
 
         List<SaleItemDto> itemDtos = sale.getItems().stream()
                 .map(this::toDto)
@@ -60,7 +56,9 @@ public class SaleMapper {
                 sale.getCashChange(),
                 username,
                 itemDtos,
-                sale.getPaymentMethod()
+                sale.getPaymentMethod(),
+                sale.getDiscountAmount(),
+                sale.getPayments().stream().map(p -> new SalePaymentDto(p.getPaymentMethod(), p.getAmount())).toList()
         );
     }
 

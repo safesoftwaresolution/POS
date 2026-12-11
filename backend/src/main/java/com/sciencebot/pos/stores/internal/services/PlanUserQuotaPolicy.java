@@ -1,5 +1,6 @@
 package com.sciencebot.pos.stores.internal.services;
 
+import com.sciencebot.pos.stores.PlanStoreResolver;
 import com.sciencebot.pos.stores.internal.entities.PlanEntity;
 import com.sciencebot.pos.stores.internal.repositories.PlanRepository;
 import com.sciencebot.pos.stores.internal.repositories.StoreRepository;
@@ -21,7 +22,11 @@ public class PlanUserQuotaPolicy implements UserQuotaPolicy {
     private final StoreRepository storeRepository;
     private final PlanRepository planRepository;
 
-    public PlanUserQuotaPolicy(StoreRepository storeRepository, PlanRepository planRepository) {
+    private final PlanStoreResolver planStores;
+
+    public PlanUserQuotaPolicy(StoreRepository storeRepository, PlanRepository planRepository,
+                               PlanStoreResolver planStores) {
+        this.planStores = planStores;
         this.storeRepository = storeRepository;
         this.planRepository = planRepository;
     }
@@ -31,7 +36,7 @@ public class PlanUserQuotaPolicy implements UserQuotaPolicy {
         if (storeId == null) {
             return Optional.empty();
         }
-        return storeRepository.findById(storeId)
+        return storeRepository.findById(planStores.planStoreId(storeId))
                 .flatMap(store -> planRepository.findById(store.getPlanCode()))
                 .map(PlanUserQuotaPolicy::toQuota);
     }

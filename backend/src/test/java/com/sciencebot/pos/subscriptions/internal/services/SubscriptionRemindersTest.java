@@ -45,7 +45,7 @@ class SubscriptionRemindersTest {
 
     private SubscriptionReminders remindersAt(LocalDateTime now) {
         SubscriptionPolicy policy = new SubscriptionPolicy(Clock.fixed(now.toInstant(ZoneOffset.UTC), ZoneOffset.UTC), 8, 3);
-        return new SubscriptionReminders(subscriptions, policy, notifications);
+        return new SubscriptionReminders(subscriptions, policy, notifications, storeId -> storeId);
     }
 
     private StoreSubscription subscription(SubscriptionKind kind, LocalDateTime end) {

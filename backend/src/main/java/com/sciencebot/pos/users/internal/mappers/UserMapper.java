@@ -21,7 +21,9 @@ public class UserMapper {
                 user.isActive(),
                 user.getStoreId(),
                 user.isEmailVerified(),
-                user.getAvatarUrl()
+                user.getAvatarUrl(),
+                user.getDocumentType(),
+                user.getDocumentNumber()
         );
     }
 }

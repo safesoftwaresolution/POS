@@ -14,12 +14,16 @@ import com.sciencebot.pos.customers.internal.mappers.CustomerMapper;
 import com.sciencebot.pos.customers.internal.repositories.CustomerRepository;
 import com.sciencebot.pos.users.UserFacade;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,15 +43,19 @@ public class CustomerServiceImpl implements CustomerFacade {
     private final UserFacade userFacade;
     private final AuditFacade auditFacade;
     private final List<CustomerDeleteValidator> deleteValidators;
+    private final TransactionTemplate newTransaction;
 
     public CustomerServiceImpl(CustomerRepository customerRepository, CustomerMapper customerMapper,
                                UserFacade userFacade, AuditFacade auditFacade,
-                               List<CustomerDeleteValidator> deleteValidators) {
+                               List<CustomerDeleteValidator> deleteValidators,
+                               PlatformTransactionManager transactionManager) {
         this.customerRepository = customerRepository;
         this.customerMapper = customerMapper;
         this.userFacade = userFacade;
         this.auditFacade = auditFacade;
         this.deleteValidators = deleteValidators;
+        this.newTransaction = new TransactionTemplate(transactionManager);
+        this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /** Quién hace la solicitud: id y nombre para auditar, y si es vendedor (solo edita lo que creó). */
@@ -80,6 +88,24 @@ public class CustomerServiceImpl implements CustomerFacade {
         Actor actor = currentActor();
         return customerRepository.findByStoreIdAndIdentification(requireCurrentStoreId(), identification)
                 .map(c -> toDto(c, actor));
+    }
+
+    @Override
+    @Transactional
+    public CustomerDto getOrCreateCustomer(CreateCustomerCommand command) {
+        String identification = command.identification().trim();
+        Optional<CustomerDto> existing = getByIdentification(identification);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        try {
+            newTransaction.executeWithoutResult(status -> createCustomer(command));
+        } catch (DataIntegrityViolationException | IllegalArgumentException e) {
+            // Another request created it first; anything else shows up in the read below.
+            return getByIdentification(identification).orElseThrow(() -> e);
+        }
+        return getByIdentification(identification)
+                .orElseThrow(() -> new IllegalStateException("No se pudo crear el cliente " + identification));
     }
 
     @Override

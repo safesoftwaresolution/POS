@@ -1,7 +1,7 @@
 <!-- spec-version: 1.0 (fase 1 implementada) | last-updated: 2026-12-08 -->
 # Módulo: Turnos de Caja (Cash Register)
 
-> **Estado: fase 1 implementada (`V57`).** Antes el sistema no tenía caja como entidad: solo el reporte `GET /reports/cash-closing`, que suma ventas en efectivo por rango de fechas (`reports/spec.md`, RF-REP-006); ese reporte se conserva sin cambios. Este módulo añade **un turno de caja por usuario**, con consolidado para el administrador y el supervisor. Queda para la fase 2 que los ingresos y egresos manuales de `finance` entren al turno; el modo offline está fuera de alcance.
+> **Estado: fase 1 implementada (`V57`).** Antes el sistema no tenía caja como entidad: solo el reporte `GET /reports/cash-closing`, que suma ventas en efectivo por rango de fechas (`reports/spec.md`, RF-REP-006); ese reporte se conserva sin cambios. Este módulo añade **un turno de caja por usuario**, con consolidado para el administrador y el supervisor. Las entradas y salidas de efectivo del cajón (`V64`) también entran al arqueo (RN-CAJ-010); el modo offline está fuera de alcance.
 
 Cada usuario que vende abre su propio turno (con fondo inicial), vende contra él y lo cierra contando el efectivo. El administrador ve cada turno y el consolidado del local.
 
@@ -23,10 +23,9 @@ Cada usuario que vende abre su propio turno (con fondo inicial), vende contra é
 - Las ventas y abonos de un turno **no cambian de turno** una vez registrados. Una devolución se imputa al turno abierto de quien la procesa, no al de la venta original. El efectivo que sale es `sale_returns.cash_refund`: el total devuelto en una venta `CASH`; en una venta a fiado, lo que el cliente ya había pagado de esa parte (total devuelto menos lo que bajó la deuda); en tarjeta, Nequi o transferencia, cero.
 
 ### RN-CAJ-003 — Efectivo Esperado del Turno
-- `expectedCash = openingFloat + ventas CASH del turno + abonos de fiado CASH del turno − devoluciones pagadas en efectivo` (fase 1). En la fase 2 se suman además `+ ingresos manuales CASH − egresos manuales CASH`.
+- `expectedCash = openingFloat + ventas CASH del turno + abonos de fiado CASH del turno − devoluciones pagadas en efectivo + entradas del cajón − salidas del cajón` (RN-CAJ-010).
 - Las ventas `CREDIT`, tarjeta, Nequi y transferencia **no** suman al efectivo esperado, pero sí aparecen en el total vendido por método.
-- **Fase 1**: los ingresos y egresos manuales de `finance` **no** afectan el efectivo esperado del turno; el módulo `finance` no se toca.
-- **Fase 2**: entrarán al turno si se registran con turno abierto y método `CASH` (requiere `cash_session_id` en `finance_movements`).
+- Los movimientos de `finance` **no** afectan el efectivo esperado: el módulo `finance` no se toca.
 
 ### RN-CAJ-004 — Cierre y Arqueo
 - Cerrar recibe `countedCash` (efectivo contado). El sistema calcula `difference = countedCash − expectedCash` y **congela** `expectedCash`, `countedCash`, `difference` y los totales por método en el turno. Un turno `CLOSED` no se edita.
@@ -57,6 +56,12 @@ Cada usuario que vende abre su propio turno (con fondo inicial), vende contra é
 
 ### RN-CAJ-009 — Migración de Datos Existentes
 - Las ventas anteriores a la activación conservan `cash_session_id = NULL` y siguen contando en el reporte `cash-closing` por rango de fechas, que se mantiene como está (compatibilidad). No se genera ningún turno retroactivo.
+
+### RN-CAJ-010 — Entradas y Salidas del Cajón (`V64`)
+- El dueño de un turno abierto registra `IN` u `OUT` con valor > 0 y motivo obligatorio (hasta 200). Sin turno abierto, 409 `CashSessionRequired`. Una salida no puede superar el efectivo esperado del momento.
+- Toma el mismo bloqueo de fila que una venta (RN-CAJ-008). No se editan ni borran: un error se corrige con el movimiento contrario.
+- Viven en `cash_movements`, no en `finance`: un retiro a la caja fuerte no es un gasto. Un gasto pagado desde el cajón que deba aparecer en el estado financiero lo registra además el administrador en `finance` (no se descuenta dos veces de la caja). Reemplaza la "fase 2" prevista antes.
+- Endpoints: `POST /api/v1/cash-sessions/current/movements` `{ type, amount, reason }` (201, `CashSessionDto` con `cashIn`/`cashOut`) y `GET /api/v1/cash-sessions/{id}/movements` (misma visibilidad que el detalle del turno).
 
 ## API Endpoints
 

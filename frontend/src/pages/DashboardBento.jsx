@@ -10,6 +10,7 @@ import {
   getStockReportApi, getTopProductsReportApi,
 } from '../services/reportsApi';
 import useLoad from '../hooks/useLoad';
+import useStoreTemplate from '../hooks/useStoreTemplate';
 import GettingStarted from '../components/dashboard/GettingStarted';
 import SalesHero from '../components/dashboard/SalesHero';
 import PaymentsCard from '../components/dashboard/PaymentsCard';
@@ -19,8 +20,10 @@ import InventoryPanel from '../components/dashboard/InventoryPanel';
 import RecentSales from '../components/dashboard/RecentSales';
 import { dayEnd, dayStart, isoDaysAgo, paymentLabel } from '../utils/format';
 import { EXPIRY_WINDOW_DAYS } from '../utils/expiry';
+import { bucketSales, HOURS } from '../utils/dashboardPeriod';
 
 const RANGES = [
+  { days: 1, label: 'Hoy' },
   { days: 7, label: '7 días' },
   { days: 30, label: '30 días' },
 ];
@@ -45,13 +48,14 @@ const sumSales = (sales) => sales.reduce((sum, s) => sum + Number(s.totalAmount 
 export default function DashboardBento() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { storeName } = useStoreTemplate();
   const isAdmin = user?.role === 'ADMINISTRATOR';
   const canSeeStock = isAdmin || user?.role === 'SUPERVISOR';
   // El vendedor ve solo lo que él vendió (el backend ya limita sus ventas y facturas); sin stock, compras ni ranking.
   const isSeller = user?.role === 'SELLER';
   const salesSample = isSeller ? SELLER_SALES_SAMPLE : SALES_SAMPLE;
 
-  const [days, setDays] = useState(7);
+  const [days, setDays] = useState(1);
   const [belowMinStock, setBelowMinStock] = useState(true);
   const [expiringDays, setExpiringDays] = useState(EXPIRY_WINDOW_DAYS);
 
@@ -109,16 +113,14 @@ export default function DashboardBento() {
   const averageTicket = transactions > 0 ? totalSold / transactions : 0;
 
   const daily = useMemo(() => {
-    const buckets = new Map();
-    for (let i = days - 1; i >= 0; i -= 1) buckets.set(isoDaysAgo(i), { value: 0, count: 0 });
-    sales.forEach((s) => {
-      const bucket = buckets.get((s.createdAt || '').slice(0, 10));
-      if (bucket) {
-        bucket.value += Number(s.totalAmount || 0);
-        bucket.count += 1;
-      }
-    });
-    return [...buckets.entries()].map(([date, { value, count }]) => {
+    if (days === 1) {
+      return bucketSales(sales, HOURS, true).map((bucket, hour) => ({
+        ...bucket, key: HOURS[hour], label: `${hour}h`, detail: `${HOURS[hour]}:00 a ${HOURS[hour]}:59`,
+      }));
+    }
+    const dates = Array.from({ length: days }, (_, i) => isoDaysAgo(days - 1 - i));
+    return bucketSales(sales, dates, false).map(({ value, count }, i) => {
+      const date = dates[i];
       const d = new Date(`${date}T12:00:00`);
       return {
         key: date,
@@ -132,16 +134,11 @@ export default function DashboardBento() {
     });
   }, [sales, days]);
 
-  // Total por día del período anterior, alineado día a día con `daily` para dibujarlo como línea punteada.
+  // Período anterior, alineado casilla a casilla con `daily` para dibujarlo como línea punteada.
   const previousDaily = useMemo(() => {
     if (previousSales.length === 0) return null;
-    const buckets = new Map();
-    for (let i = days * 2 - 1; i >= days; i -= 1) buckets.set(isoDaysAgo(i), 0);
-    previousSales.forEach((s) => {
-      const key = (s.createdAt || '').slice(0, 10);
-      if (buckets.has(key)) buckets.set(key, buckets.get(key) + Number(s.totalAmount || 0));
-    });
-    return [...buckets.values()];
+    const keys = days === 1 ? HOURS : Array.from({ length: days }, (_, i) => isoDaysAgo(days * 2 - 1 - i));
+    return bucketSales(previousSales, keys, days === 1).map((bucket) => bucket.value);
   }, [previousSales, days]);
 
   const { paymentMix, paymentTotal } = useMemo(() => {
@@ -164,7 +161,7 @@ export default function DashboardBento() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
         <div>
           <h1 className="text-2xl sm:text-4xl font-light text-ink tracking-tight">
-            Bienvenido, <span className="font-extrabold text-brand">{user?.fullName || user?.username || 'Usuario'}</span>
+            Bienvenido, <span className="font-extrabold text-brand">{storeName || user?.fullName || user?.username || 'Usuario'}</span>
           </h1>
           <p className="text-xs text-ink-soft font-medium mt-1">
             {isSeller ? 'Resumen de lo que has vendido, siempre al día' : 'Resumen y analíticas de tu negocio, siempre al día'}

@@ -14,5 +14,7 @@ public record BackofficeUserDto(
     Long storeId,
     String storeName,
     String storeStatus,
-    LocalDateTime createdAt
+    LocalDateTime createdAt,
+    String documentType,
+    String documentNumber
 ) {}

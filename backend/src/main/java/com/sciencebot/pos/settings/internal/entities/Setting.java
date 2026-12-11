@@ -39,6 +39,13 @@ public class Setting {
     @Column(name = "logo_url", length = 255)
     private String logoUrl;
 
+    @Column(name = "max_seller_discount_percent", nullable = false, precision = 5, scale = 2)
+    @org.hibernate.annotations.ColumnDefault("0")
+    private java.math.BigDecimal maxSellerDiscountPercent = java.math.BigDecimal.ZERO;
+
+    @Column(name = "show_pos_images", nullable = false)
+    private boolean showPosImages = true;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 

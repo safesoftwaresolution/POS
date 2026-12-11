@@ -79,6 +79,26 @@ public class SettingsServiceImpl implements SettingsFacade {
     }
 
     @Override
+    public PosSettingsDto getPosSettings() {
+        return settingsRepository.findById(requireCurrentStoreId())
+                .map(s -> new PosSettingsDto(s.isShowPosImages(), s.getMaxSellerDiscountPercent()))
+                .orElseGet(() -> new PosSettingsDto(true, java.math.BigDecimal.ZERO));
+    }
+
+    @Override
+    @Transactional
+    public PosSettingsDto updatePosSettings(PosSettingsDto command) {
+        Setting setting = settingsRepository.findById(requireCurrentStoreId())
+                .orElseGet(this::createDefaultSettingsForCurrentStore);
+        setting.setShowPosImages(command.showProductImages());
+        if (command.maxSellerDiscountPercent() != null) {
+            setting.setMaxSellerDiscountPercent(command.maxSellerDiscountPercent());
+        }
+        Setting saved = settingsRepository.save(setting);
+        return new PosSettingsDto(saved.isShowPosImages(), saved.getMaxSellerDiscountPercent());
+    }
+
+    @Override
     @Transactional
     public void seedSettings(SettingsDto defaultSettings) {
         seedSettings(requireCurrentStoreId(), defaultSettings);

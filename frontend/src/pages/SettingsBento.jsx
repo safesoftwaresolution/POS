@@ -6,6 +6,9 @@ import { getSettingsApi, updateSettingsApi, uploadCompanyLogoApi } from '../serv
 import { getOwnStoreApi, updateOwnStoreApi } from '../services/storesApi';
 import usePermissions from '../hooks/usePermissions';
 import BrochureManager from '../components/settings/BrochureManager';
+import PosPreferenceCard from '../components/settings/PosPreferenceCard';
+import PosImagesCard from '../components/settings/PosImagesCard';
+import PosDiscountCard from '../components/settings/PosDiscountCard';
 
 const EMPTY_CONFIG = { businessName: '', taxId: '', address: '', phone: '', email: '', logoUrl: '' };
 const EMPTY_STORE_FORM = { name: '', phone: '', website: '', address: '', taxId: '' };
@@ -146,6 +149,10 @@ export default function SettingsBento() {
         </div>
       ) : (
         <div className="space-y-8">
+          {isAdmin && <PosPreferenceCard />}
+          {isAdmin && <PosImagesCard />}
+          {isAdmin && <PosDiscountCard />}
+
           {/* Registro legal del local (solo ADMINISTRATOR: /stores/me) */}
           {isAdmin && (
           <form onSubmit={handleStoreSubmit} className="space-y-6">

@@ -8,6 +8,7 @@ import { Badge, Button, DateRangeFilter, EmptyState, PageHeader } from '../compo
 import { AreaChart } from '../components/dashboard/charts';
 import { Ranking } from '../components/dashboard/rankings';
 import NewBranchModal from '../components/business/NewBranchModal';
+import BranchHouses from '../components/business/BranchHouses';
 import { getBranchesStatsApi, getBusinessOverviewApi, switchStoreApi } from '../services/businessApi';
 import { formatNumber, isoDaysAgo, money, paymentLabel } from '../utils/format';
 import {
@@ -96,6 +97,8 @@ export default function BusinessBento() {
           <span>«{created.name}» quedó pendiente de revisión. Podrás operarla en cuanto la plataforma la apruebe.</span>
         </div>
       )}
+
+      <BranchHouses branches={business.branches} activeStoreId={activeStoreId} switchingTo={switchingTo} onSelect={switchTo} />
 
       <div className="bento-card hover:transform-none p-4 sm:p-5">
         <span className="block text-[11px] font-extrabold uppercase tracking-wider text-ink-muted mb-2">Periodo</span>

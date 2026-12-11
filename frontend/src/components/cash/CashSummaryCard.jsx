@@ -6,7 +6,7 @@ import useLoad from '../../hooks/useLoad';
 import { getCashSummaryApi } from '../../services/cashRegisterApi';
 import { money, paymentLabel } from '../../utils/format';
 
-/** Consolidado del local: lo que entró en todos los turnos del período (administrador y supervisor). */
+/** Resumen de los turnos del período (administrador y supervisor). Lo que hay ahora en cada caja va aparte. */
 export default function CashSummaryCard({ dateFrom, dateTo, refreshKey = 0 }) {
   const { data, loading, error } = useLoad(
     () => getCashSummaryApi(dateFrom, dateTo),
@@ -16,15 +16,13 @@ export default function CashSummaryCard({ dateFrom, dateTo, refreshKey = 0 }) {
   const byMethod = sortedEntries(data?.totalByPaymentMethod, paymentLabel);
 
   return (
-    <SectionCard icon={Landmark} title="Consolidado del local" subtitle="Suma de todos los turnos del período, abiertos incluidos">
+    <SectionCard icon={Landmark} title="Resumen del período" subtitle="Lo contado al cerrar y lo vendido en los turnos de estas fechas">
       {error && <p role="alert" className="text-xs font-bold text-red-500">{error}</p>}
       {loading && !data ? <LoadingRows /> : data && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Stat label="Efectivo esperado" value={money(data.expectedCash)} />
-            <Stat label="Efectivo contado" value={money(data.countedCash)} />
-            <Stat label="Diferencia neta" value={money(data.netDifference)} />
-            <Stat label="Cajas abiertas" value={data.openSessions} />
+          <div className="grid grid-cols-2 gap-4">
+            <Stat label="Efectivo contado en cierres" value={money(data.countedCash)} />
+            <Stat label={Number(data.netDifference) < 0 ? 'Faltante' : 'Sobrante'} value={money(Math.abs(Number(data.netDifference)))} />
           </div>
           <RankedList entries={byMethod} emptyLabel="Sin ventas en los turnos de este período" />
         </div>

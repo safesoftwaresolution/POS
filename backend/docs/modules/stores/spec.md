@@ -58,7 +58,7 @@ Ciclo de vida de los comercios/locales de la plataforma SaaS: el **auto-registro
 - `GET /api/v1/stores/me/plans` (solo `ADMINISTRATOR`): `{ "currentPlanCode": "BASIC", "plans": [PlanDto...] }` (con documentos, facturación y paquetes de cada plan) para el local del contexto (`TenantContext`, la sucursal activa del dueño de un negocio; misma fuente que `GET /api/v1/users/quota`). `404` si no hay local en el contexto o no existe. Solo lo alcanza el `ADMINISTRATOR` de un local `ACTIVE`: no está en las exenciones de `JwtAuthenticationFilter.isStoreSetupPath`, así que un local no activo sigue recibiendo `403 StoreNotActive`. Es de solo lectura: no hay solicitudes de cambio de plan ni pagos todavía.
 - `PATCH /api/v1/backoffice/stores/{id}/plan` (`{ "planCode": "PRO" }`): Cambia el plan de un local. Los locales existentes pasaron a `PRO` en `V22` y los nuevos empiezan en `BASIC`. Bajar de plan no desactiva usuarios (ver RN-USER-005 en el módulo users). Queda en `store_status_audit` como evento `PLAN_CHANGED` con el motivo `Plan: X -> Y`.
 - `GET /api/v1/backoffice/store-plan-usage`: Plan de cada local y usuarios activos que usa frente a su tope (lectura nativa en `UserDirectoryDao`).
-- `GET /api/v1/backoffice/stats/overview`: Panorama de toda la plataforma para el `SUPER_ADMIN` (solo lectura, módulo `backoffice`, agregaciones nativas en `BackofficeStatsDao`): indicadores (locales totales y activos, usuarios activos, locales nuevos, ventas e importe de los últimos 30 días, locales con ventas, locales en el tope de usuarios de su plan), locales por estado y por plan, usuarios activos por rol, facturas electrónicas por estado, locales nuevos y ventas (cantidad e importe) por mes en los últimos 12 meses (los meses sin datos vienen en 0) y el top 5 de locales por importe vendido en 30 días. La UI lo dibuja con SVG/CSS, sin librería de gráficos.
+- `GET /api/v1/backoffice/stats/overview`: Panorama de toda la plataforma para el `SUPER_ADMIN` (solo lectura, módulo `backoffice`, agregaciones nativas en `BackofficeStatsDao`): indicadores (locales totales y activos, usuarios activos, locales nuevos de hoy, ventas e importe de hoy, locales con ventas hoy, locales en el tope de usuarios de su plan), locales por estado y por plan, usuarios activos por rol, facturas electrónicas por estado, locales nuevos y ventas (cantidad e importe) por día en los últimos 30 días, hoy incluido (los días sin datos vienen en 0) y el top 5 de locales por importe vendido hoy. «Hoy» es la fecha del servidor. La UI lo dibuja con SVG/CSS, sin librería de gráficos.
 
 ### Auto-servicio del administrador (`/api/v1/stores`, rol `ADMINISTRATOR`)
 - `POST /api/v1/stores`: registrar el propio local (`CreateStoreCommand`).
@@ -91,3 +91,11 @@ Tablas `store_categories`, `stores` y `store_documents` (`V3`; `V7` añade `stor
 - La subida de documentos comprueba que el archivo no esté vacío y su tipo declarado (JPG, PNG, WebP, GIF o PDF), que debe corresponder a la extensión; no inspecciona el contenido.
 - `StoreFacade` expone `MultipartFile` (tipo web) en la API pública del módulo.
 - Sin tests de controlador ni de roles.
+
+## Preferencia: usar el punto de venta (`V60`)
+
+- `stores.uses_pos` (por defecto `true`). Es solo una preferencia de pantalla: no cambia permisos ni bloquea las ventas en la API.
+- `GET /api/v1/stores/me/template` (cualquier rol del local) devuelve `usesPos`.
+- `PATCH /api/v1/stores/me/pos` `{"usesPos": false}` (solo `ADMINISTRATOR`, sobre el local en contexto) responde 204.
+- En el frontend, con `usesPos=false` se ocultan el menú, el botón "Nueva Venta" y la ruta `/pos`; el `SELLER` conserva el POS porque es su única pantalla de trabajo.
+

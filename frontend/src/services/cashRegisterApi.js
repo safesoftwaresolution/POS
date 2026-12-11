@@ -22,6 +22,18 @@ export async function closeCashSessionApi(id, { countedCash, note }) {
   });
 }
 
+// Dinero que entra o sale del cajón propio por fuera de las ventas. `type`: 'IN' | 'OUT'.
+export async function addCashMovementApi({ type, amount, reason }) {
+  return await fetchApi('/cash-sessions/current/movements', {
+    method: 'POST',
+    body: JSON.stringify({ type, amount, reason }),
+  });
+}
+
+export async function getCashMovementsApi(sessionId) {
+  return await fetchApi(`/cash-sessions/${sessionId}/movements`);
+}
+
 // Solo ADMINISTRATOR: cierra la caja que otro usuario dejó abierta. La nota es obligatoria.
 export async function forceCloseCashSessionApi(id, { countedCash, note }) {
   return await fetchApi(`/cash-sessions/${id}/force-close`, {

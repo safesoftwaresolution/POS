@@ -32,7 +32,8 @@ class CashRegisterAccessTest {
         stores = mock(StoreFacade.class);
         service = new CashRegisterServiceImpl(mock(CashSessionRepository.class), mock(CashSessionTotalRepository.class),
                 settings, mock(CashRegisterReadDao.class), new CashSessionMapper(), mock(UserFacade.class),
-                mock(AuditFacade.class), stores, 24);
+                mock(AuditFacade.class), stores, 24,
+                mock(com.sciencebot.pos.cashregister.internal.repositories.CashMovementRepository.class));
     }
 
     @Test

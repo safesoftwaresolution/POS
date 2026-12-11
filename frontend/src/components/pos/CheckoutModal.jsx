@@ -25,6 +25,8 @@ import {
   HandCoins
 } from 'lucide-react';
 import CreateDianCustomerModal from '../customers/CreateDianCustomerModal';
+import CustomerSearch from './CustomerSearch';
+import { DiscountField, SplitPayment } from './DiscountAndSplit';
 import {
   getSaleInvoiceApi,
   sendInvoiceEmailApi,
@@ -64,6 +66,8 @@ export default function CheckoutModal({
   selectedCustomer,
   onSelectCustomer,
   onCustomerCreated,
+  customerQuery = '',
+  onCustomerQuery,
   paymentMethods,
   selectedPaymentMethod,
   onSelectPaymentMethod,
@@ -76,12 +80,24 @@ export default function CheckoutModal({
   onCreditDueDateChange,
   isSubmitting,
   onConfirm,
-  onClose
+  onClose,
+  subtotal = total,
+  discount = 0,
+  discountPercent = '',
+  maxDiscountPercent = 0,
+  onDiscountPercentChange,
+  split = null,
+  onSplitChange,
+  payments = null,
+  splitValid = true,
+  cashDue
 }) {
   const [showCreateCustomer, setShowCreateCustomer] = useState(false);
   const isCash = selectedPaymentMethod === 'CASH';
   const cashNumber = parseFloat(cashTendered) || 0;
-  const change = cashNumber - total;
+  const due = cashDue ?? (isCash ? total : 0);
+  const needsCash = isCash || due > 0;
+  const change = cashNumber - due;
   const isCredit = selectedPaymentMethod === 'CREDIT';
   const creditCustomerId = isCredit && !isGeneralCustomer(selectedCustomer) ? selectedCustomer.id : null;
   const { data: creditAccount } = useLoad(
@@ -90,7 +106,7 @@ export default function CheckoutModal({
     { initial: null },
   );
   const creditBlock = isCredit ? creditBlockReason(selectedCustomer, creditAccount, total) : null;
-  const blocked = isSubmitting || creditBlock !== null || (isCash ? change < 0 || cashNumber <= 0 : false);
+  const blocked = isSubmitting || creditBlock !== null || !splitValid || (needsCash ? change < 0 || cashNumber <= 0 : false);
 
   return (
     <>
@@ -121,6 +137,9 @@ export default function CheckoutModal({
                 {money(total)} <span className="text-xs font-bold text-gray-400">COP</span>
               </span>
             </div>
+
+            <DiscountField subtotal={subtotal} discount={discount} value={discountPercent} max={maxDiscountPercent}
+              onChange={onDiscountPercentChange} />
 
             {/* Factura electrónica DIAN: solo se ofrece si el local puede facturar ahora */}
             {!billing?.active ? (
@@ -177,6 +196,8 @@ export default function CheckoutModal({
                       <UserPlus className="w-3.5 h-3.5" /> Registrar cliente DIAN
                     </button>
                   </div>
+
+                  {onCustomerQuery && <CustomerSearch value={customerQuery} onChange={onCustomerQuery} />}
 
                   <select
                     id="checkout-customer"
@@ -246,7 +267,12 @@ export default function CheckoutModal({
               </div>
             )}
 
-            {isCash ? (
+            {onSplitChange && (
+              <SplitPayment methods={paymentMethods} method={selectedPaymentMethod} split={split} amounts={payments ?? []}
+                onChange={onSplitChange} />
+            )}
+
+            {needsCash ? (
               <div className="space-y-3">
                 <div>
                   <label htmlFor="checkout-cash" className={`${SECTION_LABEL} block mb-1.5`}>Efectivo recibido</label>
@@ -264,7 +290,7 @@ export default function CheckoutModal({
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
-                  {[total, 20000, 50000, 100000].map((val, i) => (
+                  {[due, 20000, 50000, 100000].map((val, i) => (
                     <button
                       key={`${val}-${i}`}
                       type="button"
@@ -288,7 +314,7 @@ export default function CheckoutModal({
                   <span className={SECTION_LABEL}>Cambio / vuelto</span>
                   {change < 0 && cashNumber > 0 ? (
                     <span className="text-xs font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
-                      <ShieldAlert className="w-3.5 h-3.5" /> El efectivo es menor al total
+                      <ShieldAlert className="w-3.5 h-3.5" /> El efectivo es menor a lo que se paga en efectivo
                     </span>
                   ) : (
                     <span className={`text-lg font-black tabular-nums px-3 py-0.5 rounded-xl ${
@@ -302,6 +328,8 @@ export default function CheckoutModal({
                 </div>
               </div>
             ) : isCredit ? (
+              <>
+              {onCustomerQuery && <CustomerSearch value={customerQuery} onChange={onCustomerQuery} />}
               <CreditPanel
                 customers={customers}
                 selectedCustomer={selectedCustomer}
@@ -312,7 +340,8 @@ export default function CheckoutModal({
                 onDueDateChange={onCreditDueDateChange}
                 blockReason={creditBlock}
               />
-            ) : (
+              </>
+            ) : split ? null : (
               <p className="text-[11px] text-ink-soft font-semibold text-center p-3 rounded-2xl bg-gray-50 dark:bg-white/5">
                 Pago electrónico: se registra por el monto exacto de la venta, sin cambio.
               </p>
@@ -563,6 +592,16 @@ export function SaleResultModal({ sale, onClose }) {
           <div className="flex justify-between font-bold text-gray-700 dark:text-gray-300">
             <span>Cliente</span><span className="truncate ml-3">{sale.customerName}</span>
           </div>
+          {sale.discount > 0 && (
+            <div className="flex justify-between font-bold text-ink">
+              <span>Descuento</span><span className="tabular-nums">−{money(sale.discount)}</span>
+            </div>
+          )}
+          {(sale.payments || []).map((p) => (
+            <div key={p.label} className="flex justify-between font-bold text-ink">
+              <span>{p.label}</span><span className="tabular-nums">{money(p.amount)}</span>
+            </div>
+          ))}
           {sale.onCredit && (
             <div className="flex justify-between font-bold text-amber-700 dark:text-amber-400">
               <span>Queda a fiado</span><span className="tabular-nums">{money(sale.total)}</span>

@@ -205,3 +205,17 @@
 | Leer | ✓ | ✓ | ✓ |
 | Editar | - | - | - |
 | Eliminar | - | - | - |
+
+## Guardas del ticket
+- `totalAmount` (opcional): el total que vio el cajero. Si no coincide con el de los precios actuales responde `409 PriceChanged` y no se registra nada.
+- Reintento con la misma `Idempotency-Key`: devuelve la venta original solo si líneas, método de pago y cliente coinciden; si no, `409 SaleAlreadyRegistered` con el número de la venta ya registrada.
+
+## Descuentos y pago con dos medios (V65, V66)
+
+**Descuento.** `discountAmount` es un valor en dinero sobre todo el tiquete. El servidor lo reparte entre las líneas según su valor (acumulando, para que los centavos cuadren), así que `sale_items.subtotal` es lo cobrado y `unit_price` sigue siendo el precio de lista. Un `SELLER` no puede pasar del porcentaje de su local (`PUT /api/v1/settings/pos`, `maxSellerDiscountPercent`, 0 por defecto); `ADMINISTRATOR` y `SUPERVISOR` no tienen tope. Siempre debe quedar un total mayor que cero. `totalAmount`, si se envía, es el total ya descontado.
+
+**Pago mixto.** `payments` lleva exactamente dos medios distintos, sin `CREDIT`, que suman el total; la venta queda con `payment_method = 'MIXED'` y una fila por parte en `sale_payments` (solo las ventas mixtas tienen filas). `cashReceived` es el efectivo entregado para la parte en `CASH` y el cambio se calcula sobre esa parte. Caja, reportes, finanzas y panel del negocio suman cada parte por su medio.
+
+**Devoluciones.** Se devuelve lo cobrado por las unidades (con su descuento), de modo que devolver una línea completa suma su subtotal exacto. En una venta mixta se devuelve primero en efectivo, hasta lo que se pagó en efectivo, y el resto por el otro medio.
+
+**Facturación electrónica.** La factura sale con el precio ya descontado (no como descuento aparte) y, en una venta mixta, con el medio de pago de mayor valor.

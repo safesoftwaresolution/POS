@@ -17,14 +17,14 @@ public class CashRegisterReadDao {
 
     /** What a session has moved so far. */
     public record LiveTotals(BigDecimal cashSales, BigDecimal cashPayments, BigDecimal cashRefunds, long salesCount,
-                             Map<String, BigDecimal> byMethod) {
+                             Map<String, BigDecimal> byMethod, BigDecimal cashIn, BigDecimal cashOut) {
         public static LiveTotals empty() {
-            return new LiveTotals(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0, new LinkedHashMap<>());
+            return new LiveTotals(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0, new LinkedHashMap<>(), BigDecimal.ZERO, BigDecimal.ZERO);
         }
 
-        /** Opening float + cash sales + cash credit payments - cash refunds. */
+        /** Opening float + cash sales + cash credit payments - cash refunds + money put in - money taken out. */
         public BigDecimal expectedCash(BigDecimal openingFloat) {
-            return openingFloat.add(cashSales).add(cashPayments).subtract(cashRefunds);
+            return openingFloat.add(cashSales).add(cashPayments).subtract(cashRefunds).add(cashIn).subtract(cashOut);
         }
     }
 
@@ -102,14 +102,20 @@ public class CashRegisterReadDao {
         }
         Map<Long, Map<String, BigDecimal>> byMethod = new HashMap<>();
         Map<Long, Long> counts = new HashMap<>();
+        jdbc.sql("SELECT cash_session_id AS sid, COUNT(*) AS n FROM sales WHERE cash_session_id IN (:ids) GROUP BY cash_session_id")
+                .param("ids", sessionIds)
+                .query((rs, i) -> counts.put(rs.getLong("sid"), rs.getLong("n"))).list();
+        // A sale paid with two methods has one row per part in sale_payments; the others have none.
         jdbc.sql("""
-                SELECT cash_session_id AS sid, payment_method AS method, COALESCE(SUM(total_amount), 0) AS total, COUNT(*) AS n
-                FROM sales WHERE cash_session_id IN (:ids) GROUP BY cash_session_id, payment_method
+                SELECT s.cash_session_id AS sid, COALESCE(p.payment_method, s.payment_method) AS method,
+                       COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0) AS total
+                FROM sales s LEFT JOIN sale_payments p ON p.sale_id = s.id
+                WHERE s.cash_session_id IN (:ids)
+                GROUP BY s.cash_session_id, COALESCE(p.payment_method, s.payment_method)
                 """).param("ids", sessionIds)
                 .query((rs, i) -> {
                     Long sid = rs.getLong("sid");
                     byMethod.computeIfAbsent(sid, k -> new LinkedHashMap<>()).put(rs.getString("method"), rs.getBigDecimal("total"));
-                    counts.merge(sid, rs.getLong("n"), Long::sum);
                     return sid;
                 }).list();
 
@@ -129,11 +135,21 @@ public class CashRegisterReadDao {
                 """).param("ids", sessionIds)
                 .query((rs, i) -> refunds.put(rs.getLong("sid"), rs.getBigDecimal("total"))).list();
 
+        Map<Long, BigDecimal> moneyIn = new HashMap<>();
+        Map<Long, BigDecimal> moneyOut = new HashMap<>();
+        jdbc.sql("""
+                SELECT session_id AS sid, type, COALESCE(SUM(amount), 0) AS total
+                FROM cash_movements WHERE session_id IN (:ids) GROUP BY session_id, type
+                """).param("ids", sessionIds)
+                .query((rs, i) -> ("IN".equals(rs.getString("type")) ? moneyIn : moneyOut)
+                        .put(rs.getLong("sid"), rs.getBigDecimal("total"))).list();
+
         for (Long id : sessionIds) {
             Map<String, BigDecimal> methods = byMethod.getOrDefault(id, new LinkedHashMap<>());
             result.put(id, new LiveTotals(methods.getOrDefault("CASH", BigDecimal.ZERO),
                     payments.getOrDefault(id, BigDecimal.ZERO), refunds.getOrDefault(id, BigDecimal.ZERO),
-                    counts.getOrDefault(id, 0L), methods));
+                    counts.getOrDefault(id, 0L), methods,
+                    moneyIn.getOrDefault(id, BigDecimal.ZERO), moneyOut.getOrDefault(id, BigDecimal.ZERO)));
         }
         return result;
     }

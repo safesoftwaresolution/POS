@@ -73,6 +73,10 @@ public interface StoreFacade {
     /** Replaces the extra templates of a store (SUPER_ADMIN); an empty list removes them. */
     StoreDto updateExtraTemplates(Long storeId, UpdateStoreTemplatesCommand command);
     List<StoreCategoryDto> listCategories();
+    /** Whether the store shows the point of sale (true unless its administrator turned it off). */
+    boolean usesPos(Long storeId);
+    /** Shows or hides the point of sale for that store; a UI preference, sales endpoints are not affected. */
+    void updateUsesPos(Long storeId, boolean usesPos);
     StoreCategoryDto createCategory(CreateStoreCategoryCommand command);
     StoreCategoryDto updateCategory(Long id, CreateStoreCategoryCommand command);
     void deleteCategory(Long id);

@@ -76,6 +76,9 @@ class SaleServiceImplTest {
     @Mock
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private com.sciencebot.pos.settings.SettingsFacade settingsFacade;
+
     @InjectMocks
     private SaleServiceImpl saleService;
 
@@ -137,6 +140,12 @@ class SaleServiceImplTest {
         existing.setStoreId(STORE_ID);
         existing.setInvoiceNumber("FACT-000001");
         existing.setIdempotencyKey("key-123");
+        existing.setPaymentMethod("CASH");
+        existing.setCustomerId(1L);
+        com.sciencebot.pos.sales.internal.entities.SaleItem sold = new com.sciencebot.pos.sales.internal.entities.SaleItem();
+        sold.setProductId(1L);
+        sold.setQuantity(2);
+        existing.setItems(List.of(sold));
         when(saleRepository.findByIdempotencyKey("key-123")).thenReturn(Optional.of(existing));
 
         SaleDto existingDto = new SaleDto(100L, "FACT-000001", null, "Maria Lopez", BigDecimal.valueOf(16.00), BigDecimal.valueOf(20.00), BigDecimal.valueOf(4.00), "admin", List.of(), "CASH");
@@ -277,6 +286,7 @@ class SaleServiceImplTest {
         line.setProductId(1L);
         line.setQuantity(2);
         line.setUnitPrice(BigDecimal.valueOf(8.00));
+        line.setSubtotal(BigDecimal.valueOf(16.00));
         when(saleItemRepository.findById(5L)).thenReturn(Optional.of(line));
         when(saleReturnRepository.sumReturnedQuantityBySaleItemId(5L)).thenReturn(0);
         when(saleReturnRepository.save(any(SaleReturn.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -383,6 +393,7 @@ class SaleServiceImplTest {
         saleItem.setServiceId(2L);
         saleItem.setQuantity(2);
         saleItem.setUnitPrice(BigDecimal.valueOf(119000.00));
+        saleItem.setSubtotal(BigDecimal.valueOf(238000.00));
 
         when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
         when(saleItemRepository.findById(5L)).thenReturn(Optional.of(saleItem));
@@ -417,6 +428,7 @@ class SaleServiceImplTest {
         item.setQuantity(quantity);
         item.setUnits(quantity);
         item.setUnitPrice(unitPrice);
+        item.setSubtotal(unitPrice.multiply(BigDecimal.valueOf(quantity)));
         return item;
     }
 

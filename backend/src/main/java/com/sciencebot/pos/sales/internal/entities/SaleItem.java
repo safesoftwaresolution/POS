@@ -51,6 +51,11 @@ public class SaleItem {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 
+    /** Parte del descuento del tiquete que le toca; `subtotal` ya viene con él restado. */
+    @Column(name = "discount_amount", nullable = false, precision = 12, scale = 2)
+    @org.hibernate.annotations.ColumnDefault("0")
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
     @Column(name = "tax_rate", nullable = false, precision = 5, scale = 2)
     private BigDecimal taxRate = BigDecimal.ZERO;
 

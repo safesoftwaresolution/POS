@@ -39,6 +39,9 @@ public class StorageServiceImpl implements StorageFacade {
         this.properties = properties;
     }
 
+    /** Every public key is a new UUID, so a stored file never changes and browsers can keep it. */
+    private static final String IMMUTABLE = "public, max-age=31536000, immutable";
+
     @Override
     public StorageUploadResult uploadFile(MultipartFile file, String folder) {
         if (file == null || file.isEmpty()) {
@@ -59,6 +62,7 @@ public class StorageServiceImpl implements StorageFacade {
                     .bucket(properties.getBucketName())
                     .key(key)
                     .contentType(contentType)
+                    .cacheControl(IMMUTABLE)
                     .contentLength(file.getSize())
                     .build();
 
@@ -96,6 +100,7 @@ public class StorageServiceImpl implements StorageFacade {
                     .bucket(properties.getBucketName())
                     .key(key)
                     .contentType(mimeType)
+                    .cacheControl(IMMUTABLE)
                     .contentLength((long) data.length)
                     .build();
 

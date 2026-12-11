@@ -1,7 +1,7 @@
 import { fetchApi } from './http';
 
-export async function getCustomersApi() {
-  const data = await fetchApi('/customers');
+export async function getCustomersApi(search = '') {
+  const data = await fetchApi(search ? `/customers?search=${encodeURIComponent(search)}` : '/customers');
   return data.content || data || [];
 }
 

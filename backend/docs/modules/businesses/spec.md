@@ -49,7 +49,7 @@ Constraint: un `store` pertenece a un solo negocio; un usuario es dueño de un s
   - **Eliminación**: `DELETE /backoffice/stores/{id}` responde `400` si otras sucursales emitieron documentos con la empresa o la numeración de ese local.
   - Pendiente (revisión independiente, advertencias): en modo compartido una sucursal con su propia configuración de facturación `ACTIVE` todavía podría crear o activar sus propios rangos desde `/api/v1/billing/**`, y el camino de notas sin contexto (`AlegraNoteClient`, `resolve(storeId)`) usaría su propia empresa. Falta un guardia que rechace esa gestión en sucursales con NIT compartido, y la pantalla de facturación de la sucursal que muestre el estado de la principal.
 - **RN-BIZ-006 (Eliminación y disolución)**: `DELETE /backoffice/stores/{id}` responde `400` con un mensaje claro si el local es la sucursal principal de un negocio (`StorePurgeDao.findBusinessNameByMainStore`); eliminar otra sucursal funciona igual que hoy (su fila desaparece con su `business_id`). `DELETE /backoffice/users/{id}` responde `400` si el usuario es dueño de un negocio (`AuthService.deleteAccount`). Para liberar a la principal o al dueño, el `SUPER_ADMIN` disuelve el negocio con `DELETE /backoffice/businesses/{id}`: todos los locales quedan independientes (no se elimina ninguno), el negocio se borra y queda `DISSOLVED` en `business_audit`. Las sesiones del dueño pegadas a una sucursal vuelven a su local al renovar. Pendiente para U4: en modo `SHARED_TAX_ID`, las sucursales no tienen empresa de facturación propia al disolverse.
-- **RN-BIZ-007 (Planes y usuarios)**: siguen siendo por local (`plans`, tope de usuarios activos). No se comparten entre sucursales.
+- **RN-BIZ-007 (Planes)**: la sucursal **hereda** el plan y la suscripción del local principal (estado, solo lectura y tope de usuarios, que se cuenta por local). No tiene pantalla de planes ni puede pedirlos (`403`), y el back office cambia el periodo solo en el principal. Se resuelve en `PlanStoreResolver`. La fila de suscripción que la sucursal tenga queda sin efecto mientras pertenezca al negocio.
 - **RN-BIZ-008 (Catálogo)**: `INDEPENDENT` significa lo de hoy: cada sucursal tiene sus productos, clientes, proveedores y stock. Por eso las estadísticas consolidadas **no agrupan productos** entre sucursales (no hay identidad común); solo el ranking por sucursal.
 
 ## Endpoints
@@ -106,3 +106,15 @@ U2 y U4 tocan ítems de alto riesgo: cada una va en su propio commit y con verif
 2. ¿Puede haber más de un "admin padre" por negocio? El diseño asume uno (`UNIQUE(owner_user_id)`).
 3. En `SHARED_TAX_ID`, ¿alguna sucursal necesitará su propio prefijo de numeración bajo el mismo NIT? Fuera de fase 1: todas usan el rango de la principal.
 4. Alegra: confirmar con una prueba en sandbox que varias sucursales pueden emitir contra la misma `company.id` sin conflicto de `reference_code`.
+
+## Inventario de las sucursales (lectura)
+
+- `GET /api/v1/business/inventory?q=&storeId=&page=0&size=50` (solo `ADMINISTRATOR` dueño): productos activos de todas las sucursales, ordenados por nombre. `size` máximo 100.
+- `storeId` filtra una sucursal y debe ser del negocio del usuario (403 si no). Las sucursales nunca salen del cliente.
+
+## Movimientos de stock en otra sucursal
+
+- `PUT /api/v1/business/inventory/prices` `{storeId, productId, purchasePrice, salePrice}` (solo `ADMINISTRATOR` dueño), 204. La venta no puede quedar por debajo del costo (RN-PROD-001); mismas comprobaciones de sucursal que los movimientos. El listado devuelve también `purchasePrice`.
+- `POST /api/v1/business/inventory/movements` `{storeId, productId, movementType: ENTRY|EXIT, quantity, reason}` (solo `ADMINISTRATOR` dueño), 201.
+- Se valida la sucursal destino como lo hace el filtro JWT con la sesión: del negocio, `ACTIVE` y sin suscripción en solo lectura (403 si no). Además aplica el filtro a la sucursal de la sesión.
+- El movimiento usa el flujo normal de inventario con la sucursal destino en `TenantContext` (kardex en esa sucursal, con el usuario del dueño).

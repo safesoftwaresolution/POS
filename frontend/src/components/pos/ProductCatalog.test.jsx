@@ -13,7 +13,7 @@ const rocket = (stock) => ({
   salePrice: 3000, quantityAvailable: stock, minStock: 0, presentations: [dozen],
 });
 
-const setup = (stock) => {
+const setup = (stock, props = {}) => {
   const onAdd = vi.fn();
   render(
     <ProductCatalog
@@ -27,6 +27,7 @@ const setup = (stock) => {
       entries={catalogEntries([rocket(stock)])}
       loading={false}
       onAdd={onAdd}
+      {...props}
     />,
   );
   return { onAdd };
@@ -35,6 +36,19 @@ const setup = (stock) => {
 const card = (name) => screen.getByRole('button', { name }).textContent;
 
 describe('ProductCatalog', () => {
+  it('draws no image at all when the store turned pictures off, and keeps stock and pack marks', () => {
+    const entries = catalogEntries([{ ...rocket(11), imageUrl: 'https://cdn.example.test/volador.jpg' }]);
+    setup(11, { entries, showImages: false });
+    expect(document.querySelector('img')).toBeNull();
+    expect(card('Agregar Volador')).toContain('Stock: 11');
+    expect(card('Agregar Volador — Docena')).toContain('Agotado');
+  });
+
+  it('draws the picture by default', () => {
+    setup(11, { entries: catalogEntries([{ ...rocket(11), imageUrl: 'https://cdn.example.test/volador.jpg' }]) });
+    expect(document.querySelector('img')).not.toBeNull();
+  });
+
   it('shows the stock only on the product: a pack sells from that same stock and has none of its own', () => {
     setup(144);
     expect(card('Agregar Volador')).toContain('Stock: 144');

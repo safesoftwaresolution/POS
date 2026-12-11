@@ -37,12 +37,7 @@ public class PurchaseMapper {
                 .map(s -> s.companyName())
                 .orElse("Proveedor Desconocido");
 
-        String username = "Desconocido";
-        try {
-            username = userFacade.getById(purchase.getUserId()).username();
-        } catch (Exception e) {
-            // Fallback
-        }
+        String username = userFacade.findUsernameById(purchase.getUserId()).orElse("Desconocido");
 
         List<PurchaseItemDto> itemDtos = purchase.getItems().stream()
                 .map(this::toDto)

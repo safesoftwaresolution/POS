@@ -1,6 +1,13 @@
 package com.sciencebot.pos.businesses.internal.controllers;
 
 import com.sciencebot.pos.businesses.BranchDto;
+import com.sciencebot.pos.businesses.BranchInventoryDto;
+import com.sciencebot.pos.businesses.BranchMovementCommand;
+import com.sciencebot.pos.businesses.BranchPriceCommand;
+import org.springframework.web.bind.annotation.PutMapping;
+import com.sciencebot.pos.businesses.internal.services.BusinessStockService;
+import com.sciencebot.pos.inventory.InventoryMovementDto;
+import com.sciencebot.pos.businesses.internal.services.BusinessInventoryService;
 import com.sciencebot.pos.businesses.BranchesStatsDto;
 import com.sciencebot.pos.businesses.BusinessStatsDto;
 import com.sciencebot.pos.businesses.internal.services.BusinessStatsService;
@@ -34,7 +41,14 @@ public class BusinessOwnerController {
 
     private final BusinessStatsService statsService;
 
-    public BusinessOwnerController(BusinessFacade businessFacade, BusinessStatsService statsService) {
+    private final BusinessInventoryService inventoryService;
+
+    private final BusinessStockService stockService;
+
+    public BusinessOwnerController(BusinessFacade businessFacade, BusinessStatsService statsService,
+                                   BusinessInventoryService inventoryService, BusinessStockService stockService) {
+        this.stockService = stockService;
+        this.inventoryService = inventoryService;
         this.businessFacade = businessFacade;
         this.statsService = statsService;
     }
@@ -55,6 +69,32 @@ public class BusinessOwnerController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             Authentication authentication) {
         return ResponseEntity.ok(statsService.branches(authentication.getName(), from, to));
+    }
+
+    @GetMapping("/inventory")
+    @Operation(summary = "Stock de todas las sucursales (o de una), con búsqueda por nombre o código y paginado")
+    public ResponseEntity<BranchInventoryDto> inventory(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Long storeId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Authentication authentication) {
+        return ResponseEntity.ok(inventoryService.inventory(authentication.getName(), q, storeId, page, size));
+    }
+
+    @PostMapping("/inventory/movements")
+    @Operation(summary = "Entrada o salida de stock en una sucursal sin cambiarse a ella")
+    public ResponseEntity<InventoryMovementDto> registerMovement(@Valid @RequestBody BranchMovementCommand command,
+                                                                 Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(stockService.register(authentication.getName(), command));
+    }
+
+    @PutMapping("/inventory/prices")
+    @Operation(summary = "Costo y precio de venta de un producto de una sucursal sin cambiarse a ella")
+    public ResponseEntity<Void> updatePrices(@Valid @RequestBody BranchPriceCommand command,
+                                             Authentication authentication) {
+        stockService.updatePrices(authentication.getName(), command);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/branches")

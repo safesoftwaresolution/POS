@@ -68,7 +68,9 @@ class SubscriptionServiceImplTest {
         MockitoAnnotations.openMocks(this);
         SubscriptionPolicy policy = new SubscriptionPolicy(Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC), 8, 3);
         service = new SubscriptionServiceImpl(subscriptions, events, planRequests, policy,
-                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade);
+                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade,
+                // 8 is a branch of 7: it runs on the plan of 7.
+                storeId -> storeId != null && storeId == 8L ? STORE : storeId);
     }
 
     @AfterEach
@@ -89,6 +91,20 @@ class SubscriptionServiceImplTest {
     private void storeExists() {
         when(storeFacade.getById(STORE)).thenReturn(new StoreDto(STORE, "Tienda Sol", null, null, null, "t@test.com",
                 null, null, null, "ACTIVE", true, null, null, "BASIC", "RETAIL", "DEFAULT", List.of("RETAIL"), List.of()));
+    }
+
+    // --- branches inherit the main store's plan ---
+
+    @Test
+    void aBranchReadsTheSubscriptionOfItsMainStore_andCannotAskForPlans() {
+        storeExists();
+        when(subscriptions.findById(STORE)).thenReturn(Optional.of(row(SubscriptionKind.PAID, NOW.minusDays(30))));
+
+        assertTrue(service.isReadOnly(8L));
+        assertEquals("BASIC", service.findForStore(8L).orElseThrow().planCode());
+
+        TenantContext.setStoreId(8L);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.cancelRequest(1L));
     }
 
     // --- startTrial ---
@@ -134,7 +150,9 @@ class SubscriptionServiceImplTest {
     void startTrial_lastsExactlyTheConfiguredDays_evenIfTheClockAdvancesBetweenReads() {
         SubscriptionPolicy ticking = new SubscriptionPolicy(new TickingClock(), 8, 3);
         service = new SubscriptionServiceImpl(subscriptions, events, planRequests, ticking,
-                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade);
+                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade,
+                // 8 is a branch of 7: it runs on the plan of 7.
+                storeId -> storeId != null && storeId == 8L ? STORE : storeId);
         when(subscriptions.existsById(STORE)).thenReturn(false);
 
         service.startTrial(STORE);

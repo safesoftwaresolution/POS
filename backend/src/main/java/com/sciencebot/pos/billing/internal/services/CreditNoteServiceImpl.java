@@ -244,7 +244,7 @@ public class CreditNoteServiceImpl implements CreditNoteService {
                 : "Nota crédito sobre factura " + invoice.getLegalNumber();
 
         // Mapear payment_details
-        String paymentMethod = sale.paymentMethod() != null ? sale.paymentMethod().trim().toUpperCase() : "CASH";
+        String paymentMethod = sale.mainPaymentMethod() != null ? sale.mainPaymentMethod().trim().toUpperCase() : "CASH";
         String paymentMethodCode = switch (paymentMethod) {
             case "TRANSFER" -> "31";
             case "NEQUI", "DAVIPLATA" -> "42";
@@ -265,7 +265,11 @@ public class CreditNoteServiceImpl implements CreditNoteService {
                 String productCode = "REF-" + cleanName;
                 BigDecimal taxRate = item.taxRate() != null ? item.taxRate() : BigDecimal.ZERO;
                 BigDecimal taxFactor = BigDecimal.ONE.add(taxRate.divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP));
-                BigDecimal netUnitPrice = item.unitPrice().divide(taxFactor, 2, RoundingMode.HALF_UP);
+                // Lo cobrado por unidad: con descuento es menor que el precio de lista.
+                BigDecimal charged = item.subtotal() != null && item.quantity() > 0
+                        ? item.subtotal().divide(BigDecimal.valueOf(item.quantity()), 6, RoundingMode.HALF_UP)
+                        : item.unitPrice();
+                BigDecimal netUnitPrice = charged.divide(taxFactor, 2, RoundingMode.HALF_UP);
 
                 var taxItem = new CreateCreditNoteRequest.ItemCreditNoteRequest.TaxItemRequest("01", String.format(Locale.US, "%.2f", taxRate));
 

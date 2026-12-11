@@ -111,6 +111,17 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).body(response);
     }
 
+    /** The POS tells these two apart: the first reprices the ticket, the second sends the cashier to Ventas. */
+    @ExceptionHandler(com.sciencebot.pos.sales.SalePriceChangedException.class)
+    public ResponseEntity<Map<String, String>> handlePriceChanged(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "PriceChanged", "message", ex.getMessage()));
+    }
+
+    @ExceptionHandler(com.sciencebot.pos.sales.SaleAlreadyRegisteredException.class)
+    public ResponseEntity<Map<String, String>> handleSaleAlreadyRegistered(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "SaleAlreadyRegistered", "message", ex.getMessage()));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, String>> handleIllegalState(IllegalStateException ex) {
         Map<String, String> response = new HashMap<>();

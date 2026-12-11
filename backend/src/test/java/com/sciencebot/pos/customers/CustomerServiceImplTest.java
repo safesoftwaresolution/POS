@@ -61,7 +61,7 @@ class CustomerServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         customerService = new CustomerServiceImpl(customerRepository, customerMapper, userFacade, auditFacade,
-                List.of(deleteValidator));
+                List.of(deleteValidator), mock(org.springframework.transaction.PlatformTransactionManager.class));
         TenantContext.setStoreId(STORE_ID);
     }
 

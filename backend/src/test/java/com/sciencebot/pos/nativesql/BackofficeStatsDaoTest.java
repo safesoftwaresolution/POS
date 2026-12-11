@@ -2,7 +2,7 @@ package com.sciencebot.pos.nativesql;
 
 import com.sciencebot.pos.backoffice.BackofficeStatsDto;
 import com.sciencebot.pos.backoffice.BackofficeStatsDto.CountItem;
-import com.sciencebot.pos.backoffice.BackofficeStatsDto.MonthPoint;
+import com.sciencebot.pos.backoffice.BackofficeStatsDto.DayPoint;
 import com.sciencebot.pos.backoffice.internal.repositories.BackofficeStatsDao;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -11,8 +11,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -47,6 +47,7 @@ class BackofficeStatsDaoTest {
         long firstSale = insertSale("STATS-1", s1, customer, admin, "100.00", LocalDateTime.now());
         insertSale("STATS-2", s1, customer, admin, "50.00", LocalDateTime.now());
         insertSale("STATS-3", s1, customer, admin, "25.00", LocalDateTime.now());
+        insertSale("STATS-YESTERDAY", s1, customer, admin, "40.00", LocalDateTime.now().minusDays(1));
         insertSale("STATS-OLD", s1, customer, admin, "10.00", LocalDateTime.now().minusDays(40));
         jdbc.sql("INSERT INTO electronic_invoices (sale_id, status, store_id, created_at, updated_at) "
                 + "VALUES (:sale, 'VALIDATED', :store, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
@@ -89,15 +90,15 @@ class BackofficeStatsDaoTest {
     }
 
     @Test
-    void kpis_summarizeStoresUsersAndLast30DaysOfSales() {
+    void kpis_summarizeStoresUsersAndTodaysSales() {
         var k = stats.kpis();
         assertEquals(3, k.totalStores());          // por defecto + 2
         assertEquals(2, k.activeStores());         // por defecto + Stats Store 1
         assertEquals(2, k.activeUsers());
-        assertEquals(3, k.newStoresLast30Days());
-        assertEquals(3, k.salesLast30Days());      // la venta de hace 40 días no cuenta
-        assertEquals(0, new BigDecimal("175.00").compareTo(k.salesAmountLast30Days()));
-        assertEquals(1, k.storesWithSalesLast30Days());
+        assertEquals(3, k.newStoresToday());
+        assertEquals(3, k.salesToday());           // ni la de ayer ni la de hace 40 días
+        assertEquals(0, new BigDecimal("175.00").compareTo(k.salesAmountToday()));
+        assertEquals(1, k.storesWithSalesToday());
         assertEquals(1, k.storesAtUserLimit());    // Stats Store 1: 2 de 2
     }
 
@@ -114,28 +115,24 @@ class BackofficeStatsDaoTest {
     }
 
     @Test
-    void monthlySeries_haveTwelveContinuousMonthsWithGapsFilledWithZero() {
-        YearMonth now = YearMonth.now();
-        for (List<MonthPoint> series : List.of(stats.newStoresByMonth(), stats.salesByMonth())) {
-            assertEquals(12, series.size());
-            assertEquals(now.minusMonths(11).toString(), series.get(0).month());
-            assertEquals(now.toString(), series.get(11).month());
+    void dailySeries_haveThirtyContinuousDaysWithGapsFilledWithZero() {
+        LocalDate today = LocalDate.now();
+        for (List<DayPoint> series : List.of(stats.newStoresByDay(), stats.salesByDay())) {
+            assertEquals(30, series.size());
+            assertEquals(today.minusDays(29).toString(), series.get(0).day());
+            assertEquals(today.toString(), series.get(29).day());
         }
 
-        MonthPoint thisMonth = stats.salesByMonth().get(11);
-        assertEquals(3, thisMonth.count());
-        assertEquals(0, new BigDecimal("175.00").compareTo(thisMonth.amount()));
-        assertEquals(3, stats.newStoresByMonth().get(11).count());
-        assertEquals(0, stats.newStoresByMonth().get(0).count());
-
-        YearMonth oldSaleMonth = YearMonth.from(LocalDateTime.now().minusDays(40));
-        MonthPoint old = stats.salesByMonth().stream().filter(p -> p.month().equals(oldSaleMonth.toString())).findFirst().orElseThrow();
-        assertEquals(1, old.count());
-        assertEquals(0, new BigDecimal("10.00").compareTo(old.amount()));
+        assertEquals(3, stats.salesByDay().get(29).count());
+        assertEquals(0, new BigDecimal("175.00").compareTo(stats.salesByDay().get(29).amount()));
+        assertEquals(1, stats.salesByDay().get(28).count());
+        assertEquals(0, new BigDecimal("40.00").compareTo(stats.salesByDay().get(28).amount()));
+        assertEquals(0, stats.salesByDay().get(0).count());
+        assertEquals(3, stats.newStoresByDay().get(29).count());
     }
 
     @Test
-    void topStores_rankLast30DaysOfSalesByAmount() {
+    void topStores_rankTodaysSalesByAmount() {
         assertEquals(1, stats.topStoresBySales().size());
         var top = stats.topStoresBySales().get(0);
         assertEquals(s1, top.storeId());

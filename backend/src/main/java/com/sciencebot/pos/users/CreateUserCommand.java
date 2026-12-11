@@ -25,5 +25,14 @@ public record CreateUserCommand(
             requiredMode = Schema.RequiredMode.REQUIRED)
     String role,
     @Schema(description = "ID del local al que pertenece. Nulo para SUPER_ADMIN.", example = "1")
-    Long storeId
-) {}
+    Long storeId,
+    @Schema(description = "Tipo de documento (opcional, junto con el numero): CC, CE, TI, PA, PPT o NIT", example = "CC")
+    String documentType,
+    @Schema(description = "Numero de documento (opcional, junto con el tipo)", example = "1020304050")
+    String documentNumber
+) {
+    /** Alta sin documento. */
+    public CreateUserCommand(String fullName, String username, String email, String password, String role, Long storeId) {
+        this(fullName, username, email, password, role, storeId, null, null);
+    }
+}

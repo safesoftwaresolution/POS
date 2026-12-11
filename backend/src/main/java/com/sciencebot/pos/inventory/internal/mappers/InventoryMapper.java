@@ -27,12 +27,7 @@ public class InventoryMapper {
                 .map(p -> p.name())
                 .orElse("Producto Desconocido");
 
-        String username = "Desconocido";
-        try {
-            username = userFacade.getById(movement.getUserId()).username();
-        } catch (Exception e) {
-            // Fallback
-        }
+        String username = userFacade.findUsernameById(movement.getUserId()).orElse("Desconocido");
 
         return new InventoryMovementDto(
                 movement.getId(),

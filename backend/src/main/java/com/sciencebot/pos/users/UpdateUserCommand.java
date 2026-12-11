@@ -16,5 +16,14 @@ public record UpdateUserCommand(
     @NotBlank
     @Schema(description = "Nuevo rol: ADMINISTRATOR, SUPERVISOR o SELLER",
             example = "SUPERVISOR", allowableValues = {"ADMINISTRATOR", "SUPERVISOR", "SELLER"})
-    String role
-) {}
+    String role,
+    @Schema(description = "Tipo de documento. Omitido junto con el numero: no cambia; ambos vacios: se borra.", example = "CC")
+    String documentType,
+    @Schema(description = "Numero de documento", example = "1020304050")
+    String documentNumber
+) {
+    /** Cambio que deja el documento como esta. */
+    public UpdateUserCommand(String fullName, String email, String role) {
+        this(fullName, email, role, null, null);
+    }
+}

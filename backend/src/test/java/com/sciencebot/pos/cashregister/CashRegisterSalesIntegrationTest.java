@@ -12,6 +12,7 @@ import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.sales.*;
 import com.sciencebot.pos.users.CreateUserCommand;
 import com.sciencebot.pos.users.UserFacade;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,11 +79,14 @@ class CashRegisterSalesIntegrationTest {
         jdbc.update("delete from sale_returns where store_id = ?", storeId);
         jdbc.update("delete from credit_movements where store_id = ?", storeId);
         jdbc.update("delete from credit_accounts where store_id = ?", storeId);
+        jdbc.update("delete from sale_payments where sale_id in (select id from sales where store_id = ?)", storeId);
         jdbc.update("delete from sale_items where sale_id in (select id from sales where store_id = ?)", storeId);
         jdbc.update("delete from sales where store_id = ?", storeId);
+        jdbc.update("delete from cash_movements where store_id = ?", storeId);
         jdbc.update("delete from cash_session_totals where session_id in (select id from cash_sessions where store_id = ?)", storeId);
         jdbc.update("delete from cash_sessions where store_id = ?", storeId);
         jdbc.update("delete from cash_register_settings where store_id = ?", storeId);
+        jdbc.update("delete from settings where id = ?", storeId);
         jdbc.update("delete from audit_log where store_id = ?", storeId);
         jdbc.update("delete from inventory_movements where store_id = ?", storeId);
         jdbc.update("delete from customers where store_id = ?", storeId);
@@ -120,6 +124,134 @@ class CashRegisterSalesIntegrationTest {
 
     private static boolean same(String expected, BigDecimal actual) {
         return new BigDecimal(expected).compareTo(actual) == 0;
+    }
+
+    @Autowired private com.sciencebot.pos.settings.SettingsFacade settingsFacade;
+    @Autowired private com.sciencebot.pos.reports.internal.repositories.ReportDao reportDao;
+    @Autowired private com.sciencebot.pos.finance.internal.repositories.FinanceReadDao financeDao;
+
+    private CreateSaleCommand ticket(int quantity, String cashReceived, String discount, SalePaymentCommand... payments) {
+        return new CreateSaleCommand(null, new BigDecimal(cashReceived), false,
+                List.of(new CreateSaleItemCommand(productId, quantity)), "CASH", null, null,
+                discount == null ? null : new BigDecimal(discount), List.of(payments));
+    }
+
+    private static SalePaymentCommand part(String method, String amount) {
+        return new SalePaymentCommand(method, new BigDecimal(amount));
+    }
+
+    @Test
+    void aSellerCanOnlyDiscountWhatTheStoreAllows() {
+        loginAs(ana, "SELLER");
+        assertThrows(IllegalArgumentException.class, () -> saleFacade.registerSale(ticket(2, "6000", "100")));
+
+        loginAs(admin, "ADMINISTRATOR");
+        settingsFacade.updatePosSettings(new com.sciencebot.pos.settings.PosSettingsDto(true, new BigDecimal("10")));
+        loginAs(ana, "SELLER");
+        assertThrows(IllegalArgumentException.class, () -> saleFacade.registerSale(ticket(2, "6000", "601")));
+
+        SaleDto sale = saleFacade.registerSale(ticket(2, "6000", "600"));
+
+        assertTrue(same("5400", sale.totalAmount()));
+        assertTrue(same("600", sale.discountAmount()));
+        assertTrue(same("600", sale.cashChange()));
+        assertTrue(same("5400", sale.items().get(0).subtotal()));
+    }
+
+    @Test
+    void returningADiscountedLineUnitByUnitGivesBackExactlyWhatWasCharged() {
+        cashRegister.open(new OpenCashSessionCommand(new BigDecimal("10000")));
+        SaleDto sale = saleFacade.registerSale(ticket(3, "9000", "1000"));
+        Long itemId = sale.items().get(0).id();
+
+        BigDecimal back = BigDecimal.ZERO;
+        for (int i = 0; i < 3; i++) {
+            back = back.add(saleFacade.registerReturn(sale.id(), new CreateSaleReturnCommand("prueba",
+                    List.of(new CreateSaleReturnItemCommand(itemId, 1)))).totalRefund());
+        }
+
+        assertTrue(same("8000", back));
+        assertTrue(same("10000", cashRegister.current().orElseThrow().expectedCash()));
+    }
+
+    @Test
+    void aSplitSaleReachesTheDrawerTheReportsAndTheRefundsByMethod() {
+        loginAs(ana, "SELLER");
+        cashRegister.open(new OpenCashSessionCommand(new BigDecimal("10000")));
+        assertThrows(IllegalArgumentException.class, () -> saleFacade.registerSale(
+                ticket(2, "2000", null, part("CASH", "2000"), part("NEQUI", "3000"))));
+        assertThrows(IllegalArgumentException.class, () -> saleFacade.registerSale(
+                ticket(2, "2000", null, part("CASH", "2000"), part("CREDIT", "4000"))));
+
+        SaleDto sale = saleFacade.registerSale(ticket(2, "5000", null, part("CASH", "2000"), part("NEQUI", "4000")));
+
+        assertEquals("MIXED", sale.paymentMethod());
+        assertEquals("NEQUI", sale.mainPaymentMethod());
+        assertTrue(same("3000", sale.cashChange()));
+        CashSessionDto live = cashRegister.current().orElseThrow();
+        assertTrue(same("12000", live.expectedCash()));
+        assertEquals(1, live.salesCount());
+        assertTrue(same("4000", live.totalByPaymentMethod().get("NEQUI")));
+
+        // Devolver una unidad (3000): primero los 2000 en efectivo y el resto por Nequi.
+        SaleReturnDto returned = saleFacade.registerReturn(sale.id(), new CreateSaleReturnCommand("prueba",
+                List.of(new CreateSaleReturnItemCommand(sale.items().get(0).id(), 1))));
+        assertTrue(same("3000", returned.totalRefund()));
+        assertTrue(same("10000", cashRegister.current().orElseThrow().expectedCash()));
+
+        var from = java.time.LocalDate.now().atStartOfDay();
+        var to = from.plusDays(1);
+        var sold = reportDao.findSalesTotalsByPaymentMethod(storeId, from, to);
+        assertEquals(2, sold.size());
+        var income = financeDao.findIncomeByPaymentMethod(storeId, from, to).stream().collect(
+                java.util.stream.Collectors.toMap(i -> i.paymentMethod(), i -> i.total()));
+        assertTrue(same("0", income.get("CASH")));
+        assertTrue(same("3000", income.get("NEQUI")));
+    }
+
+    @Test
+    void cashPutInAndTakenOutOfTheDrawerMovesTheExpectedCash() {
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("10000")));
+        sell(2, "CASH");
+
+        cashRegister.addMovement(new CashMovementCommand(CashMovementType.OUT, new BigDecimal("4000"), "Domicilio"));
+        CashSessionDto live = cashRegister.addMovement(
+                new CashMovementCommand(CashMovementType.IN, new BigDecimal("1000"), " Sencillo "));
+
+        assertTrue(same("13000", live.expectedCash()));
+        assertTrue(same("1000", live.cashIn()));
+        assertTrue(same("4000", live.cashOut()));
+        assertEquals(List.of("Sencillo", "Domicilio"),
+                cashRegister.movements(open.id()).stream().map(CashMovementDto::reason).toList());
+        CashSessionDto closed = cashRegister.close(open.id(), new CloseCashSessionCommand(new BigDecimal("13000"), null));
+        assertTrue(same("0", closed.difference()));
+        assertTrue(same("4000", closed.cashOut()));
+    }
+
+    @Test
+    void aMovementNeedsAnOpenDrawerAReasonAndMoneyThatIsThere() {
+        loginAs(ana, "SELLER");
+        var out = new CashMovementCommand(CashMovementType.OUT, new BigDecimal("5000"), "Domicilio");
+        assertThrows(CashSessionRequiredException.class, () -> cashRegister.addMovement(out));
+
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("2000")));
+        assertThrows(IllegalArgumentException.class, () -> cashRegister.addMovement(out));
+        assertThrows(IllegalArgumentException.class, () -> cashRegister.addMovement(
+                new CashMovementCommand(CashMovementType.IN, new BigDecimal("5000"), "  ")));
+        assertThrows(IllegalArgumentException.class, () -> cashRegister.addMovement(
+                new CashMovementCommand(CashMovementType.IN, BigDecimal.ZERO, "Nada")));
+        assertTrue(cashRegister.movements(open.id()).isEmpty());
+    }
+
+    @Test
+    void anotherSellerCannotReadTheMovementsOfADrawer() {
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(BigDecimal.ZERO));
+        String other = createUser("beto", "SELLER");
+        loginAs(other, "SELLER");
+
+        assertThrows(EntityNotFoundException.class, () -> cashRegister.movements(open.id()));
     }
 
     @Test
@@ -203,6 +335,48 @@ class CashRegisterSalesIntegrationTest {
         cashRegister.close(open.id(), new CloseCashSessionCommand(new BigDecimal("3000"), null));
 
         assertThrows(CashSessionRequiredException.class, () -> sell(1, "CASH"));
+    }
+
+    /** Several cashiers, each with their own drawer, selling the same product and closing while the others still sell. */
+    @Test
+    void severalCashiersSellingAtOnceKeepSeparateDrawersAndExactStock() throws Exception {
+        requireSessions();
+        int cashiers = 6;
+        int salesEach = 15;
+        List<String> users = java.util.stream.IntStream.range(0, cashiers)
+                .mapToObj(i -> createUser("caja" + i, "SELLER")).toList();
+        ExecutorService pool = Executors.newFixedThreadPool(cashiers);
+        var start = new java.util.concurrent.CountDownLatch(1);
+
+        List<Future<CashSessionDto>> results = users.stream().map(user -> pool.submit(() -> {
+            TenantContext.setStoreId(storeId);
+            loginAs(user, "SELLER");
+            try {
+                start.await();
+                CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("1000")));
+                for (int i = 0; i < salesEach; i++) {
+                    sell(1, "CASH");
+                }
+                BigDecimal expected = new BigDecimal("1000").add(PRICE.multiply(BigDecimal.valueOf(salesEach)));
+                return cashRegister.close(open.id(), new CloseCashSessionCommand(expected, null));
+            } finally {
+                SecurityContextHolder.clearContext();
+                TenantContext.clear();
+            }
+        })).toList();
+        start.countDown();
+
+        for (Future<CashSessionDto> result : results) {
+            CashSessionDto closed = result.get(60, TimeUnit.SECONDS);
+            assertEquals(salesEach, closed.salesCount());
+            assertTrue(same("46000", closed.expectedCash()));
+            assertTrue(same("0", closed.difference()));
+        }
+        pool.shutdown();
+        assertEquals(1000 - cashiers * salesEach,
+                jdbc.queryForObject("select quantity_available from products where id = ?", Integer.class, productId));
+        assertEquals(cashiers * salesEach, jdbc.queryForObject(
+                "select count(distinct invoice_number) from sales where store_id = ?", Integer.class, storeId));
     }
 
     @Test

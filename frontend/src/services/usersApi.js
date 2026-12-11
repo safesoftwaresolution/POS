@@ -17,17 +17,17 @@ export async function getUserQuotaApi() {
   return data && data !== true ? data : null;
 }
 
-export async function createUserApi({ fullName, username, email, password, role, storeId }) {
+export async function createUserApi({ fullName, username, email, password, role, storeId, documentType, documentNumber }) {
   return await fetchApi('/users', {
     method: 'POST',
-    body: JSON.stringify({ fullName, username, email, password, role, storeId }),
+    body: JSON.stringify({ fullName, username, email, password, role, storeId, documentType, documentNumber }),
   });
 }
 
-export async function updateUserApi(id, { fullName, email, role }) {
+export async function updateUserApi(id, { fullName, email, role, documentType, documentNumber }) {
   return await fetchApi(`/users/${id}`, {
     method: 'PUT',
-    body: JSON.stringify({ fullName, email, role }),
+    body: JSON.stringify({ fullName, email, role, documentType, documentNumber }),
   });
 }
 

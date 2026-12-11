@@ -1,6 +1,7 @@
 package com.sciencebot.pos.settings.internal.controllers;
 
 import com.sciencebot.pos.settings.BrandingDto;
+import com.sciencebot.pos.settings.PosSettingsDto;
 import com.sciencebot.pos.settings.SettingsDto;
 import com.sciencebot.pos.settings.SettingsFacade;
 import com.sciencebot.pos.settings.UpdateSettingsCommand;
@@ -63,6 +64,20 @@ public class SettingsController {
     public ResponseEntity<BrandingDto> getBranding() {
         SettingsDto settings = settingsFacade.getSettings();
         return ResponseEntity.ok(new BrandingDto(settings.businessName(), settings.logoUrl()));
+    }
+
+    @GetMapping("/pos")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Preferencias del punto de venta", description = "Accesible para cualquier usuario del local.")
+    public ResponseEntity<PosSettingsDto> getPosSettings() {
+        return ResponseEntity.ok(settingsFacade.getPosSettings());
+    }
+
+    @PutMapping("/pos")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Cambiar las preferencias del punto de venta", description = "Solo para **ADMINISTRATOR**.")
+    public ResponseEntity<PosSettingsDto> updatePosSettings(@jakarta.validation.Valid @RequestBody PosSettingsDto command) {
+        return ResponseEntity.ok(settingsFacade.updatePosSettings(command));
     }
 
     @PutMapping

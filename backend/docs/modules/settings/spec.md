@@ -78,3 +78,8 @@
 |---|---|---|---|
 | Leer | ✓ | ✓ | - |
 | Editar | ✓ | - | - |
+
+## Preferencias del punto de venta (V63)
+- `GET /api/v1/settings/pos` (cualquier usuario del local) y `PUT /api/v1/settings/pos` (solo `ADMINISTRATOR`): `{ "showProductImages": true }`.
+- Por defecto `true`. Con `false` el POS no dibuja el recuadro de imagen ni descarga las fotos.
+- Guardar los datos del negocio (`PUT /api/v1/settings`) no la cambia.

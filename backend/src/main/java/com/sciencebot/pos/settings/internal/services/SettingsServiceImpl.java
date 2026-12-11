@@ -79,6 +79,22 @@ public class SettingsServiceImpl implements SettingsFacade {
     }
 
     @Override
+    public PosSettingsDto getPosSettings() {
+        return new PosSettingsDto(settingsRepository.findById(requireCurrentStoreId())
+                .map(Setting::isShowPosImages)
+                .orElse(true));
+    }
+
+    @Override
+    @Transactional
+    public PosSettingsDto updatePosSettings(PosSettingsDto command) {
+        Setting setting = settingsRepository.findById(requireCurrentStoreId())
+                .orElseGet(this::createDefaultSettingsForCurrentStore);
+        setting.setShowPosImages(command.showProductImages());
+        return new PosSettingsDto(settingsRepository.save(setting).isShowPosImages());
+    }
+
+    @Override
     @Transactional
     public void seedSettings(SettingsDto defaultSettings) {
         seedSettings(requireCurrentStoreId(), defaultSettings);

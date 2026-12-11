@@ -39,6 +39,9 @@ public class Setting {
     @Column(name = "logo_url", length = 255)
     private String logoUrl;
 
+    @Column(name = "show_pos_images", nullable = false)
+    private boolean showPosImages = true;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 

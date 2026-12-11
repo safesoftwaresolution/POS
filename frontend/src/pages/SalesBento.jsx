@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Receipt, Search, RefreshCw, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import { Receipt, Search, RefreshCw, ChevronLeft, ChevronRight, Eye, Printer } from 'lucide-react';
 import { searchSalesApi } from '../services/salesApi';
+import { getBrandingApi } from '../services/settingsApi';
 import useLoad from '../hooks/useLoad';
+import useModal from '../hooks/useModal';
 import usePermissions from '../hooks/usePermissions';
 import { Badge, Button, DateRangeFilter, EmptyState, Modal, PageHeader, inputClass } from '../components/ui';
 import { dayEnd, dayStart, formatDateTime, isoDaysAgo, money, paymentLabel } from '../utils/format';
+import { printSaleTicket, saleToTicket } from '../utils/printTicket';
 
 const PAGE_SIZE = 20;
 const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0 };
@@ -25,6 +28,16 @@ export default function SalesBento() {
     [dateFrom, dateTo, page],
     { initial: EMPTY_PAGE, autoRefresh: true, errorMessage: 'No se pudieron cargar las ventas.' },
   );
+
+  // Se carga con la pantalla: pedirlo al imprimir haría que el navegador bloquee la ventana emergente.
+  const { data: store, loading: loadingStore } = useLoad(getBrandingApi, [], { initial: null });
+  const { notify } = useModal();
+
+  const printTicket = (sale) => {
+    if (!printSaleTicket(saleToTicket(sale), store)) {
+      notify('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes e inténtalo de nuevo.', { title: 'Imprimir tiquete' });
+    }
+  };
 
   const changeRange = (from, to) => { setDateFrom(from); setDateTo(to); setPage(0); };
 
@@ -107,7 +120,17 @@ export default function SalesBento() {
                   <td data-label="Vendedor" className="py-3 px-3 text-ink-soft">{s.sellerUsername || '—'}</td>
                   <td data-label="Pago" className="py-3 px-3"><Badge>{paymentLabel(s.paymentMethod)}</Badge></td>
                   <td data-label="Total" className="py-3 px-3 text-right font-black text-ink tabular-nums">{money(s.totalAmount)}</td>
-                  <td data-label="Detalle" className="py-3 px-3 text-right">
+                  <td data-label="Acciones" className="py-3 px-3 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      aria-label={`Imprimir ${s.invoiceNumber || `#${s.id}`}`}
+                      title="Imprimir tiquete"
+                      disabled={loadingStore}
+                      onClick={(e) => { e.stopPropagation(); printTicket(s); }}
+                      className="p-1.5 text-ink-muted hover:text-brand disabled:opacity-50 cursor-pointer"
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
                     <button type="button" aria-label="Ver detalle" className="p-1.5 text-ink-muted hover:text-brand cursor-pointer">
                       <Eye className="w-4 h-4" />
                     </button>
@@ -178,6 +201,9 @@ export default function SalesBento() {
               <div className="flex justify-between text-base font-black text-ink pt-2 border-t border-line">
                 <span>Total</span><span className="text-brand tabular-nums">{money(selected.totalAmount)}</span>
               </div>
+              <Button variant="outline" icon={Printer} disabled={loadingStore} onClick={() => printTicket(selected)} className="w-full justify-center">
+                Imprimir tiquete
+              </Button>
             </div>
           </div>
         </Modal>

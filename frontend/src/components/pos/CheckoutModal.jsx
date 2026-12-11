@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import MoneyInput from '../ui/MoneyInput';
 import {
   X,
@@ -35,6 +35,7 @@ import {
 } from '../../services/billingApi';
 import { deliverBlob } from '../../utils/downloadBlob';
 import { printSaleTicket } from '../../utils/printTicket';
+import useAutoPrintTicket from '../../hooks/useAutoPrintTicket';
 import { getBrandingApi } from '../../services/settingsApi';
 import useModal from '../../hooks/useModal';
 import useLoad from '../../hooks/useLoad';
@@ -423,8 +424,17 @@ export function SaleResultModal({ sale, onClose }) {
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
 
-  // Se carga antes del clic: pedirlo al imprimir haría que el navegador bloquee la ventana.
+  // Se carga antes de imprimir para que el tiquete lleve el nombre, el NIT y el logo del local.
   const { data: store, loading: loadingStore } = useLoad(getBrandingApi, [], { initial: null });
+
+  // Impresión automática: una sola vez por venta, en cuanto se conoce la identidad del local (o falló su carga).
+  const [autoPrint, setAutoPrint] = useAutoPrintTicket();
+  const autoPrinted = useRef(false);
+  useEffect(() => {
+    if (!autoPrint || loadingStore || autoPrinted.current) return;
+    autoPrinted.current = true;
+    printSaleTicket(sale, store);
+  }, [autoPrint, loadingStore, sale, store]);
 
   const badge = invoice ? (INVOICE_BADGE[invoice.status] || INVOICE_BADGE.PENDING) : null;
 
@@ -618,12 +628,17 @@ export function SaleResultModal({ sale, onClose }) {
           )}
         </div>
 
+        <label className="flex items-center gap-2 text-[11px] font-bold text-ink-soft cursor-pointer select-none">
+          <input type="checkbox" checked={autoPrint} onChange={(e) => setAutoPrint(e.target.checked)} className="accent-[var(--color-brand)]" />
+          Imprimir el tiquete automáticamente al vender (este equipo)
+        </label>
+
         <div className="flex gap-2">
           <button
             type="button"
             onClick={() => {
               if (!printSaleTicket(sale, store)) {
-                notify('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes e inténtalo de nuevo.', { title: 'Imprimir tiquete' });
+                notify('No se pudo preparar la impresión. Inténtalo de nuevo.', { title: 'Imprimir tiquete' });
               }
             }}
             disabled={loadingStore}

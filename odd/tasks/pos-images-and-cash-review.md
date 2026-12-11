@@ -32,5 +32,10 @@ Checks: backend suite exit 0; frontend 467 tests, lint clean.
 
 ## Waiting for a decision
 - Blind cash count (the expected cash also shows on "Mi caja" and on the POS bar).
-- Discounts, split payment, manual cash in/out (phase 2 of `cashregister`).
+- Discounts and split payment.
 
+- L4: "si continua con eso y subes los cambios" (drawer cash in/out, then push).
+
+| ID | Task | Status | Evidence |
+|----|------|--------|----------|
+| F5 | Cash put into or taken out of the drawer (`V64`, RN-CAJ-010); kept out of `finance` | done | backend 1870 tests (1 skipped), frontend 469, browser: 50000 - 8000 closed balanced at 42000 |

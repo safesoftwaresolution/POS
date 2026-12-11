@@ -2,6 +2,8 @@ package com.sciencebot.pos.sales.internal.services;
 
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.sales.*;
+import com.sciencebot.pos.sales.internal.entities.SalePayment;
+import com.sciencebot.pos.settings.SettingsFacade;
 import com.sciencebot.pos.sales.internal.entities.Sale;
 import com.sciencebot.pos.sales.internal.entities.SaleItem;
 import com.sciencebot.pos.sales.internal.entities.SaleReturn;
@@ -43,6 +45,8 @@ public class SaleServiceImpl implements SaleFacade {
     private static final String GENERAL_CUSTOMER_IDENTIFICATION = "9999999999";
     /** Método de pago "Fiado" (valor del tema PAYMENT_METHODS). */
     private static final String CREDIT_PAYMENT_METHOD = "CREDIT";
+    private static final String CASH_PAYMENT_METHOD = "CASH";
+    private static final String MIXED_PAYMENT_METHOD = "MIXED";
 
     private final SaleRepository saleRepository;
     private final SaleItemRepository saleItemRepository;
@@ -58,6 +62,8 @@ public class SaleServiceImpl implements SaleFacade {
     private final CashRegisterFacade cashRegisterFacade;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
+    private final SettingsFacade settingsFacade;
+
     public SaleServiceImpl(
             SaleRepository saleRepository,
             SaleItemRepository saleItemRepository,
@@ -71,7 +77,8 @@ public class SaleServiceImpl implements SaleFacade {
             @Lazy InventoryFacade inventoryFacade,
             @Lazy UserFacade userFacade,
             @Lazy CashRegisterFacade cashRegisterFacade,
-            org.springframework.context.ApplicationEventPublisher eventPublisher
+            org.springframework.context.ApplicationEventPublisher eventPublisher,
+            @Lazy SettingsFacade settingsFacade
     ) {
         this.saleRepository = saleRepository;
         this.saleItemRepository = saleItemRepository;
@@ -86,6 +93,7 @@ public class SaleServiceImpl implements SaleFacade {
         this.userFacade = userFacade;
         this.cashRegisterFacade = cashRegisterFacade;
         this.eventPublisher = eventPublisher;
+        this.settingsFacade = settingsFacade;
     }
 
 
@@ -118,7 +126,11 @@ public class SaleServiceImpl implements SaleFacade {
             throw new IllegalArgumentException("La venta debe contener al menos un producto");
         }
         // Una venta a fiado no recibe dinero: el total pasa a ser deuda del cliente (RN-SALE-006).
-        final String paymentMethod = normalizePaymentMethod(command.paymentMethod());
+        final List<SalePaymentCommand> split = splitPayments(command);
+        final String paymentMethod = split.isEmpty() ? normalizePaymentMethod(command.paymentMethod()) : MIXED_PAYMENT_METHOD;
+        if (split.isEmpty() && MIXED_PAYMENT_METHOD.equals(normalizePaymentMethod(command.paymentMethod()))) {
+            throw new IllegalArgumentException("Una venta mixta necesita los dos medios de pago");
+        }
         final boolean onCredit = CREDIT_PAYMENT_METHOD.equals(paymentMethod);
         if (!onCredit && (command.cashReceived() == null || command.cashReceived().compareTo(BigDecimal.ZERO) < 0)) {
             throw new IllegalArgumentException("El efectivo recibido no puede ser negativo");
@@ -189,18 +201,44 @@ public class SaleServiceImpl implements SaleFacade {
             items.add(saleItem);
         }
 
+        BigDecimal discount = discountFor(command, total);
+        if (discount.signum() > 0) {
+            spreadDiscount(items, total, discount);
+            total = total.subtract(discount);
+            sale.setDiscountAmount(discount);
+        }
+
         // The cashier charges what the screen shows: if prices moved in between, nothing is recorded (rolls back stock).
         if (command.totalAmount() != null && command.totalAmount().setScale(2, java.math.RoundingMode.HALF_UP)
                 .compareTo(total.setScale(2, java.math.RoundingMode.HALF_UP)) != 0) {
             throw new SalePriceChangedException(total);
         }
 
-        if (!onCredit && command.cashReceived().compareTo(total) < 0) {
-            throw new IllegalArgumentException("El efectivo recibido (" + command.cashReceived() + ") es insuficiente para cubrir el total (" + total + ")");
+        // What the cash handed over has to cover: the whole sale, or only the cash part of a split one.
+        BigDecimal dueInCash = split.isEmpty() ? total : cashPart(split);
+        if (!onCredit && command.cashReceived().compareTo(dueInCash) < 0) {
+            throw new IllegalArgumentException("El efectivo recibido (" + command.cashReceived() + ") es insuficiente para cubrir el total (" + dueInCash + ")");
+        }
+        if (!split.isEmpty()) {
+            BigDecimal paid = split.stream().map(SalePaymentCommand::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (paid.compareTo(total) != 0) {
+                throw new IllegalArgumentException("Los dos pagos suman " + paid + " y el total es " + total);
+            }
+            for (SalePaymentCommand part : split) {
+                SalePayment payment = new SalePayment();
+                payment.setSale(sale);
+                payment.setPaymentMethod(normalizePaymentMethod(part.paymentMethod()));
+                payment.setAmount(part.amount());
+                sale.getPayments().add(payment);
+            }
+            if (dueInCash.signum() == 0) {
+                sale.setCashReceived(BigDecimal.ZERO);
+            }
         }
 
         sale.setTotalAmount(total);
-        sale.setCashChange(onCredit ? BigDecimal.ZERO : command.cashReceived().subtract(total));
+        sale.setCashChange(onCredit || (!split.isEmpty() && dueInCash.signum() == 0)
+                ? BigDecimal.ZERO : command.cashReceived().subtract(dueInCash));
         sale.setItems(items);
         sale.setIdempotencyKey(key);
         // Links the sale to the seller's open cash session (409 if the store requires one and there is none). It takes
@@ -309,9 +347,6 @@ public class SaleServiceImpl implements SaleFacade {
     private static SaleItem priced(SaleItemType type, String name, BigDecimal unitPrice, BigDecimal rate, int quantity) {
         BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(quantity));
         BigDecimal taxRate = rate != null ? rate : BigDecimal.ZERO;
-        BigDecimal taxFactor = BigDecimal.ONE.add(taxRate.divide(BigDecimal.valueOf(100), 4, java.math.RoundingMode.HALF_UP));
-        BigDecimal netSubtotal = subtotal.divide(taxFactor, 2, java.math.RoundingMode.HALF_UP);
-
         SaleItem saleItem = new SaleItem();
         saleItem.setItemType(type);
         saleItem.setItemName(name);
@@ -320,14 +355,85 @@ public class SaleServiceImpl implements SaleFacade {
         saleItem.setUnitPrice(unitPrice);
         saleItem.setSubtotal(subtotal);
         saleItem.setTaxRate(taxRate);
-        saleItem.setTaxAmount(subtotal.subtract(netSubtotal));
+        saleItem.setTaxAmount(taxIncluded(subtotal, taxRate));
         return saleItem;
+    }
+
+    /** The two parts of a split sale, or none for a normal one. */
+    private static List<SalePaymentCommand> splitPayments(CreateSaleCommand command) {
+        List<SalePaymentCommand> parts = command.payments();
+        if (parts == null || parts.isEmpty()) {
+            return List.of();
+        }
+        if (parts.size() != 2 || parts.stream().anyMatch(p -> p == null || p.paymentMethod() == null
+                || p.paymentMethod().isBlank() || p.amount() == null || p.amount().signum() <= 0)) {
+            throw new IllegalArgumentException("Una venta mixta lleva exactamente dos pagos, cada uno con su medio y un valor mayor a cero");
+        }
+        List<String> methods = parts.stream().map(p -> normalizePaymentMethod(p.paymentMethod())).toList();
+        if (methods.get(0).equals(methods.get(1))) {
+            throw new IllegalArgumentException("Los dos pagos deben usar medios distintos");
+        }
+        if (methods.contains(CREDIT_PAYMENT_METHOD) || methods.contains(MIXED_PAYMENT_METHOD)) {
+            throw new IllegalArgumentException("El fiado no se puede combinar con otro medio de pago");
+        }
+        return parts;
+    }
+
+    private static BigDecimal cashPart(List<SalePaymentCommand> split) {
+        return split.stream().filter(p -> CASH_PAYMENT_METHOD.equals(normalizePaymentMethod(p.paymentMethod())))
+                .map(SalePaymentCommand::amount).findFirst().orElse(BigDecimal.ZERO);
+    }
+
+    /** The requested discount, within what the caller may give: a seller up to the store's percentage. */
+    private BigDecimal discountFor(CreateSaleCommand command, BigDecimal gross) {
+        BigDecimal discount = command.discountAmount();
+        if (discount == null || discount.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        discount = discount.setScale(2, java.math.RoundingMode.HALF_UP);
+        if (discount.signum() < 0 || discount.compareTo(gross) >= 0) {
+            throw new IllegalArgumentException("El descuento debe ser mayor a cero y menor que el total de la venta");
+        }
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_SELLER"))) {
+            BigDecimal percent = settingsFacade.getPosSettings().maxSellerDiscountPercent();
+            BigDecimal limit = gross.multiply(percent).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+            if (discount.compareTo(limit) > 0) {
+                throw new IllegalArgumentException("Tu descuento máximo es " + percent.stripTrailingZeros().toPlainString()
+                        + "% (" + limit + "). Pide a un administrador o supervisor que haga la venta.");
+            }
+        }
+        return discount;
+    }
+
+    /** Shares the ticket discount among the lines by their value; the running total keeps the cents exact. */
+    private static void spreadDiscount(List<SaleItem> items, BigDecimal gross, BigDecimal discount) {
+        BigDecimal seen = BigDecimal.ZERO;
+        BigDecimal given = BigDecimal.ZERO;
+        for (SaleItem item : items) {
+            seen = seen.add(item.getSubtotal());
+            BigDecimal upToHere = discount.multiply(seen).divide(gross, 2, java.math.RoundingMode.HALF_UP);
+            BigDecimal share = upToHere.subtract(given);
+            given = upToHere;
+            item.setDiscountAmount(share);
+            item.setSubtotal(item.getSubtotal().subtract(share));
+            item.setTaxAmount(taxIncluded(item.getSubtotal(), item.getTaxRate()));
+        }
+    }
+
+    private static BigDecimal taxIncluded(BigDecimal subtotal, BigDecimal taxRate) {
+        BigDecimal taxFactor = BigDecimal.ONE.add(taxRate.divide(BigDecimal.valueOf(100), 4, java.math.RoundingMode.HALF_UP));
+        return subtotal.subtract(subtotal.divide(taxFactor, 2, java.math.RoundingMode.HALF_UP));
     }
 
     /** Whether the request is the same ticket as the recorded sale: lines, payment method and the chosen customer. */
     private static boolean sameTicket(Sale sale, CreateSaleCommand command) {
+        boolean split = command.payments() != null && !command.payments().isEmpty();
+        BigDecimal discount = command.discountAmount() == null ? BigDecimal.ZERO : command.discountAmount();
         if (command.items() == null
-                || !sale.getPaymentMethod().equals(normalizePaymentMethod(command.paymentMethod()))
+                || sale.getDiscountAmount().compareTo(discount) != 0
+                || !sale.getPaymentMethod().equals(split ? MIXED_PAYMENT_METHOD : normalizePaymentMethod(command.paymentMethod()))
+                || (split && !sameParts(sale, command.payments()))
                 || (command.customerId() != null && !command.customerId().equals(sale.getCustomerId()))) {
             return false;
         }
@@ -338,6 +444,14 @@ public class SaleServiceImpl implements SaleFacade {
                 .map(i -> i.productId() + "/" + i.serviceId() + "/" + i.presentationId() + "x" + i.quantity())
                 .sorted().toList();
         return recorded.equals(requested);
+    }
+
+    private static boolean sameParts(Sale sale, List<SalePaymentCommand> requested) {
+        return sale.getPayments().stream()
+                .map(p -> p.getPaymentMethod() + p.getAmount().stripTrailingZeros().toPlainString()).sorted().toList()
+                .equals(requested.stream()
+                        .map(p -> normalizePaymentMethod(p.paymentMethod()) + p.amount().stripTrailingZeros().toPlainString())
+                        .sorted().toList());
     }
 
     private static String normalizePaymentMethod(String paymentMethod) {
@@ -424,7 +538,9 @@ public class SaleServiceImpl implements SaleFacade {
                         "Devolución de venta Factura: " + sale.getInvoiceNumber());
             }
 
-            BigDecimal subtotal = saleItem.getUnitPrice().multiply(BigDecimal.valueOf(itemCommand.quantity()));
+            // Lo cobrado por esas unidades (con su descuento), acumulado para que devolverlo todo sume la línea exacta.
+            BigDecimal subtotal = chargedFor(saleItem, alreadyReturned + itemCommand.quantity())
+                    .subtract(chargedFor(saleItem, alreadyReturned));
             totalRefund = totalRefund.add(subtotal);
 
             SaleReturnItem returnItem = new SaleReturnItem();
@@ -434,7 +550,7 @@ public class SaleServiceImpl implements SaleFacade {
             returnItem.setServiceId(saleItem.getServiceId());
             returnItem.setQuantity(itemCommand.quantity());
             returnItem.setUnits(unitsBack);
-            returnItem.setUnitPrice(saleItem.getUnitPrice());
+            returnItem.setUnitPrice(subtotal.divide(BigDecimal.valueOf(itemCommand.quantity()), 2, java.math.RoundingMode.HALF_UP));
             returnItem.setSubtotal(subtotal);
             items.add(returnItem);
         }
@@ -448,8 +564,14 @@ public class SaleServiceImpl implements SaleFacade {
             // cliente ya había pagado de esa parte se le devuelve en dinero.
             BigDecimal applied = creditFacade.registerReturn(sale.getCustomerId(), saleId, totalRefund);
             cashRefund = totalRefund.subtract(applied == null ? BigDecimal.ZERO : applied);
-        } else if ("CASH".equals(sale.getPaymentMethod())) {
+        } else if (CASH_PAYMENT_METHOD.equals(sale.getPaymentMethod())) {
             cashRefund = totalRefund;
+        } else if (MIXED_PAYMENT_METHOD.equals(sale.getPaymentMethod())) {
+            // Lo pagado en efectivo se devuelve primero en efectivo; el resto sale por el otro medio.
+            BigDecimal paidInCash = sale.getPayments().stream()
+                    .filter(p -> CASH_PAYMENT_METHOD.equals(p.getPaymentMethod()))
+                    .map(SalePayment::getAmount).findFirst().orElse(BigDecimal.ZERO);
+            cashRefund = totalRefund.min(paidInCash.subtract(saleReturnRepository.sumCashRefundBySaleId(saleId, storeId)));
         }
         saleReturn.setCashRefund(cashRefund);
         if (cashRefund.signum() > 0) {
@@ -459,6 +581,11 @@ public class SaleServiceImpl implements SaleFacade {
 
         SaleReturn saved = saleReturnRepository.save(saleReturn);
         return saleReturnMapper.toDto(saved, sale.getInvoiceNumber());
+    }
+
+    private static BigDecimal chargedFor(SaleItem item, int quantity) {
+        return item.getSubtotal().multiply(BigDecimal.valueOf(quantity))
+                .divide(BigDecimal.valueOf(item.getQuantity()), 2, java.math.RoundingMode.HALF_UP);
     }
 
     @Override

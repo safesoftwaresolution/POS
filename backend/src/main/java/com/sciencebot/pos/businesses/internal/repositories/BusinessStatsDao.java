@@ -57,10 +57,12 @@ public class BusinessStatsDao {
 
     public List<PaymentMethodTotal> paymentMethods(Collection<Long> storeIds, LocalDateTime from, LocalDateTime to) {
         return jdbcClient.sql("""
-                SELECT COALESCE(s.payment_method, 'CASH') AS method, COUNT(s.id) AS c, COALESCE(SUM(s.total_amount), 0) AS a
+                SELECT COALESCE(p.payment_method, s.payment_method, 'CASH') AS method, COUNT(s.id) AS c,
+                       COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0) AS a
                 FROM sales s
+                LEFT JOIN sale_payments p ON p.sale_id = s.id
                 WHERE s.store_id IN (:storeIds) AND s.created_at >= :from AND s.created_at < :to
-                GROUP BY COALESCE(s.payment_method, 'CASH')
+                GROUP BY COALESCE(p.payment_method, s.payment_method, 'CASH')
                 ORDER BY a DESC
                 """)
                 .param("storeIds", storeIds).param("from", from).param("to", to)

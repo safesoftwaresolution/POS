@@ -32,8 +32,10 @@ public class FinanceReadDao {
     }
 
     private static final String INCOME_ROWS = """
-            SELECT s.payment_method AS paymentMethod, CAST(s.created_at AS DATE) AS flowDate, s.total_amount AS amount
+            SELECT COALESCE(p.payment_method, s.payment_method) AS paymentMethod, CAST(s.created_at AS DATE) AS flowDate,
+                COALESCE(p.amount, s.total_amount) AS amount
             FROM sales s
+            LEFT JOIN sale_payments p ON p.sale_id = s.id
             WHERE s.store_id = :storeId AND s.payment_method <> 'CREDIT'
                 AND s.created_at >= :from AND s.created_at < :to
             UNION ALL
@@ -42,10 +44,21 @@ public class FinanceReadDao {
             WHERE m.store_id = :storeId AND m.type = 'PAYMENT'
                 AND m.created_at >= :from AND m.created_at < :to
             UNION ALL
-            SELECT s.payment_method, CAST(r.created_at AS DATE), -r.total_refund
+            SELECT CASE WHEN s.payment_method = 'MIXED'
+                    THEN COALESCE((SELECT MIN(o.payment_method) FROM sale_payments o
+                        WHERE o.sale_id = s.id AND o.payment_method <> 'CASH'), 'CASH')
+                    ELSE s.payment_method END,
+                CAST(r.created_at AS DATE),
+                CASE WHEN s.payment_method = 'MIXED' THEN r.cash_refund - r.total_refund ELSE -r.total_refund END
             FROM sale_returns r
             JOIN sales s ON s.id = r.sale_id
             WHERE r.store_id = :storeId AND s.payment_method <> 'CREDIT'
+                AND r.created_at >= :from AND r.created_at < :to
+            UNION ALL
+            SELECT 'CASH', CAST(r.created_at AS DATE), -r.cash_refund
+            FROM sale_returns r
+            JOIN sales s ON s.id = r.sale_id
+            WHERE r.store_id = :storeId AND s.payment_method = 'MIXED' AND r.cash_refund > 0
                 AND r.created_at >= :from AND r.created_at < :to
             UNION ALL
             SELECT m.payment_method, m.movement_date, m.amount

@@ -47,7 +47,7 @@ public class BillingCanonicalMapper {
 
         CustomerBillingData customerData = resolveCustomer(sale.customerId());
         List<InvoiceItemData> items = toInvoiceItems(sale.items());
-        String paymentMethodCode = resolveDianPaymentMethod(sale.paymentMethod());
+        String paymentMethodCode = resolveDianPaymentMethod(sale.mainPaymentMethod());
 
         // Una venta a fiado se factura a crédito (2) con su fecha de vencimiento; el resto, de contado (1).
         boolean onCredit = sale.paymentMethod() != null

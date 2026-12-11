@@ -240,11 +240,12 @@ public class ReportDaoJdbc implements ReportDao {
     public List<PaymentMethodTotalProjection> findSalesTotalsByPaymentMethod(Long storeId, LocalDateTime from, LocalDateTime to) {
         String sql = """
             SELECT
-                s.payment_method AS paymentMethod,
-                COALESCE(SUM(s.total_amount), 0) AS totalAmount
+                COALESCE(p.payment_method, s.payment_method) AS paymentMethod,
+                COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0) AS totalAmount
             FROM sales s
+            LEFT JOIN sale_payments p ON p.sale_id = s.id
             WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
-            GROUP BY s.payment_method
+            GROUP BY COALESCE(p.payment_method, s.payment_method)
             ORDER BY totalAmount DESC
             """;
 
@@ -261,10 +262,11 @@ public class ReportDaoJdbc implements ReportDao {
         String sql = """
             SELECT
                 COALESCE(u.username, 'Desconocido') AS sellerName,
-                COALESCE(SUM(s.total_amount), 0) AS totalAmount
+                COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0) AS totalAmount
             FROM sales s
             LEFT JOIN users u ON u.id = s.user_id
-            WHERE s.store_id = :storeId AND s.payment_method = 'CASH'
+            LEFT JOIN sale_payments p ON p.sale_id = s.id
+            WHERE s.store_id = :storeId AND COALESCE(p.payment_method, s.payment_method) = 'CASH'
                 AND s.created_at >= :from AND s.created_at <= :to
             GROUP BY u.username
             ORDER BY totalAmount DESC

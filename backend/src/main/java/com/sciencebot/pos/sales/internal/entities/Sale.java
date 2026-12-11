@@ -38,6 +38,10 @@ public class Sale {
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(name = "discount_amount", nullable = false, precision = 12, scale = 2)
+    @org.hibernate.annotations.ColumnDefault("0")
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
     @Column(name = "cash_received", nullable = false, precision = 12, scale = 2)
     private BigDecimal cashReceived;
 
@@ -60,6 +64,10 @@ public class Sale {
 
     @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SaleItem> items = new ArrayList<>();
+
+    /** Vacía salvo en las ventas con dos medios de pago (`payment_method` = MIXED). */
+    @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<SalePayment> payments = new ArrayList<>();
 
     @PrePersist
     protected void onCreate() {

@@ -102,14 +102,20 @@ public class CashRegisterReadDao {
         }
         Map<Long, Map<String, BigDecimal>> byMethod = new HashMap<>();
         Map<Long, Long> counts = new HashMap<>();
+        jdbc.sql("SELECT cash_session_id AS sid, COUNT(*) AS n FROM sales WHERE cash_session_id IN (:ids) GROUP BY cash_session_id")
+                .param("ids", sessionIds)
+                .query((rs, i) -> counts.put(rs.getLong("sid"), rs.getLong("n"))).list();
+        // A sale paid with two methods has one row per part in sale_payments; the others have none.
         jdbc.sql("""
-                SELECT cash_session_id AS sid, payment_method AS method, COALESCE(SUM(total_amount), 0) AS total, COUNT(*) AS n
-                FROM sales WHERE cash_session_id IN (:ids) GROUP BY cash_session_id, payment_method
+                SELECT s.cash_session_id AS sid, COALESCE(p.payment_method, s.payment_method) AS method,
+                       COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0) AS total
+                FROM sales s LEFT JOIN sale_payments p ON p.sale_id = s.id
+                WHERE s.cash_session_id IN (:ids)
+                GROUP BY s.cash_session_id, COALESCE(p.payment_method, s.payment_method)
                 """).param("ids", sessionIds)
                 .query((rs, i) -> {
                     Long sid = rs.getLong("sid");
                     byMethod.computeIfAbsent(sid, k -> new LinkedHashMap<>()).put(rs.getString("method"), rs.getBigDecimal("total"));
-                    counts.merge(sid, rs.getLong("n"), Long::sum);
                     return sid;
                 }).list();
 

@@ -2,6 +2,7 @@ package com.sciencebot.pos.sales.internal.mappers;
 
 import com.sciencebot.pos.sales.SaleDto;
 import com.sciencebot.pos.sales.SaleItemDto;
+import com.sciencebot.pos.sales.SalePaymentDto;
 import com.sciencebot.pos.sales.internal.entities.Sale;
 import com.sciencebot.pos.sales.internal.entities.SaleItem;
 import com.sciencebot.pos.products.ProductFacade;
@@ -55,7 +56,9 @@ public class SaleMapper {
                 sale.getCashChange(),
                 username,
                 itemDtos,
-                sale.getPaymentMethod()
+                sale.getPaymentMethod(),
+                sale.getDiscountAmount(),
+                sale.getPayments().stream().map(p -> new SalePaymentDto(p.getPaymentMethod(), p.getAmount())).toList()
         );
     }
 

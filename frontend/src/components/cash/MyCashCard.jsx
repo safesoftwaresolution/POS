@@ -3,6 +3,8 @@ import { Wallet } from 'lucide-react';
 import { Badge, Button } from '../ui';
 import OpenCashModal from './OpenCashModal';
 import CloseCashModal from './CloseCashModal';
+import CashMovementModal from './CashMovementModal';
+import CashMovements from './CashMovements';
 import { formatDateTime, money, paymentLabel } from '../../utils/format';
 
 /** "Mi caja": abrir, ver lo que va y cerrar la caja del usuario actual. */
@@ -26,9 +28,12 @@ export default function MyCashCard({ session, loading, onChanged }) {
             </p>
           </div>
         </div>
-        {session
-          ? <Button variant="outline" onClick={() => setModal('close')}>Cerrar caja</Button>
-          : <Button onClick={() => setModal('open')} disabled={loading}>Abrir caja</Button>}
+        {session ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="soft" onClick={() => setModal('movement')}>Entrada / salida</Button>
+            <Button variant="outline" onClick={() => setModal('close')}>Cerrar caja</Button>
+          </div>
+        ) : <Button onClick={() => setModal('open')} disabled={loading}>Abrir caja</Button>}
       </div>
 
       {session && (
@@ -52,8 +57,10 @@ export default function MyCashCard({ session, loading, onChanged }) {
           </div>
         </div>
       )}
+      {session && <div className="mt-3"><CashMovements session={session} /></div>}
       {session?.stale && <div className="mt-4"><Badge tone="warning">Lleva abierta demasiado tiempo: ciérrala y abre una nueva</Badge></div>}
 
+      {modal === 'movement' && <CashMovementModal onClose={() => setModal(null)} onSaved={done} />}
       {modal === 'open' && <OpenCashModal onClose={() => setModal(null)} onOpened={done} />}
       {modal === 'close' && <CloseCashModal session={session} onClose={() => setModal(null)} onClosed={done} />}
     </div>

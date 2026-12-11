@@ -4,6 +4,7 @@ import { Badge, Button } from '../ui';
 import Pager from '../ui/Pager';
 import { LoadingRows, SectionCard } from '../analytics/parts';
 import CloseCashModal from './CloseCashModal';
+import CashMovements from './CashMovements';
 import useLoad from '../../hooks/useLoad';
 import usePermissions from '../../hooks/usePermissions';
 import { listCashSessionsApi } from '../../services/cashRegisterApi';
@@ -40,6 +41,7 @@ export default function CashSessionsList({ dateFrom, dateTo, refreshKey = 0, onC
                     Esperado {money(s.expectedCash)}{s.countedCash != null && ` · contado ${money(s.countedCash)}`}{` · ${s.salesCount} ventas`}
                   </p>
                   {s.note && <p className="text-[11px] text-ink-muted italic">“{s.note}”</p>}
+                  <CashMovements session={s} />
                 </div>
                 <div className="flex items-center gap-2">
                   {s.status === 'OPEN' ? <Badge tone={s.stale ? 'warning' : 'info'}>{s.stale ? 'Abierta de más' : 'Abierta'}</Badge>

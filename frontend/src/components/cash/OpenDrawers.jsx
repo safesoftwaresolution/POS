@@ -3,6 +3,7 @@ import { Banknote } from 'lucide-react';
 import { Badge, Button } from '../ui';
 import { LoadingRows, SectionCard } from '../analytics/parts';
 import CloseCashModal from './CloseCashModal';
+import CashMovements from './CashMovements';
 import useLoad from '../../hooks/useLoad';
 import usePermissions from '../../hooks/usePermissions';
 import { listCashSessionsApi } from '../../services/cashRegisterApi';
@@ -52,6 +53,7 @@ export default function OpenDrawers({ refreshKey = 0, onChanged }) {
                     <span>{paymentLabel(method)}</span><span className="tabular-nums">{money(amount)}</span>
                   </div>
                 ))}
+                <CashMovements session={s} />
                 {isAdmin && <Button size="sm" variant="outline" onClick={() => setForcing(s)}>Cerrar esta caja</Button>}
               </article>
             ))}

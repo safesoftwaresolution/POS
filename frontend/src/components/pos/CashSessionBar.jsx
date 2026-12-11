@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Wallet } from 'lucide-react';
 import { Button } from '../ui';
 import OpenCashModal from '../cash/OpenCashModal';
+import CashMovementModal from '../cash/CashMovementModal';
 import useCashSession from '../../hooks/useCashSession';
 import { money } from '../../utils/format';
 
@@ -10,6 +11,7 @@ import { money } from '../../utils/format';
 export default function CashSessionBar() {
   const { session, loading, reload } = useCashSession();
   const [opening, setOpening] = useState(false);
+  const [moving, setMoving] = useState(false);
   if (loading && !session) return null;
 
   return (
@@ -19,8 +21,14 @@ export default function CashSessionBar() {
         {session ? <>Caja abierta · esperado {money(session.expectedCash)}</> : 'Sin caja abierta'}
       </span>
       {session
-        ? <Link to="/cash" className="text-brand hover:underline">Cerrar caja</Link>
+        ? (
+          <span className="flex items-center gap-3">
+            <button type="button" onClick={() => setMoving(true)} className="text-ink-soft hover:text-ink cursor-pointer">Entrada / salida</button>
+            <Link to="/cash" className="text-brand hover:underline">Cerrar caja</Link>
+          </span>
+        )
         : <Button size="sm" onClick={() => setOpening(true)}>Abrir caja</Button>}
+      {moving && <CashMovementModal onClose={() => setMoving(false)} onSaved={() => { setMoving(false); reload(); }} />}
       {opening && <OpenCashModal onClose={() => setOpening(false)} onOpened={() => { setOpening(false); reload(); }} />}
     </div>
   );

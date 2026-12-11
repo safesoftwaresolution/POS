@@ -17,9 +17,12 @@ import {
   CreditCard,
   Trash2,
   ScanLine,
-  Wallet
+  Wallet,
+  ChevronDown,
+  ChevronRight
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { groupStores } from '../../utils/storeGroups';
 import { storeUpdatePayload } from '../../utils/storePayload';
 import TemplateChips from '../../components/backoffice/TemplateChips';
 import InvoiceReadingModal from '../../components/backoffice/InvoiceReadingModal';
@@ -106,6 +109,18 @@ export default function StoresBento() {
   );
   const { plans, planUsage } = planData;
   const [errorMsg, setErrorMsg] = useState('');
+  const [openGroups, setOpenGroups] = useState({});
+
+  // Las sucursales van plegadas bajo su principal; se abren solas al filtrar o si alguna espera aprobación.
+  const filtering = Boolean(debouncedSearch) || statusFilter !== 'ALL';
+  const rows = groupStores(stores, planUsage).flatMap(({ store, branches, mainStoreName }) => {
+    const pending = branches.filter((b) => b.status === 'PENDING_VERIFICATION').length;
+    const open = openGroups[store.id] ?? (filtering || pending > 0);
+    const head = { store, branchCount: branches.length, pending, open, mainStoreName, nested: false };
+    return open
+      ? [head, ...branches.map((b) => ({ store: b, branchCount: 0, nested: true, mainStoreName: store.name }))]
+      : [head];
+  });
 
   const [showStoreModal, setShowStoreModal] = useState(false);
   const [editingStore, setEditingStore] = useState(null);
@@ -378,11 +393,28 @@ export default function StoresBento() {
                 </tr>
               </thead>
               <tbody>
-                {stores.map(s => (
-                  <tr key={s.id} className="border-t border-line hover:bg-gray-50/60 dark:hover:bg-white/5">
-                    <td data-label="" className="px-2 py-3">
+                {rows.map(({ store: s, branchCount, pending, open, mainStoreName, nested }) => {
+                  const isBranch = nested || Boolean(mainStoreName);
+                  return (
+                  <tr key={s.id} className={`border-t border-line hover:bg-gray-50/60 dark:hover:bg-white/5 ${nested ? 'bg-page' : ''}`}>
+                    <td data-label="" className={`px-2 py-3 ${nested ? 'md:pl-8 md:border-l-4 md:border-l-brand/40' : ''}`}>
                       <p className="font-extrabold text-ink">{s.name}</p>
                       <p className="text-[10px] text-ink-muted font-mono">NIT: {s.taxId || '—'}</p>
+                      {isBranch && (
+                        <p className="mt-1 text-[10px] font-bold text-ink-soft">Sucursal de {mainStoreName}</p>
+                      )}
+                      {branchCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setOpenGroups((g) => ({ ...g, [s.id]: !open }))}
+                          aria-expanded={open}
+                          className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand/10 text-[10px] font-extrabold text-brand cursor-pointer"
+                        >
+                          {open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                          Principal · {branchCount} {branchCount === 1 ? 'sucursal' : 'sucursales'}
+                          {pending > 0 && ` · ${pending} por aprobar`}
+                        </button>
+                      )}
                     </td>
                     <td data-label="Categoría" className="px-2 py-3">
                       <select
@@ -420,6 +452,11 @@ export default function StoresBento() {
                       </select>
                     </td>
                     <td data-label="Plan" className="px-2 py-3">
+                      {isBranch ? (
+                        <p className="text-[10px] font-extrabold text-ink-soft" title="Usa el plan del local principal">
+                          {planUsage[s.id]?.planName} (heredado)
+                        </p>
+                      ) : (
                       <select
                         value={s.planCode || ''}
                         onChange={(e) => handleChangePlan(s, e.target.value)}
@@ -429,6 +466,7 @@ export default function StoresBento() {
                           <option key={p.code} value={p.code}>{p.name}</option>
                         ))}
                       </select>
+                      )}
                       {planUsage[s.id] && (
                         <p className={`mt-1 text-[10px] font-bold tabular-nums ${
                           planUsage[s.id].activeUsers > planUsage[s.id].maxActiveUsers
@@ -459,14 +497,16 @@ export default function StoresBento() {
                         >
                           <Users className="w-4 h-4" />
                         </Link>
-                        <button
-                          onClick={() => setSubscriptionStore(s)}
-                          title="Suscripción"
-                          aria-label="Suscripción"
-                          className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
-                        >
-                          <CreditCard className="w-4 h-4" />
-                        </button>
+                        {!isBranch && (
+                          <button
+                            onClick={() => setSubscriptionStore(s)}
+                            title="Suscripción"
+                            aria-label="Suscripción"
+                            className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                          >
+                            <CreditCard className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           onClick={() => openDocuments(s)}
                           title="Documentos KYC"
@@ -507,7 +547,8 @@ export default function StoresBento() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

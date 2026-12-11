@@ -5,6 +5,7 @@ import {
 } from '../services/usersApi';
 import useAuth from '../hooks/useAuth';
 import Avatar from '../components/ui/Avatar';
+import DocumentFields from '../components/users/DocumentFields';
 import useModal from '../hooks/useModal';
 import { Button, Badge, Card, EmptyState, Input, Modal, PageHeader, Select } from '../components/ui';
 import useLoad from '../hooks/useLoad';
@@ -17,13 +18,14 @@ const ROLES = [
 const ROLE_LABEL = Object.fromEntries(ROLES.map(r => [r.value, r.label]));
 const ROLE_TONE = { ADMINISTRATOR: 'brand', SUPERVISOR: 'info', SELLER: 'neutral' };
 
-const EMPTY_FORM = { fullName: '', username: '', email: '', password: '', role: 'SELLER' };
+const EMPTY_FORM = { fullName: '', username: '', email: '', password: '', role: 'SELLER', documentType: '', documentNumber: '' };
 const MIN_PASSWORD = 8;
 
 function UserFormModal({ user: editing, storeId, onClose, onSaved }) {
   const isEdit = !!editing;
   const [form, setForm] = useState(isEdit
-    ? { fullName: editing.fullName || '', username: editing.username, email: editing.email || '', password: '', role: editing.role }
+    ? { fullName: editing.fullName || '', username: editing.username, email: editing.email || '', password: '', role: editing.role,
+        documentType: editing.documentType || '', documentNumber: editing.documentNumber || '' }
     : EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -37,10 +39,12 @@ function UserFormModal({ user: editing, storeId, onClose, onSaved }) {
       if (!form.username.trim()) return setError('El nombre de usuario es obligatorio.');
       if (form.password.length < MIN_PASSWORD) return setError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`);
     }
+    if (!form.documentType !== !form.documentNumber) return setError('Completa el tipo y el número de documento, o deja ambos vacíos.');
     setSaving(true);
     try {
+      const identity = { documentType: form.documentType, documentNumber: form.documentNumber };
       if (isEdit) {
-        await updateUserApi(editing.id, { fullName: form.fullName.trim(), email: form.email.trim(), role: form.role });
+        await updateUserApi(editing.id, { fullName: form.fullName.trim(), email: form.email.trim(), role: form.role, ...identity });
       } else {
         await createUserApi({
           fullName: form.fullName.trim(),
@@ -49,6 +53,7 @@ function UserFormModal({ user: editing, storeId, onClose, onSaved }) {
           password: form.password,
           role: form.role,
           storeId,
+          ...identity,
         });
       }
       onSaved();
@@ -71,6 +76,7 @@ function UserFormModal({ user: editing, storeId, onClose, onSaved }) {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input label="Nombre completo" value={form.fullName} onChange={e => set({ fullName: e.target.value })} required />
+        <DocumentFields type={form.documentType} number={form.documentNumber} onChange={set} />
         {!isEdit && (
           <Input label="Usuario" value={form.username} autoComplete="off"
             onChange={e => set({ username: e.target.value.replace(/\s/g, '') })} required />
@@ -179,7 +185,8 @@ export default function UsersBento() {
   const filtered = users.filter(u =>
     (u.fullName || '').toLowerCase().includes(term) ||
     (u.username || '').toLowerCase().includes(term) ||
-    (u.email || '').toLowerCase().includes(term)
+    (u.email || '').toLowerCase().includes(term) ||
+    (u.documentNumber || '').toLowerCase().includes(term)
   );
 
   return (
@@ -216,7 +223,7 @@ export default function UsersBento() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por nombre, usuario o correo..."
+              placeholder="Buscar por nombre, usuario, correo o documento..."
               className="w-full pl-10 pr-3 py-1.5 bg-page border border-line rounded-2xl text-xs font-semibold text-ink placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-ink"
             />
           </div>
@@ -252,7 +259,7 @@ export default function UsersBento() {
                             <span className="font-bold text-sm text-ink block truncate">
                               {u.fullName} {isMe && <span className="text-[10px] text-brand font-extrabold">(tú)</span>}
                             </span>
-                            <span className="text-[11px] text-ink-soft truncate block">@{u.username}{u.email ? ` · ${u.email}` : ''}</span>
+                            <span className="text-[11px] text-ink-soft truncate block">@{u.username}{u.email ? ` · ${u.email}` : ''}{u.documentNumber ? ` · ${u.documentType} ${u.documentNumber}` : ''}</span>
                           </div>
                         </div>
                       </td>

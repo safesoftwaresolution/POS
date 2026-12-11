@@ -39,8 +39,25 @@ it('creates the user in the preselected store and reports it', async () => {
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ fullName: 'Ana Pérez' }));
   expect(createStoreUserApi).toHaveBeenCalledWith({
     fullName: 'Ana Pérez', username: 'ana.p', email: 'ana@tienda.test', password: 'Clave1234', role: 'SELLER', storeId: 9,
+    documentType: '', documentNumber: '',
   });
   expect(onClose).toHaveBeenCalled();
+});
+
+it('sends the identity document, and refuses a number without a type', async () => {
+  createStoreUserApi.mockResolvedValue({ fullName: 'Ana Pérez' });
+  renderModal();
+  await fillForm();
+  fill('Número de documento', '1020304050');
+
+  fireEvent.click(screen.getByText('Crear usuario'));
+  expect(await screen.findByText('Completa el tipo y el número de documento, o deja ambos vacíos.')).toBeTruthy();
+  expect(createStoreUserApi).not.toHaveBeenCalled();
+
+  fill('Tipo de documento', 'CC');
+  fireEvent.click(screen.getByText('Crear usuario'));
+  await waitFor(() => expect(createStoreUserApi).toHaveBeenCalledWith(
+    expect.objectContaining({ documentType: 'CC', documentNumber: '1020304050' })));
 });
 
 it('shows the server error and stays open', async () => {

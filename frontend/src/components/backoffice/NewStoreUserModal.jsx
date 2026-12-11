@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Button, Input, Modal, Select } from '../ui';
+import DocumentFields from '../users/DocumentFields';
 import useLoad from '../../hooks/useLoad';
 import { ROLE_LABELS } from '../../constants/roles';
 import { createStoreUserApi } from '../../services/backoffice/usersDirectoryApi';
@@ -13,6 +14,7 @@ const MAX_STORES = 500;
 export default function NewStoreUserModal({ initialStoreId = '', onClose, onSaved }) {
   const [form, setForm] = useState({
     storeId: initialStoreId, fullName: '', username: '', email: '', password: '', role: 'SELLER',
+    documentType: '', documentNumber: '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -32,6 +34,7 @@ export default function NewStoreUserModal({ initialStoreId = '', onClose, onSave
     if (!form.username.trim()) return setError('El nombre de usuario es obligatorio.');
     if (!form.email.trim()) return setError('El correo es obligatorio.');
     if (form.password.length < MIN_PASSWORD) return setError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`);
+    if (!form.documentType !== !form.documentNumber) return setError('Completa el tipo y el número de documento, o deja ambos vacíos.');
     setSaving(true);
     try {
       const created = await createStoreUserApi({
@@ -41,6 +44,8 @@ export default function NewStoreUserModal({ initialStoreId = '', onClose, onSave
         password: form.password,
         role: form.role,
         storeId: Number(form.storeId),
+        documentType: form.documentType,
+        documentNumber: form.documentNumber,
       });
       onSaved(created);
       onClose();
@@ -59,6 +64,7 @@ export default function NewStoreUserModal({ initialStoreId = '', onClose, onSave
           {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select>
         <Input label="Nombre completo" value={form.fullName} onChange={e => set({ fullName: e.target.value })} required />
+        <DocumentFields type={form.documentType} number={form.documentNumber} onChange={set} />
         <Input label="Usuario" value={form.username} autoComplete="off"
           onChange={e => set({ username: e.target.value.replace(/\s/g, '') })} required />
         <Input label="Correo" type="email" value={form.email} onChange={e => set({ email: e.target.value })} required />

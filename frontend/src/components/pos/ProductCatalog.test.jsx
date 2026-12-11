@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import ProductCatalog from './ProductCatalog';
 import { ITEM_PRODUCT } from '../../utils/cartItem';
 import { catalogEntries } from '../../utils/posCatalog';
@@ -59,6 +59,15 @@ describe('ProductCatalog', () => {
     setup(150);
     expect(card('Agregar Volador')).not.toContain('Docena');
     expect(card('Agregar Volador')).not.toContain('sueltas');
+  });
+
+  it('titles a pack card with the pack name and names its product below', () => {
+    setup(144);
+    const pack = screen.getByRole('button', { name: 'Agregar Volador — Docena' });
+    expect(within(pack).getByRole('heading').textContent).toBe('Docena');
+    expect(pack.textContent).toContain('Volador · 12 uds');
+    const product = screen.getByRole('button', { name: 'Agregar Volador' });
+    expect(within(product).getByRole('heading').textContent).toBe('Volador');
   });
 
   it('adds the pack, linked to its product, when its card is tapped', () => {

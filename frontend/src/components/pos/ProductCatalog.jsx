@@ -80,10 +80,11 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
 
       <div className="flex-1 flex flex-col justify-between">
         <div>
-          <h4 className="text-sm font-bold text-ink line-clamp-2 leading-snug">{product.name}</h4>
+          {/* A pack is titled with its own name: its product goes below, which ties it to that stock. */}
+          <h4 className="text-sm font-bold text-ink line-clamp-2 leading-snug">{presentation ? presentation.name : product.name}</h4>
           {presentation ? (
             <span className="block text-[11px] font-bold text-brand truncate">
-              {presentation.name} · {factor} uds
+              {product.name} · {factor} uds
             </span>
           ) : (
             <span className="text-[11px] font-mono text-ink-muted">

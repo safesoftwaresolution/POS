@@ -5,6 +5,7 @@ import { getServicesApi } from '../services/servicesApi';
 import { getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
 import { getBillingSummaryApi, getSaleInvoiceApi } from '../services/billingApi';
+import { getPosSettingsApi } from '../services/settingsApi';
 import CheckoutModal, { SaleResultModal } from '../components/pos/CheckoutModal';
 import ScanToasts from '../components/pos/ScanToasts';
 import ProductCatalog from '../components/pos/ProductCatalog';
@@ -64,16 +65,18 @@ export default function POSBento() {
   );
   const { data: catalog, loading: catalogLoading } = useLoad(
     async () => {
-      const [cats, methods] = await Promise.all([
+      // La preferencia de imágenes llega antes de dibujar la grilla: con ellas apagadas no se pide ninguna foto.
+      const [cats, methods, posSettings] = await Promise.all([
         asList(getCategoriesApi()).catch(() => []),
         asList(getParameterValuesApi('PAYMENT_METHODS')).catch(() => []),
+        getPosSettingsApi().catch(() => null),
       ]);
-      return { categories: ['Todos', ...cats.map((c) => c.name)], paymentMethods: methods.filter((m) => m.active) };
+      return { categories: ['Todos', ...cats.map((c) => c.name)], paymentMethods: methods.filter((m) => m.active), showImages: posSettings?.showProductImages !== false };
     },
     [],
-    { initial: { categories: ['Todos'], paymentMethods: [] } },
+    { initial: { categories: ['Todos'], paymentMethods: [], showImages: false } },
   );
-  const { categories: categoriesList, paymentMethods } = catalog;
+  const { categories: categoriesList, paymentMethods, showImages } = catalog;
   // Si no se puede saber, se asume que el local no factura: mejor no ofrecer una factura que no saldría.
   const { data: billing } = useLoad(
     () => getBillingSummaryApi().catch(() => null),
@@ -425,6 +428,7 @@ export default function POSBento() {
           onSelectCategory={setSelectedCategory}
           entries={gridEntries}
           loading={loading}
+          showImages={showImages}
           onAdd={addToCart}
           onOpenScanner={() => setShowScanner(true)}
         />

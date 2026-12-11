@@ -21,7 +21,7 @@ import SubcategoryModal from '../components/products/SubcategoryModal';
 import { Button, Card, PageHeader } from '../components/ui';
 import useLoad from '../hooks/useLoad';
 import asList from '../utils/asList';
-import { prepareImageForUpload } from '../utils/image';
+import { prepareProductPhoto } from '../utils/image';
 import { presentationCommand } from '../utils/presentations';
 
 const EMPTY_PRODUCT = {
@@ -247,7 +247,7 @@ export default function ProductsBento() {
     setUploadingImage(true);
     try {
       const formData = new FormData();
-      formData.append('file', await prepareImageForUpload(file));
+      formData.append('file', await prepareProductPhoto(file));
       formData.append('folder', 'imagenes-productos');
       const result = await uploadFileApi('/storage/upload', formData);
       discardUnsavedUpload();

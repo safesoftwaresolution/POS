@@ -4,6 +4,18 @@ export async function getSettingsApi() {
   return await fetchApi('/settings');
 }
 
+// Preferencias del punto de venta: las lee cualquier usuario del local y las cambia el ADMINISTRATOR.
+export async function getPosSettingsApi() {
+  return await fetchApi('/settings/pos');
+}
+
+export async function updatePosSettingsApi(posSettings) {
+  return await fetchApi('/settings/pos', {
+    method: 'PUT',
+    body: JSON.stringify(posSettings),
+  });
+}
+
 export async function updateSettingsApi(settingsData) {
   return await fetchApi('/settings', {
     method: 'PUT',

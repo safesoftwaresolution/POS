@@ -1,6 +1,9 @@
 import React from 'react';
 import { ShoppingCart, Trash2, Plus, Minus, Banknote, X } from 'lucide-react';
 import { cartKey, isService } from '../../utils/cartItem';
+import { isGeneralCustomer } from '../../utils/credit';
+import CustomerSearch from './CustomerSearch';
+import QuantityInput from './QuantityInput';
 
 const money = (n) => n.toLocaleString('es-CO');
 
@@ -13,6 +16,7 @@ const money = (n) => n.toLocaleString('es-CO');
 export default function CartPanel({
   cart, shortages = {}, customers, selectedCustomer, onSelectCustomer,
   subtotal, total, onNewCustomer, mobileOpen, scanner, assistant, confirmation, onCloseMobile, onClear, onQuantity, onCheckout,
+  customerQuery = '', onCustomerQuery, heldTickets = [], onHold, onResume,
 }) {
   const hasShortage = Object.keys(shortages).length > 0;
   return (
@@ -34,6 +38,15 @@ export default function CartPanel({
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {cart.length > 0 && onHold && (
+              <button
+                type="button"
+                onClick={onHold}
+                className="text-xs font-extrabold text-ink-soft hover:text-ink px-2.5 py-1 rounded-xl border border-line cursor-pointer"
+              >
+                En espera
+              </button>
+            )}
             {cart.length > 0 && (
               <button
                 onClick={onClear}
@@ -47,6 +60,22 @@ export default function CartPanel({
             </button>
           </div>
         </div>
+
+        {heldTickets.length > 0 && (
+          <div className="shrink-0 flex flex-wrap items-center gap-1.5 px-4 py-2 border-b border-line">
+            <span className="text-[11px] font-bold text-ink-soft">En espera:</span>
+            {heldTickets.map((ticket) => (
+              <button
+                key={ticket.id}
+                type="button"
+                onClick={() => onResume(ticket.id)}
+                className="text-[11px] font-extrabold text-brand bg-brand/10 px-2 py-1 rounded-lg cursor-pointer"
+              >
+                {ticket.time} · {ticket.lines.length} {ticket.lines.length === 1 ? 'ítem' : 'ítems'}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Escáner (solo mobile): sigue activo dentro del ticket para agregar productos sin cerrarlo. */}
         {scanner && mobileOpen && <div className="shrink-0 lg:hidden p-3 border-b border-line">{scanner}</div>}
@@ -62,14 +91,14 @@ export default function CartPanel({
               <Plus className="w-3.5 h-3.5" /> Nuevo cliente
             </button>
           </div>
+          {onCustomerQuery && <CustomerSearch value={customerQuery} onChange={onCustomerQuery} />}
           <select
             value={selectedCustomer?.id || ''}
-            onChange={(e) => onSelectCustomer(customers.find(c => c.id === parseInt(e.target.value)))}
+            onChange={(e) => onSelectCustomer(customers.find(c => c.id === parseInt(e.target.value)) ?? null)}
             className="w-full bg-card border border-line rounded-xl p-2 text-xs font-bold text-ink focus:outline-none focus:border-ink"
           >
-            {customers.length === 0 ? (
-              <option value="">Cliente General (Mostrador)</option>
-            ) : (
+            {!customers.some(isGeneralCustomer) && <option value="">Cliente General (Mostrador)</option>}
+            {(
               customers.map(c => (
                 <option key={c.id} value={c.id}>
                   {c.fullName || c.name} ({c.identification || 'Consumidor Final'})
@@ -99,6 +128,11 @@ export default function CartPanel({
                     {isService(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Servicio</span>}
                   </h4>
                   <p className="text-[10px] text-ink-soft font-mono">${money(item.price)} c/u</p>
+                  {item.previousPrice !== undefined && (
+                    <p className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400">
+                      Cambió de precio: antes ${money(item.previousPrice)}
+                    </p>
+                  )}
                   {shortages[cartKey(item)] && (
                     <p role="alert" className="text-[10px] font-extrabold text-red-600 dark:text-red-400">
                       {shortages[cartKey(item)].available > 0
@@ -113,7 +147,11 @@ export default function CartPanel({
                     <button onClick={() => onQuantity(cartKey(item), -1)} className="text-ink-soft hover:text-brand font-bold text-xs cursor-pointer">
                       <Minus className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-xs font-black text-ink px-1 tabular-nums">{item.quantity}</span>
+                    <QuantityInput
+                      value={item.quantity}
+                      label={item.name}
+                      onCommit={(typed) => onQuantity(cartKey(item), typed - item.quantity)}
+                    />
                     <button onClick={() => onQuantity(cartKey(item), 1)} className="text-ink-soft hover:text-brand font-bold text-xs cursor-pointer">
                       <Plus className="w-3.5 h-3.5" />
                     </button>

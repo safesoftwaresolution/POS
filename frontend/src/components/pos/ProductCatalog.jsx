@@ -31,7 +31,9 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-brand text-white shadow-sm">Paquete</span>
   );
   const categoryBadge = product.categoryName && (
-    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-[#0A0A0A]/80 text-white">{product.categoryName}</span>
+    <span className="block max-w-full truncate text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-[#0A0A0A]/80 text-white">
+      {product.categoryName}
+    </span>
   );
 
   return (
@@ -66,7 +68,7 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
           )}
           <div className="absolute top-1.5 right-1.5">{stockBadge}</div>
           {packBadge && <div className="absolute top-1.5 left-1.5">{packBadge}</div>}
-          {categoryBadge && <div className="absolute bottom-1.5 left-1.5">{categoryBadge}</div>}
+          {categoryBadge && <div className="absolute bottom-1.5 inset-x-1.5 flex">{categoryBadge}</div>}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1 mb-2">

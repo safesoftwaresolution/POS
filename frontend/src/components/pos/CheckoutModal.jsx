@@ -25,6 +25,7 @@ import {
   HandCoins
 } from 'lucide-react';
 import CreateDianCustomerModal from '../customers/CreateDianCustomerModal';
+import CustomerSearch from './CustomerSearch';
 import {
   getSaleInvoiceApi,
   sendInvoiceEmailApi,
@@ -64,6 +65,8 @@ export default function CheckoutModal({
   selectedCustomer,
   onSelectCustomer,
   onCustomerCreated,
+  customerQuery = '',
+  onCustomerQuery,
   paymentMethods,
   selectedPaymentMethod,
   onSelectPaymentMethod,
@@ -177,6 +180,8 @@ export default function CheckoutModal({
                       <UserPlus className="w-3.5 h-3.5" /> Registrar cliente DIAN
                     </button>
                   </div>
+
+                  {onCustomerQuery && <CustomerSearch value={customerQuery} onChange={onCustomerQuery} />}
 
                   <select
                     id="checkout-customer"
@@ -302,6 +307,8 @@ export default function CheckoutModal({
                 </div>
               </div>
             ) : isCredit ? (
+              <>
+              {onCustomerQuery && <CustomerSearch value={customerQuery} onChange={onCustomerQuery} />}
               <CreditPanel
                 customers={customers}
                 selectedCustomer={selectedCustomer}
@@ -312,6 +319,7 @@ export default function CheckoutModal({
                 onDueDateChange={onCreditDueDateChange}
                 blockReason={creditBlock}
               />
+              </>
             ) : (
               <p className="text-[11px] text-ink-soft font-semibold text-center p-3 rounded-2xl bg-gray-50 dark:bg-white/5">
                 Pago electrónico: se registra por el monto exacto de la venta, sin cambio.

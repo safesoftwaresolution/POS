@@ -50,6 +50,7 @@ beforeEach(() => {
   vi.mocked(agentTurnApi).mockResolvedValue(turn());
 });
 afterEach(() => {
+  sessionStorage.clear();
   cleanup();
   vi.clearAllMocks();
 });

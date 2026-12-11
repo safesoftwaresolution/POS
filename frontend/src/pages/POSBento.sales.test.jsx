@@ -1,0 +1,109 @@
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import POSBento from './POSBento';
+import { getPosCatalogApi } from '../services/productsApi';
+import { getCustomersApi } from '../services/customersApi';
+import { createSaleApi } from '../services/salesApi';
+
+const notify = vi.fn();
+
+vi.mock('../services/productsApi', () => ({ getPosCatalogApi: vi.fn() }));
+vi.mock('../services/servicesApi', () => ({ getServicesApi: vi.fn(async () => []) }));
+vi.mock('../services/customersApi', () => ({ getCustomersApi: vi.fn() }));
+vi.mock('../services/categoriesApi', () => ({ getCategoriesApi: vi.fn(async () => []) }));
+vi.mock('../services/parametersApi', () => ({ getParameterValuesApi: vi.fn(async () => []) }));
+vi.mock('../services/billingApi', () => ({ getBillingSummaryApi: vi.fn(async () => null), getSaleInvoiceApi: vi.fn() }));
+vi.mock('../services/settingsApi', () => ({ getPosSettingsApi: vi.fn(async () => ({ showProductImages: false })) }));
+vi.mock('../services/salesApi', () => ({ createSaleApi: vi.fn() }));
+vi.mock('../hooks/useModal', () => ({ default: () => ({ notify, confirm: vi.fn() }) }));
+vi.mock('../hooks/useAuth', () => ({ default: () => ({ user: { storeId: 1, username: 'caja' } }) }));
+vi.mock('../hooks/useStockStream', () => ({ default: () => {} }));
+vi.mock('../components/pos/CashSessionBar', () => ({ default: () => null }));
+vi.mock('../components/pos/VoiceAssistantBar', () => ({ default: () => null }));
+vi.mock('../hooks/useVoiceAgent', () => ({ default: () => ({ reset: vi.fn() }) }));
+
+const product = (id, name) => ({ id, name, internalCode: `P-${id}`, salePrice: 1000, quantityAvailable: 10, minStock: 0 });
+const GENERAL = { id: 1, fullName: 'Cliente General', identification: '9999999999' };
+const ANA = { id: 2, fullName: 'Ana', identification: '111' };
+
+beforeEach(() => {
+  vi.mocked(getPosCatalogApi).mockResolvedValue([product(1, 'Arroz Diana'), product(2, 'Aceite')]);
+  vi.mocked(getCustomersApi).mockResolvedValue([ANA, GENERAL]);
+});
+
+afterEach(() => {
+  sessionStorage.clear();
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const open = async () => {
+  const view = render(<POSBento />);
+  await screen.findByRole('button', { name: 'Agregar Aceite' });
+  return view;
+};
+
+const search = (text) => {
+  const box = screen.getByPlaceholderText(/Buscar productos/);
+  fireEvent.change(box, { target: { value: text } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  return box;
+};
+
+const quantity = (name) => screen.getByLabelText(`Cantidad de ${name}`);
+
+const payExact = () => {
+  fireEvent.click(screen.getByRole('button', { name: /COBRAR/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Exacto' }));
+  fireEvent.click(screen.getByRole('button', { name: /Confirmar cobro/ }));
+};
+
+describe('POS sale', () => {
+  it('preselects the general customer even when another one is listed first', async () => {
+    await open();
+    await waitFor(() => expect(screen.getByRole('combobox').value).toBe('1'));
+  });
+
+  it('adds the only product matching a name on Enter, and keeps the search when several match', async () => {
+    await open();
+    expect(search('arroz').value).toBe('');
+    expect(quantity('Arroz Diana').value).toBe('1');
+    expect(search('a').value).toBe('a');
+  });
+
+  it('applies a typed quantity and keeps the ticket after a reload', async () => {
+    const view = await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar Aceite' }));
+    fireEvent.change(quantity('Aceite'), { target: { value: '4' } });
+    fireEvent.blur(quantity('Aceite'));
+    view.unmount();
+
+    await open();
+    expect(quantity('Aceite').value).toBe('4');
+  });
+
+  it('parks a ticket and brings it back', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar Aceite' }));
+    fireEvent.click(screen.getByRole('button', { name: 'En espera' }));
+    expect(screen.queryByLabelText('Cantidad de Aceite')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /1 ítem/ }));
+    expect(quantity('Aceite').value).toBe('1');
+  });
+
+  it('sends the total on screen and tells the cashier when the sale was already recorded', async () => {
+    vi.mocked(createSaleApi).mockRejectedValue(
+      Object.assign(new Error('Ya quedó registrado como FACT-9'), { data: { error: 'SaleAlreadyRegistered' } }),
+    );
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar Aceite' }));
+    payExact();
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Ya quedó registrado como FACT-9'));
+    expect(vi.mocked(createSaleApi).mock.calls[0][0].totalAmount).toBe(1000);
+    expect(screen.queryByRole('button', { name: /Confirmar cobro/ })).toBeNull();
+    expect(quantity('Aceite').value).toBe('1');
+  });
+});

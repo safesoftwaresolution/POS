@@ -34,13 +34,14 @@ Cada local tiene un plan (módulo `stores`, tabla `plans`) que limita sus usuari
   - Campos obligatorios: fullName, username (único), password, role; email (único) con formato válido. Se valida con Bean Validation (`@Valid`) → 400.
   - El nuevo usuario pertenece siempre al local del solicitante.
   - Estado inicial: Activo.
+  - Documento de identidad opcional: `documentType` (`CC`, `CE`, `TI`, `PA`, `PPT`, `NIT`) y `documentNumber` (3 a 20 letras, números o guiones) van juntos. No es único.
   - Contraseña: mínimo 8 caracteres, al menos 1 letra y 1 número.
   - Validar unicidad de username y email **sin distinguir mayúsculas** (`AndresV` y `andresv` son el mismo usuario). El login normaliza el usuario a minúsculas, por eso las búsquedas por username y email del repositorio también lo ignoran; antes eran exactas y un usuario registrado con mayúsculas recibía `401` con la contraseña correcta.
 
 ### RF-USER-002 — Editar Usuario
 - **Prioridad**: Alta
 - **Criterios de Aceptación**:
-  - Editable: fullName, email, role (nunca a `SUPER_ADMIN`, RN-USER-001).
+  - Editable: fullName, email, role (nunca a `SUPER_ADMIN`, RN-USER-001) y el documento de identidad: si se omiten sus dos campos no cambia; si llegan vacíos se borra.
   - No editable: username.
   - Validar email no duplicado.
 

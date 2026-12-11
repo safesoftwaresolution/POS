@@ -17,6 +17,7 @@ Todo el módulo es **solo `SUPER_ADMIN`** (`@PreAuthorize` a nivel de clase y re
 - **RN-BO-004 (Invitación)**: un operador nuevo nace con `email_verified = false` y no puede iniciar sesión hasta aceptar el enlace del correo (`/verify-email?token=…`, vence en 24 h), que lo deja activo y lo lleva al backoffice. Si el correo no sale, la creación se revierte. `BackofficeStaffDto.emailVerified = false` se muestra como «Invitación pendiente».
 - **RN-BO-003 (Embudo)**: `pendingUsers` = administradores con correo sin verificar; `pendingStores` = locales pendientes de revisión; `approvedStoresLast30Days` y `rejectedStoresTotal` miden el resultado de la revisión.
 - **RN-BO-005 (Alta de usuarios de local)**: el `SUPER_ADMIN` puede crear usuarios `ADMINISTRATOR`, `SUPERVISOR` o `SELLER` en un local existente. El local y el correo son obligatorios, aplica el tope de usuarios del plan y la cuenta nace verificada, igual que la que crea el administrador del local.
+- **RN-BO-006 (Documento de identidad)**: opcional. Tipo (`CC`, `CE`, `TI`, `PA`, `PPT`, `NIT`) y número (3 a 20 letras, números o guiones) van juntos; no es único. El directorio permite buscar por número.
 
 ## API Endpoints
 **Staff** (`/api/v1/backoffice/staff`)

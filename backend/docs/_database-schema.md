@@ -57,7 +57,7 @@ erDiagram
 
 | Módulo | Tabla | Migración | Notas |
 |---|---|---|---|
-| users / auth | `users` | V1, V3 (`store_id`), V7 (`email_verified`), V28 (`avatar_url`) | `store_id` nulo solo para `SUPER_ADMIN` |
+| users / auth | `users` | V1, V3 (`store_id`), V7 (`email_verified`), V28 (`avatar_url`), V62 (`document_type`, `document_number`) | `store_id` nulo solo para `SUPER_ADMIN` |
 | auth | `refresh_tokens` | V4 | Hash SHA-256, `family_id`, rotación |
 | auth | `email_verification_tokens` | V7 | Hash del token, `used_at`, expira |
 | categories | `categories` | V1 | **Global** (sin `store_id`) |

@@ -71,3 +71,13 @@ describe('createSaleApi', () => {
     });
   });
 });
+
+it('sends the total on screen, the discount and the two payments', async () => {
+  const fetchMock = vi.fn(async () => jsonResponse(201, { id: 4 }));
+  vi.stubGlobal('fetch', fetchMock);
+  const payments = [{ paymentMethod: 'CASH', amount: 4000 }, { paymentMethod: 'NEQUI', amount: 5000 }];
+
+  await createSaleApi({ items: [{ productId: 1, quantity: 1 }], cashReceived: 4000, totalAmount: 9000, discountAmount: 1000, payments }, 'key-4');
+
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ totalAmount: 9000, discountAmount: 1000, payments });
+});

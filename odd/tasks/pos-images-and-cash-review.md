@@ -18,14 +18,19 @@ High risk: 1 (migration), 3 (new API endpoint).
 ## Log
 - L1: "necesito que hagas unas pruebas o ponte en el rol ... vendedor ... Haya una opción que el administrador pueda activar ... revisemos unos aspectos de venta y la caja".
 - L2: Backend suite 1863 tests, 0 failures, 1 skipped. Frontend 458 tests, lint clean.
+- L3: "sí, corrige los tres puntos críticos y revisa los molestos para trabajarlos también".
 
-## Open findings (not fixed)
-1. POS loads only the first 20 customers, unsorted, and preselects the first one, which may not be "Cliente General".
-2. The sale retry key survives a failed attempt even if the ticket changes: the server returns the earlier sale (reproduced: second request with 3 units returned the 1-unit sale).
-3. The server records its own total even if the ticket showed another one (reproduced: 5000 shown, 1000 recorded).
-4. Search by name + Enter reports "Código no encontrado" and clears the search.
-5. The cart is lost on reload.
-6. Closing the drawer shows the expected cash before counting.
-7. Missing for a cashier: discounts, split payment, hold a ticket, typed quantity, manual cash in/out.
-8. On narrow cards the category badge overlaps the stock badge.
+## Fixes after the review
+| ID | Finding | Status | Evidence |
+|----|---------|--------|----------|
+| F1 | Wrong preselected customer, only one page of customers | done | general customer preselected, search box |
+| F2 | Retry with a changed ticket returned the earlier sale | done | 86743c4, `409 SaleAlreadyRegistered` |
+| F3 | Total different from the one on screen | done | 86743c4, `409 PriceChanged`, ticket reprices |
+| F4 | Name + Enter, cart lost on reload, typed quantity, held tickets, badge overlap | done | frontend commit |
+
+Checks: backend suite exit 0; frontend 467 tests, lint clean.
+
+## Waiting for a decision
+- Blind cash count (the expected cash also shows on "Mi caja" and on the POS bar).
+- Discounts, split payment, manual cash in/out (phase 2 of `cashregister`).
 

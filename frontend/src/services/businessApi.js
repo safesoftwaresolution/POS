@@ -21,6 +21,11 @@ export async function switchStoreApi(storeId) {
   });
 }
 
+// Datos de la sucursal principal con los que arranca el formulario de una sucursal nueva.
+export async function getBranchDefaultsApi() {
+  return fetchApi('/business/branches/defaults');
+}
+
 // Crea una sucursal nueva; queda pendiente de revisión de la plataforma.
 export async function createBranchApi(payload) {
   return fetchApi('/business/branches', {

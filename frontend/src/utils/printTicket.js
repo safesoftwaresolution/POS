@@ -11,10 +11,12 @@ export function saleToTicket(sale) {
     number: sale.invoiceNumber || `#${sale.id}`,
     createdAt: sale.createdAt,
     customerName: sale.customerName || 'Cliente General',
+    seller: sale.sellerUsername || '',
     items: (sale.items || []).map((i) => ({ name: i.productName, quantity: i.quantity, unitPrice: i.unitPrice })),
     discount: Number(sale.discountAmount) || 0,
     total: sale.totalAmount,
     payments,
+    received: Number(sale.cashReceived) || 0,
     change: Number(sale.cashChange) || 0,
     onCredit: sale.paymentMethod === 'CREDIT',
   };
@@ -31,39 +33,53 @@ const TICKET_CSS = `
 @page{size:80mm auto;margin:0}
 *{box-sizing:border-box}
 body{font:13px/1.35 "Courier New",monospace;color:#000;width:80mm;margin:0;padding:4mm 4mm 8mm}
-h1{font-size:16px;text-align:center;margin:0 0 4px}
-h2{font-size:14px;text-align:center;margin:6px 0 4px}
+h1{font-size:17px;text-align:center;margin:0 0 3px;text-transform:uppercase}
+h2{font-size:14px;text-align:center;margin:0 0 4px;text-transform:uppercase}
 table{width:100%;border-collapse:collapse}
-td{padding:2px 0;vertical-align:top}
+td{padding:1.5px 0;vertical-align:top}
 .r{text-align:right;white-space:nowrap;padding-left:6px}
 .c{text-align:center}
+.s{font-size:12px}
 .logo{display:block;margin:0 auto 6px;max-width:50mm;max-height:22mm;filter:grayscale(1) contrast(1.6)}
-.total td{font-size:15px;font-weight:bold;padding-top:4px}
+.total td{font-size:16px;font-weight:bold;padding:4px 0}
+.sec{font-weight:bold;text-align:center;margin:2px 0 4px}
+.item td:first-child{font-weight:bold}
 .thanks{text-align:center;margin-top:8px}
 hr{border:0;border-top:1px dashed #000;margin:6px 0}`;
 
-/** Arma el HTML del tiquete. `store` es la identidad del local ({ businessName, taxId, logoUrl }); las líneas sin dato se omiten. */
+/** Arma el HTML del tiquete. `store` es la identidad del local ({ businessName, taxId, address, phone, logoUrl }); las líneas sin dato se omiten. */
 export function buildTicketHtml(sale, store) {
-  const rows = (sale.items || [])
-    .map((i) => `<tr><td>${escapeHtml(i.quantity)} x ${escapeHtml(i.name)}</td><td class="r">${money(i.quantity * i.unitPrice)}</td></tr>`)
+  const row = (label, value, cls = '') => `<tr class="${cls}"><td>${escapeHtml(label)}</td><td class="r">${value}</td></tr>`;
+  const items = (sale.items || [])
+    .map((i) => `<tr class="item"><td colspan="2">${escapeHtml(i.name)}</td></tr>`
+      + `<tr class="s"><td>${escapeHtml(i.quantity)} x ${money(i.unitPrice)}</td><td class="r">${money(i.quantity * i.unitPrice)}</td></tr>`)
     .join('');
-  const change = sale.change > 0 ? `<tr><td>Cambio</td><td class="r">${money(sale.change)}</td></tr>` : '';
-  const credit = sale.onCredit ? '<tr><td colspan="2">Venta a fiado</td></tr>' : '';
-  const discount = sale.discount > 0 ? `<tr><td>Descuento</td><td class="r">-${money(sale.discount)}</td></tr>` : '';
-  const payments = (sale.payments || [])
-    .map((p) => `<tr><td>${escapeHtml(p.label)}</td><td class="r">${money(p.amount)}</td></tr>`).join('');
+  const discount = Number(sale.discount) || 0;
+  const subtotal = discount > 0 ? row('Subtotal', money(Number(sale.total) + discount)) + row('Descuento', `-${money(discount)}`) : '';
+  const payments = (sale.payments || []).map((p) => row(p.label, money(p.amount))).join('');
+  const received = sale.received > 0 ? row('Efectivo recibido', money(sale.received)) : '';
+  const change = sale.change > 0 ? row('Cambio', money(sale.change)) : '';
+  const credit = sale.onCredit ? '<tr><td colspan="2" class="c"><b>VENTA A FIADO</b></td></tr>' : '';
   const header = [
     store?.logoUrl && `<img class="logo" src="${escapeHtml(store.logoUrl)}" alt="">`,
     store?.businessName && `<h1>${escapeHtml(store.businessName)}</h1>`,
     store?.taxId && `<div class="c">NIT: ${escapeHtml(store.taxId)}</div>`,
+    store?.address && `<div class="c s">${escapeHtml(store.address)}</div>`,
+    store?.phone && `<div class="c s">Tel: ${escapeHtml(store.phone)}</div>`,
   ].filter(Boolean).join('');
-  const date = sale.createdAt ? `<div>Fecha: ${escapeHtml(formatDateTimeFull(sale.createdAt))}</div>` : '';
+  const info = [
+    row('Factura', `<b>${escapeHtml(sale.number)}</b>`),
+    sale.createdAt && row('Fecha', escapeHtml(formatDateTimeFull(sale.createdAt))),
+    sale.seller && row('Vendedor', escapeHtml(sale.seller)),
+    row('Cliente', escapeHtml(sale.customerName)),
+  ].filter(Boolean).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Tiquete ${escapeHtml(sale.number)}</title>
 <style>${TICKET_CSS}</style></head>
-<body>${header}<h2>Venta ${escapeHtml(sale.number)}</h2>${date}<div>Cliente: ${escapeHtml(sale.customerName)}</div><hr>
-<table>${rows}</table><hr>
-<table>${discount}<tr class="total"><td>Total</td><td class="r">${money(sale.total)}</td></tr>${payments}${change}${credit}</table>
-<div class="thanks">¡Gracias por su compra!</div>
+<body>${header}<hr><h2>Tiquete de venta</h2><table>${info}</table><hr>
+<div class="sec">DETALLE</div><table>${items}</table><hr>
+<table>${subtotal}${row('TOTAL', money(sale.total), 'total')}</table><hr>
+<div class="sec">FORMA DE PAGO</div><table>${payments}${received}${change}${credit}</table>
+<hr><div class="thanks">¡Gracias por su compra!</div>
 </body></html>`;
 }
 

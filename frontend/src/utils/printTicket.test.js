@@ -23,15 +23,15 @@ const print = (sale, store) => {
 describe('saleToTicket', () => {
   const HISTORY_SALE = {
     id: 9, invoiceNumber: 'FAC-9', createdAt: '2026-03-15T10:30:00', customerName: null, totalAmount: 8000,
-    cashChange: 2000, discountAmount: 500, paymentMethod: 'CASH',
+    cashChange: 2000, cashReceived: 10000, sellerUsername: 'maria', discountAmount: 500, paymentMethod: 'CASH',
     items: [{ productName: 'Arroz', quantity: 2, unitPrice: 4250 }],
   };
 
   it('maps a history sale to the ticket shape', () => {
     expect(saleToTicket(HISTORY_SALE)).toEqual({
-      number: 'FAC-9', createdAt: '2026-03-15T10:30:00', customerName: 'Cliente General',
+      number: 'FAC-9', createdAt: '2026-03-15T10:30:00', customerName: 'Cliente General', seller: 'maria',
       items: [{ name: 'Arroz', quantity: 2, unitPrice: 4250 }], discount: 500, total: 8000,
-      payments: [{ label: 'Efectivo', amount: 8000 }], change: 2000, onCredit: false,
+      payments: [{ label: 'Efectivo', amount: 8000 }], received: 10000, change: 2000, onCredit: false,
     });
   });
 
@@ -87,10 +87,24 @@ describe('printSaleTicket', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('prints the store contact data, the seller and the payment detail', () => {
+    const html = print(
+      { ...SALE, seller: 'maria', total: 9500, discount: 500, received: 10000, change: 500,
+        items: [{ name: 'Arroz', quantity: 2, unitPrice: 5000 }], payments: [{ label: 'Efectivo', amount: 9500 }] },
+      { businessName: 'Tienda', address: 'Calle 1 # 2-3', phone: '3001112233' },
+    );
+    for (const text of ['Calle 1 # 2-3', 'Tel: 3001112233', 'Vendedor', 'maria', 'Arroz', 'Subtotal', 'Descuento',
+      'Efectivo recibido', 'Cambio', 'FORMA DE PAGO']) {
+      expect(html).toContain(text);
+    }
+  });
+
   it('omits the lines it has no data for', () => {
     const html = print({ ...SALE, createdAt: undefined }, null);
     expect(html).not.toContain('NIT');
     expect(html).not.toContain('Fecha');
-    expect(html).toContain('Venta FAC-1');
+    expect(html).toContain('FAC-1');
+    expect(html).not.toContain('Vendedor');
+    expect(html).not.toContain('Tel:');
   });
 });

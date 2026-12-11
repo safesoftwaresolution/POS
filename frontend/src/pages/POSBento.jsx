@@ -467,6 +467,8 @@ export default function POSBento() {
         label: paymentMethods.find((m) => m.code === p.paymentMethod)?.label ?? p.paymentMethod, amount: p.amount,
       })),
       onCredit: paymentIsCredit,
+      seller: user?.fullName || user?.username || '',
+      received: cashDue > 0 ? cashNumber : 0,
       customerName: selectedCustomer?.fullName || selectedCustomer?.name || 'Consumidor final',
       customerEmail: selectedCustomer?.email || '',
       dianRequested: electronic,

@@ -36,6 +36,11 @@ public class SettingsServiceImpl implements SettingsFacade {
         return settingsMapper.toDto(setting);
     }
 
+    @Override
+    public Optional<SettingsDto> findSettings(Long storeId) {
+        return settingsRepository.findById(storeId).map(settingsMapper::toDto);
+    }
+
     /**
      * Un local recien creado (auto-registro) todavia no tiene fila en 'settings' (nadie la
      * siembra en el flujo de onboarding). En vez de fallar con 404 en la primera consulta, se

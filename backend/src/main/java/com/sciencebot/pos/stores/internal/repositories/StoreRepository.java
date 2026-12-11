@@ -20,6 +20,11 @@ public interface StoreRepository extends JpaRepository<StoreEntity, Long> {
     long countByEmailVerifiedTrue();
     boolean existsByEmail(String email);
 
+    /** Whether a store that does not belong to the business already uses the email. */
+    @Query("SELECT COUNT(s) > 0 FROM StoreEntity s WHERE s.email = :email "
+            + "AND (s.businessId IS NULL OR s.businessId <> :businessId)")
+    boolean existsByEmailOutsideBusiness(@Param("email") String email, @Param("businessId") Long businessId);
+
     /** Solo el estado, sin cargar la entidad: se consulta en cada petición autenticada. */
     @Query("SELECT s.status FROM StoreEntity s WHERE s.id = :id")
     java.util.Optional<String> findStatusById(@Param("id") Long id);

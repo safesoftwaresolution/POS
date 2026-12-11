@@ -32,6 +32,9 @@ public interface BusinessFacade {
      * respects the branch limit, inherits the main store's category when none is given, and in
      * SHARED_TAX_ID mode takes the tax id from the main store.
      */
+    /** The main store's data the owner's new branch form starts with. */
+    BranchDefaultsDto branchDefaults(String ownerUsername);
+
     BranchDto createBranch(String ownerUsername, com.sciencebot.pos.stores.CreateStoreCommand command);
 
     /** Dissolves the business: every store becomes standalone again and the business is deleted (audited). */

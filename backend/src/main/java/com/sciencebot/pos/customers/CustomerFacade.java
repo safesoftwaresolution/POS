@@ -8,6 +8,11 @@ public interface CustomerFacade {
     Optional<CustomerDto> getById(Long id);
     Optional<CustomerDto> getByIdentification(String identification);
     CustomerDto createCustomer(CreateCustomerCommand command);
+    /**
+     * The store's customer with that identification, creating it if missing. Safe when several requests ask at once
+     * (the first sales of a new store): the insert commits on its own and the losers read the winner's row.
+     */
+    CustomerDto getOrCreateCustomer(CreateCustomerCommand command);
     CustomerDto updateCustomer(Long id, UpdateCustomerCommand command);
     void deleteCustomer(Long id);
     Page<CustomerDto> searchCustomers(String search, Pageable pageable);

@@ -205,6 +205,48 @@ class CashRegisterSalesIntegrationTest {
         assertThrows(CashSessionRequiredException.class, () -> sell(1, "CASH"));
     }
 
+    /** Several cashiers, each with their own drawer, selling the same product and closing while the others still sell. */
+    @Test
+    void severalCashiersSellingAtOnceKeepSeparateDrawersAndExactStock() throws Exception {
+        requireSessions();
+        int cashiers = 6;
+        int salesEach = 15;
+        List<String> users = java.util.stream.IntStream.range(0, cashiers)
+                .mapToObj(i -> createUser("caja" + i, "SELLER")).toList();
+        ExecutorService pool = Executors.newFixedThreadPool(cashiers);
+        var start = new java.util.concurrent.CountDownLatch(1);
+
+        List<Future<CashSessionDto>> results = users.stream().map(user -> pool.submit(() -> {
+            TenantContext.setStoreId(storeId);
+            loginAs(user, "SELLER");
+            try {
+                start.await();
+                CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("1000")));
+                for (int i = 0; i < salesEach; i++) {
+                    sell(1, "CASH");
+                }
+                BigDecimal expected = new BigDecimal("1000").add(PRICE.multiply(BigDecimal.valueOf(salesEach)));
+                return cashRegister.close(open.id(), new CloseCashSessionCommand(expected, null));
+            } finally {
+                SecurityContextHolder.clearContext();
+                TenantContext.clear();
+            }
+        })).toList();
+        start.countDown();
+
+        for (Future<CashSessionDto> result : results) {
+            CashSessionDto closed = result.get(60, TimeUnit.SECONDS);
+            assertEquals(salesEach, closed.salesCount());
+            assertTrue(same("46000", closed.expectedCash()));
+            assertTrue(same("0", closed.difference()));
+        }
+        pool.shutdown();
+        assertEquals(1000 - cashiers * salesEach,
+                jdbc.queryForObject("select quantity_available from products where id = ?", Integer.class, productId));
+        assertEquals(cashiers * salesEach, jdbc.queryForObject(
+                "select count(distinct invoice_number) from sales where store_id = ?", Integer.class, storeId));
+    }
+
     @Test
     void closingWhileSalesKeepComingNeverLosesASaleFromTheFrozenCash() throws Exception {
         requireSessions();

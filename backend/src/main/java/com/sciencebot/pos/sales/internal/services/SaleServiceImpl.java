@@ -131,9 +131,8 @@ public class SaleServiceImpl implements SaleFacade {
         if (customerId == null) {
             // El Cliente General es por local: si este local aun no tiene uno (p. ej. recien
             // se registro), se crea automaticamente en lugar de fallar la venta.
-            CustomerDto generalCustomer = customerFacade.getByIdentification(GENERAL_CUSTOMER_IDENTIFICATION)
-                    .orElseGet(() -> customerFacade.createCustomer(new CreateCustomerCommand(
-                            "Cliente General", GENERAL_CUSTOMER_IDENTIFICATION, null, null, null)));
+            CustomerDto generalCustomer = customerFacade.getOrCreateCustomer(new CreateCustomerCommand(
+                    "Cliente General", GENERAL_CUSTOMER_IDENTIFICATION, null, null, null));
             resolvedCustomerId = generalCustomer.id();
         } else {
             final Long lookupId = customerId;

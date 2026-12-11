@@ -419,6 +419,50 @@ class UserServiceImplTest {
     }
 
     @Test
+    void deleteUser_ReleasesUsernameAndEmailButKeepsTheRow() {
+        User target = new User();
+        target.setId(7L);
+        target.setUsername("cajero1");
+        target.setEmail("cajero@x.com");
+        target.setRole("SELLER");
+        target.setActive(true);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(target));
+        loginAs("admin1");
+
+        userService.deleteUser(7L);
+
+        assertFalse(target.isActive());
+        assertEquals("cajero1~del7", target.getUsername());
+        assertNull(target.getEmail());
+        verify(userRepository).save(target);
+        verify(userRepository, never()).delete(any(User.class));
+    }
+
+    @Test
+    void deleteUser_KeepsTheReleasedUsernameWithinTheColumnLimit() {
+        User target = new User();
+        target.setId(12345L);
+        target.setUsername("x".repeat(50));
+        target.setRole("SELLER");
+        target.setActive(true);
+        when(userRepository.findById(12345L)).thenReturn(Optional.of(target));
+        loginAs("admin1");
+
+        userService.deleteUser(12345L);
+
+        assertEquals(50, target.getUsername().length());
+        assertTrue(target.getUsername().endsWith("~del12345"));
+    }
+
+    private void loginAs(String username) {
+        Authentication auth = mock(Authentication.class);
+        when(auth.getName()).thenReturn(username);
+        SecurityContext context = mock(SecurityContext.class);
+        when(context.getAuthentication()).thenReturn(auth);
+        SecurityContextHolder.setContext(context);
+    }
+
+    @Test
     void changePassword_Self_Success() {
         User user = new User();
         user.setId(1L);

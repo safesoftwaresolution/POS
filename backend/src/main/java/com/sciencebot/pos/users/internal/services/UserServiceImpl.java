@@ -49,6 +49,9 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
     private static final Pattern DOCUMENT_NUMBER = Pattern.compile("[A-Za-z0-9-]{3,20}");
 
     /** Raíz de las fotos de perfil en R2; distinta de imagenes-productos/ para que la limpieza de huérfanas no las toque. */
+    /** Appended (with the id) to the username of a deleted user so the original one can be registered again. */
+    private static final String DELETED_SUFFIX = "~del";
+    private static final int MAX_USERNAME_LENGTH = 50;
     private static final String AVATAR_ROOT = "imagenes-avatares/";
     private static final long AVATAR_MAX_BYTES = 512 * 1024;
     private static final int AVATAR_MAX_PX = 512;
@@ -247,6 +250,12 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
             }
         }
 
+        // The row stays (sales and audit point to it) but its identity is released: both columns are unique across
+        // the whole platform, so without this the username and email could never be used again.
+        String suffix = DELETED_SUFFIX + user.getId();
+        String base = user.getUsername();
+        user.setUsername(base.substring(0, Math.min(base.length(), MAX_USERNAME_LENGTH - suffix.length())) + suffix);
+        user.setEmail(null);
         user.setActive(false);
         userRepository.save(user);
     }

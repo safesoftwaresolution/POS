@@ -56,6 +56,7 @@ Cada local tiene un plan (módulo `stores`, tabla `plans`) que limita sus usuari
 - **Prioridad**: Media
 - **Criterios de Aceptación**:
   - Siempre es borrado lógico (`active = false`). No aparece en listados activos.
+  - Libera la identidad: el `username` pasa a `<username>~del<id>` (recortado a 50 caracteres) y el `email` a `NULL`, porque ambos son únicos en toda la plataforma. Así el usuario y el correo originales se pueden registrar de nuevo; la fila se conserva porque ventas y auditoría la referencian. Desactivar (`PATCH /{id}/status`) no cambia ninguno de los dos.
   - **Limitación**: el listado solo devuelve activos, así que un usuario desactivado no se puede ver ni reactivar desde la API.
 
 ### RF-USER-005 — Restablecer Contraseña

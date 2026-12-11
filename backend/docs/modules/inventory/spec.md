@@ -15,7 +15,7 @@
 - **Concurrencia**: el stock cambia con `ProductFacade.adjustStock`, un único `UPDATE … SET quantity_available = quantity_available + :delta WHERE … AND quantity_available + :delta >= 0` acotado al local de la sesión. La fila queda bloqueada hasta el commit: dos movimientos concurrentes sobre el mismo producto se serializan, no hay lost-update ni sobreventa y el stock nunca es negativo (si el UPDATE no afecta filas: 404 si el producto no es del local, 400 si faltaría stock). `previous_stock`/`new_stock` del kardex salen de la BD, no de la lectura inicial. (Antes este spec y el README afirmaban un bloqueo que no existía; el primer arreglo con `SELECT … FOR UPDATE` tampoco bastaba porque la venta ya tenía el producto cargado. Cubierto por `StockConcurrencyTest`.)
 
 ### RN-INV-003 — Alerta de Stock Bajo
-- Cuando un movimiento hace que el stock **cruce** el mínimo hacia abajo (antes estaba por encima de `min_stock` y ahora está igual o por debajo), `LowStockAlertNotifier` publica una notificación `LOW_STOCK` en la app y envía un correo a los `ADMINISTRATOR` y `SUPERVISOR` activos del local. Se avisa una sola vez, no en cada movimiento posterior.
+- Cuando un movimiento hace que el stock **cruce** el mínimo hacia abajo (antes estaba por encima de `min_stock` y ahora está igual o por debajo), `LowStockAlertNotifier` publica una notificación `LOW_STOCK` en la app y envía un correo a los `ADMINISTRATOR` y `SUPERVISOR` activos del local. Se avisa una sola vez, no en cada movimiento posterior. El mínimo se cambia desde la tabla de Stock (`PATCH /api/v1/products/{id}/min-stock`, RF-PROD-006).
 
 ## Requerimientos Funcionales
 

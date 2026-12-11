@@ -63,7 +63,7 @@ public class SettingsController {
     })
     public ResponseEntity<BrandingDto> getBranding() {
         SettingsDto settings = settingsFacade.getSettings();
-        return ResponseEntity.ok(new BrandingDto(settings.businessName(), settings.logoUrl(), settings.taxId()));
+        return ResponseEntity.ok(BrandingDto.of(settings));
     }
 
     @GetMapping("/pos")

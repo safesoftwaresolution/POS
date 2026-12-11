@@ -17,14 +17,14 @@ public class CashRegisterReadDao {
 
     /** What a session has moved so far. */
     public record LiveTotals(BigDecimal cashSales, BigDecimal cashPayments, BigDecimal cashRefunds, long salesCount,
-                             Map<String, BigDecimal> byMethod) {
+                             Map<String, BigDecimal> byMethod, BigDecimal cashIn, BigDecimal cashOut) {
         public static LiveTotals empty() {
-            return new LiveTotals(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0, new LinkedHashMap<>());
+            return new LiveTotals(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0, new LinkedHashMap<>(), BigDecimal.ZERO, BigDecimal.ZERO);
         }
 
-        /** Opening float + cash sales + cash credit payments - cash refunds. */
+        /** Opening float + cash sales + cash credit payments - cash refunds + money put in - money taken out. */
         public BigDecimal expectedCash(BigDecimal openingFloat) {
-            return openingFloat.add(cashSales).add(cashPayments).subtract(cashRefunds);
+            return openingFloat.add(cashSales).add(cashPayments).subtract(cashRefunds).add(cashIn).subtract(cashOut);
         }
     }
 
@@ -129,11 +129,21 @@ public class CashRegisterReadDao {
                 """).param("ids", sessionIds)
                 .query((rs, i) -> refunds.put(rs.getLong("sid"), rs.getBigDecimal("total"))).list();
 
+        Map<Long, BigDecimal> moneyIn = new HashMap<>();
+        Map<Long, BigDecimal> moneyOut = new HashMap<>();
+        jdbc.sql("""
+                SELECT session_id AS sid, type, COALESCE(SUM(amount), 0) AS total
+                FROM cash_movements WHERE session_id IN (:ids) GROUP BY session_id, type
+                """).param("ids", sessionIds)
+                .query((rs, i) -> ("IN".equals(rs.getString("type")) ? moneyIn : moneyOut)
+                        .put(rs.getLong("sid"), rs.getBigDecimal("total"))).list();
+
         for (Long id : sessionIds) {
             Map<String, BigDecimal> methods = byMethod.getOrDefault(id, new LinkedHashMap<>());
             result.put(id, new LiveTotals(methods.getOrDefault("CASH", BigDecimal.ZERO),
                     payments.getOrDefault(id, BigDecimal.ZERO), refunds.getOrDefault(id, BigDecimal.ZERO),
-                    counts.getOrDefault(id, 0L), methods));
+                    counts.getOrDefault(id, 0L), methods,
+                    moneyIn.getOrDefault(id, BigDecimal.ZERO), moneyOut.getOrDefault(id, BigDecimal.ZERO)));
         }
         return result;
     }

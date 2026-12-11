@@ -12,6 +12,7 @@ import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.sales.*;
 import com.sciencebot.pos.users.CreateUserCommand;
 import com.sciencebot.pos.users.UserFacade;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,6 +81,7 @@ class CashRegisterSalesIntegrationTest {
         jdbc.update("delete from credit_accounts where store_id = ?", storeId);
         jdbc.update("delete from sale_items where sale_id in (select id from sales where store_id = ?)", storeId);
         jdbc.update("delete from sales where store_id = ?", storeId);
+        jdbc.update("delete from cash_movements where store_id = ?", storeId);
         jdbc.update("delete from cash_session_totals where session_id in (select id from cash_sessions where store_id = ?)", storeId);
         jdbc.update("delete from cash_sessions where store_id = ?", storeId);
         jdbc.update("delete from cash_register_settings where store_id = ?", storeId);
@@ -120,6 +122,51 @@ class CashRegisterSalesIntegrationTest {
 
     private static boolean same(String expected, BigDecimal actual) {
         return new BigDecimal(expected).compareTo(actual) == 0;
+    }
+
+    @Test
+    void cashPutInAndTakenOutOfTheDrawerMovesTheExpectedCash() {
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("10000")));
+        sell(2, "CASH");
+
+        cashRegister.addMovement(new CashMovementCommand(CashMovementType.OUT, new BigDecimal("4000"), "Domicilio"));
+        CashSessionDto live = cashRegister.addMovement(
+                new CashMovementCommand(CashMovementType.IN, new BigDecimal("1000"), " Sencillo "));
+
+        assertTrue(same("13000", live.expectedCash()));
+        assertTrue(same("1000", live.cashIn()));
+        assertTrue(same("4000", live.cashOut()));
+        assertEquals(List.of("Sencillo", "Domicilio"),
+                cashRegister.movements(open.id()).stream().map(CashMovementDto::reason).toList());
+        CashSessionDto closed = cashRegister.close(open.id(), new CloseCashSessionCommand(new BigDecimal("13000"), null));
+        assertTrue(same("0", closed.difference()));
+        assertTrue(same("4000", closed.cashOut()));
+    }
+
+    @Test
+    void aMovementNeedsAnOpenDrawerAReasonAndMoneyThatIsThere() {
+        loginAs(ana, "SELLER");
+        var out = new CashMovementCommand(CashMovementType.OUT, new BigDecimal("5000"), "Domicilio");
+        assertThrows(CashSessionRequiredException.class, () -> cashRegister.addMovement(out));
+
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("2000")));
+        assertThrows(IllegalArgumentException.class, () -> cashRegister.addMovement(out));
+        assertThrows(IllegalArgumentException.class, () -> cashRegister.addMovement(
+                new CashMovementCommand(CashMovementType.IN, new BigDecimal("5000"), "  ")));
+        assertThrows(IllegalArgumentException.class, () -> cashRegister.addMovement(
+                new CashMovementCommand(CashMovementType.IN, BigDecimal.ZERO, "Nada")));
+        assertTrue(cashRegister.movements(open.id()).isEmpty());
+    }
+
+    @Test
+    void anotherSellerCannotReadTheMovementsOfADrawer() {
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(BigDecimal.ZERO));
+        String other = createUser("beto", "SELLER");
+        loginAs(other, "SELLER");
+
+        assertThrows(EntityNotFoundException.class, () -> cashRegister.movements(open.id()));
     }
 
     @Test

@@ -21,6 +21,12 @@ public interface CashRegisterFacade {
 
     CashSessionDto getById(Long sessionId);
 
+    /** Records money put into or taken out of the caller's open drawer and returns it with the new totals. */
+    CashSessionDto addMovement(CashMovementCommand command);
+
+    /** Movements of a session, newest first; same visibility as {@link #getById}. */
+    java.util.List<CashMovementDto> movements(Long sessionId);
+
     /** A SELLER only sees their own sessions; any other role sees the whole store. */
     Page<CashSessionDto> list(LocalDateTime from, LocalDateTime to, Long userId, CashSessionStatus status, Pageable pageable);
 

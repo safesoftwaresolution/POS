@@ -24,6 +24,8 @@ public record CashSessionDto(
         @Schema(description = "Turno abierto hace más tiempo del permitido: hay que cerrarlo") boolean stale,
         @Schema(description = "Total vendido por método de pago (fiado incluido, aunque no sea efectivo)")
         Map<String, BigDecimal> totalByPaymentMethod,
-        @Schema(description = "Cantidad de ventas del turno") long salesCount
+        @Schema(description = "Cantidad de ventas del turno") long salesCount,
+        BigDecimal cashIn,
+        BigDecimal cashOut
 ) {
 }

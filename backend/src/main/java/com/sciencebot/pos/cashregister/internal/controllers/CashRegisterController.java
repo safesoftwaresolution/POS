@@ -1,5 +1,7 @@
 package com.sciencebot.pos.cashregister.internal.controllers;
 
+import com.sciencebot.pos.cashregister.CashMovementCommand;
+import com.sciencebot.pos.cashregister.CashMovementDto;
 import com.sciencebot.pos.cashregister.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +42,18 @@ class CashRegisterController {
     @Operation(summary = "Mi caja abierta, con lo que va en este momento")
     ResponseEntity<CashSessionDto> current() {
         return cashRegister.current().map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/current/movements")
+    @PreAuthorize(ALL_ROLES)
+    ResponseEntity<CashSessionDto> addMovement(@RequestBody CashMovementCommand command) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(cashRegister.addMovement(command));
+    }
+
+    @GetMapping("/{id}/movements")
+    @PreAuthorize(ALL_ROLES)
+    java.util.List<CashMovementDto> movements(@PathVariable Long id) {
+        return cashRegister.movements(id);
     }
 
     @PostMapping("/{id}/close")

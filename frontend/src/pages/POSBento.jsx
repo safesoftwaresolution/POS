@@ -4,6 +4,8 @@ import { getPosCatalogApi } from '../services/productsApi';
 import { getServicesApi } from '../services/servicesApi';
 import { getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
+import { getCashAccessApi, getCurrentCashSessionApi } from '../services/cashRegisterApi';
+import OpenCashModal from '../components/cash/OpenCashModal';
 import { getBillingSummaryApi, getSaleInvoiceApi } from '../services/billingApi';
 import { getPosSettingsApi } from '../services/settingsApi';
 import CheckoutModal, { SaleResultModal } from '../components/pos/CheckoutModal';
@@ -130,6 +132,9 @@ export default function POSBento() {
   const [discountPercent, setDiscountPercent] = useState('');
   const [split, setSplit] = useState(null);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  // Cobro detenido porque no hay caja abierta: { electronic, required }. `cashBarKey` refresca la franja al abrirla.
+  const [cashGate, setCashGate] = useState(null);
+  const [cashBarKey, setCashBarKey] = useState(0);
   const [cashTendered, setCashTendered] = useState('');
   const [saleCompleted, setSaleCompleted] = useState(null);
   const [showMobileCart, setShowMobileCart] = useState(false);
@@ -379,10 +384,26 @@ export default function POSBento() {
 
   // `electronic` decide si se pide factura electrónica: el cobro normal usa lo que eligió el cajero en el cobro;
   // la confirmación del asistente pasa `false` (una factura por voz es una venta normal, sin DIAN).
-  const handleCompleteSale = async ({ electronic = issueDian && dianAvailable } = {}) => {
+  const handleCompleteSale = async ({ electronic = issueDian && dianAvailable, withoutCash = false } = {}) => {
     // Solo la parte en efectivo puede quedarse corta: los demás medios se cobran exactos.
     if (cashNumber < cashDue || !splitValid || hasShortage) return;
     if (isSubmittingSale) return; // Evita reenvíos por doble clic mientras hay uno en curso.
+
+    // Una venta sin caja abierta queda fuera del arqueo: se ofrece abrirla antes de registrar.
+    if (!withoutCash) {
+      setIsSubmittingSale(true);
+      try {
+        if (!(await getCurrentCashSessionApi())) {
+          const { required } = await getCashAccessApi();
+          setCashGate({ electronic, required });
+          return;
+        }
+      } catch {
+        // Si no se puede consultar la caja, se sigue: el servidor rechaza la venta cuando es obligatoria.
+      } finally {
+        setIsSubmittingSale(false);
+      }
+    }
 
     const saleCommand = {
       customerId: selectedCustomer?.id || null,
@@ -488,7 +509,7 @@ export default function POSBento() {
   return (
     <div className="relative lg:absolute lg:inset-0 lg:flex lg:flex-col">
       <ScanToasts toasts={scanToasts} />
-      <CashSessionBar />
+      <CashSessionBar key={cashBarKey} />
 
       {/* Escáner incrustado arriba: queda fijo mientras se desplaza el catálogo y se cierra con la X.
           Con el ticket abierto pasa a mostrarse dentro del ticket (una sola cámara a la vez). */}
@@ -633,6 +654,21 @@ export default function POSBento() {
           payments={payments}
           splitValid={splitValid}
           cashDue={cashDue}
+        />
+      )}
+
+      {cashGate && (
+        <OpenCashModal
+          onClose={() => setCashGate(null)}
+          onOpened={() => {
+            setCashGate(null);
+            setCashBarKey((k) => k + 1);
+            handleCompleteSale({ electronic: cashGate.electronic });
+          }}
+          onSkip={cashGate.required ? undefined : () => {
+            setCashGate(null);
+            handleCompleteSale({ electronic: cashGate.electronic, withoutCash: true });
+          }}
         />
       )}
 

@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Button, Field, Modal, MoneyInput } from '../ui';
 import { openCashSessionApi } from '../../services/cashRegisterApi';
 
-/** Abre la caja del usuario con el efectivo que ya hay en el cajón (puede ser 0). */
-export default function OpenCashModal({ onClose, onOpened }) {
+/** Abre la caja del usuario con el efectivo que ya hay en el cajón (puede ser 0). `onSkip` ofrece vender sin caja. */
+export default function OpenCashModal({ onClose, onOpened, onSkip }) {
   const [openingFloat, setOpeningFloat] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -30,6 +30,7 @@ export default function OpenCashModal({ onClose, onOpened }) {
       footer={(
         <>
           <Button variant="soft" onClick={onClose} disabled={saving}>Cancelar</Button>
+          {onSkip && <Button variant="outline" onClick={onSkip} disabled={saving}>Vender sin caja</Button>}
           <Button type="submit" form="open-cash-form" loading={saving}>Abrir caja</Button>
         </>
       )}

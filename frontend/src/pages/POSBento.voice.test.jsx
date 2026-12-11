@@ -20,6 +20,10 @@ vi.mock('../services/parametersApi', () => ({
 }));
 vi.mock('../services/billingApi', () => ({ getBillingSummaryApi: vi.fn(), getSaleInvoiceApi: vi.fn() }));
 vi.mock('../services/settingsApi', () => ({ getBrandingApi: vi.fn(async () => null), getPosSettingsApi: vi.fn(async () => ({ showProductImages: true })) }));
+vi.mock('../services/cashRegisterApi', () => ({
+  getCurrentCashSessionApi: vi.fn(async () => ({ id: 7 })), getCashAccessApi: vi.fn(async () => ({ required: false })), openCashSessionApi: vi.fn(),
+}));
+vi.mock('../components/pos/CashSessionBar', () => ({ default: () => null }));
 vi.mock('../services/salesApi', () => ({ createSaleApi: vi.fn() }));
 vi.mock('../services/voiceSalesApi', () => ({
   agentTurnApi: vi.fn(), transcribeVoiceApi: vi.fn(), isVoiceSalesDisabled: vi.fn(() => false),

@@ -98,6 +98,9 @@ Base: `/api/v1/cash-sessions`
 - **Query params**: `dateFrom`, `dateTo`
 - **Response 200**: `CashSummaryDto { totalByPaymentMethod, expectedCash, countedCash, netDifference, sessions[] }` (RN-CAJ-007).
 
+### GET /api/v1/cash-sessions/access
+- **Permisos**: Admin, Supervisor, Vendedor. `{ "required": boolean }` de la tienda actual.
+
 ### GET / PUT /api/v1/backoffice/stores/{storeId}/cash-register
 - **Permisos**: solo `SUPER_ADMIN`. `PUT` recibe `{ "required": true }` (el campo es obligatorio: si falta responde 400 y no apaga el requisito por accidente). Responde `{ "required": boolean }`.
 
@@ -131,7 +134,7 @@ Base: `/api/v1/cash-sessions`
 - Lectura de turnos y consolidado: `CashRegisterReadDao` con `JdbcClient` y SQL nativo (patrón de `reports`). El consolidado lista hasta 5000 turnos del rango.
 
 ## Frontend
-- `/cash` la ven los tres roles de venta: "Mi caja" (abrir con fondo inicial, ver lo que va y cerrar con el arqueo), los turnos del período y, para administrador y supervisor, el consolidado; el administrador además conserva el cierre por período de `reports` y puede cerrar turnos ajenos. El POS muestra una franja con el estado de la caja y un botón para abrirla.
+- `/cash` la ven los tres roles de venta: "Mi caja" (abrir con fondo inicial, ver lo que va y cerrar con el arqueo), los turnos del período y, para administrador y supervisor, el consolidado; el administrador además conserva el cierre por período de `reports` y puede cerrar turnos ajenos. El POS muestra una franja con el estado de la caja y un botón para abrirla. Al cobrar sin turno abierto, el POS pide abrirlo antes de registrar la venta; si la tienda no lo exige, ofrece además **Vender sin caja**.
 - `SUPER_ADMIN` activa la caja obligatoria por tienda desde la lista de locales del back office (`CashRegisterModal`).
 - Servicio `services/cashRegisterApi.js`, hook `hooks/useCashSession.js` (sobre `useLoad`) y utilidades con tests en `utils/cashSession.js`.
 

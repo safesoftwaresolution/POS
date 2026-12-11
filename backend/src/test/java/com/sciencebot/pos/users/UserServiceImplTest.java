@@ -21,6 +21,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -117,6 +118,65 @@ class UserServiceImplTest {
         assertTrue(result.active());
         assertEquals(1L, result.storeId());
         verify(userRepository, times(1)).save(any(User.class));
+    }
+
+@Test
+    void createUser_BlankEmail_IsStoredAsNullAndNotCheckedForDuplicates() {
+        when(passwordEncoder.encode("Password123")).thenReturn("enc");
+        when(userRepository.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
+
+        userService.createUser(new CreateUserCommand("Camila", "987654321", "  ", "Password123", "SELLER", 1L));
+
+        verify(userRepository).save(argThat(user -> user.getEmail() == null));
+        verify(userRepository, never()).existsByEmail(any());
+    }
+
+    @Test
+    void updateUser_UserWithoutEmail_CanBeEditedAndStaysWithoutIt() {
+        User user = storedSeller(null);
+
+        userService.updateUser(7L, new UpdateUserCommand("Camila", "", "SELLER"));
+
+        assertNull(user.getEmail());
+        verify(userRepository, never()).existsByEmail(any());
+    }
+
+    @Test
+    void updateUser_EmailCanBeAddedLater() {
+        User user = storedSeller(null);
+
+        userService.updateUser(7L, new UpdateUserCommand("Camila", "camila@tienda.com", "SELLER"));
+
+        assertEquals("camila@tienda.com", user.getEmail());
+        verify(userRepository).existsByEmail("camila@tienda.com");
+    }
+
+    @Test
+    void createUser_SuperAdminWithoutEmail_IsRefused() {
+        CreateUserCommand command = new CreateUserCommand("Root", "root2", null, "Password123", "SUPER_ADMIN", null);
+
+        assertThrows(IllegalArgumentException.class, () -> userService.createUser(command));
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void registerPendingAdmin_WithoutEmail_IsRefused() {
+        RegisterOwnerCommand command = new RegisterOwnerCommand("Ana", "ana", " ", "Password123");
+
+        assertThrows(IllegalArgumentException.class, () -> userService.registerPendingAdmin(command));
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    private User storedSeller(String email) {
+        User user = new User();
+        user.setId(7L);
+        user.setUsername("987654321");
+        user.setEmail(email);
+        user.setRole("SELLER");
+        user.setStoreId(1L);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        return user;
     }
 
     private static final UserQuota BASIC_QUOTA = new UserQuota("BASIC", "Básico", 2);

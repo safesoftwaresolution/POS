@@ -156,20 +156,23 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
             throw new IllegalArgumentException("El campo storeId es obligatorio para roles del POS (ADMINISTRATOR, SUPERVISOR, SELLER).");
         }
 
+        String email = normalizeEmail(command.email());
+        requireEmailForPlatformOperator(effectiveRole, email);
+
         if (userRepository.existsByUsername(command.username())) {
             throw new IllegalArgumentException("El nombre de usuario ya está registrado");
         }
         if (!"SUPER_ADMIN".equals(effectiveRole)) {
             enforceUserQuota(effectiveStoreId);
         }
-        if (userRepository.existsByEmail(command.email())) {
+        if (email != null && userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("El correo electrónico ya está registrado");
         }
 
         User user = new User();
         user.setFullName(command.fullName());
         user.setUsername(command.username());
-        user.setEmail(command.email());
+        user.setEmail(email);
         user.setPassword(passwordEncoder.encode(command.password()));
         user.setRole(effectiveRole);
         user.setActive(true);
@@ -201,7 +204,9 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
             throw new IllegalArgumentException("Un usuario sin local solo puede tener el rol SUPER_ADMIN.");
         }
 
-        if (!user.getEmail().equalsIgnoreCase(command.email()) && userRepository.existsByEmail(command.email())) {
+        String email = normalizeEmail(command.email());
+        requireEmailForPlatformOperator(newRole, email);
+        if (email != null && !email.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("El correo electrónico ya está registrado");
         }
 
@@ -213,7 +218,7 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
         }
 
         user.setFullName(command.fullName());
-        user.setEmail(command.email());
+        user.setEmail(email);
         user.setRole(command.role().toUpperCase());
         if (command.documentType() != null || command.documentNumber() != null) {
             applyDocument(user, command.documentType(), command.documentNumber());
@@ -350,6 +355,9 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
     @Transactional
     public UserDto registerPendingAdmin(RegisterOwnerCommand command) {
         validatePasswordStrength(command.password());
+        if (normalizeEmail(command.email()) == null) {
+            throw new IllegalArgumentException("El correo electrónico es obligatorio.");
+        }
 
         if (userRepository.existsByUsername(command.username())) {
             throw new IllegalArgumentException("El nombre de usuario ya está registrado");
@@ -553,6 +561,18 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
         }
         user.setDocumentType(type);
         user.setDocumentNumber(number);
+    }
+
+    /** A blank email means "no email": it is stored as NULL so it never collides with the unique constraint. */
+    private static String normalizeEmail(String email) {
+        return email == null || email.isBlank() ? null : email.trim();
+    }
+
+    /** Operators are invited and recover their access by email. */
+    private static void requireEmailForPlatformOperator(String role, String email) {
+        if ("SUPER_ADMIN".equals(role) && email == null) {
+            throw new IllegalArgumentException("El correo electrónico es obligatorio para un operador de la plataforma.");
+        }
     }
 
     private void validatePasswordStrength(String password) {

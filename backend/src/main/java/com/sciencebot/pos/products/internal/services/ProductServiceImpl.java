@@ -88,6 +88,29 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
 
     @Override
     @Transactional
+    public int generateMissingBarcodes() {
+        Long storeId = requireCurrentStoreId();
+        List<Product> missing = productRepository.findByStoreIdAndBarcodeIsNullOrderById(storeId);
+        if (missing.isEmpty()) {
+            return 0;
+        }
+        java.util.Set<String> taken = new java.util.HashSet<>(productRepository.findBarcodesWithPrefix(storeId, BarcodeGenerator.PREFIX));
+        taken.addAll(presentations.barcodesWithPrefix(storeId, BarcodeGenerator.PREFIX));
+        long sequence = taken.stream().mapToLong(BarcodeGenerator::sequenceOf).max().orElse(0);
+        for (Product product : missing) {
+            String code;
+            do {
+                code = BarcodeGenerator.build(++sequence);
+            } while (taken.contains(code));
+            taken.add(code);
+            product.setBarcode(code);
+        }
+        productRepository.saveAll(missing);
+        return missing.size();
+    }
+
+    @Override
+    @Transactional
     public ProductDto createProduct(CreateProductCommand command) {
         validateCommand(command.internalCode(), command.purchasePrice(), command.salePrice(), command.categoryId());
         Long storeId = requireCurrentStoreId();

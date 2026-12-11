@@ -12,6 +12,12 @@ public interface ProductFacade {
     ProductDto createProduct(CreateProductCommand command);
     ProductDto updateProduct(Long id, UpdateProductCommand command);
     void changeStatus(Long id, boolean active);
+
+    /**
+     * Gives an in-store EAN-13 barcode to every product of the current store (active or not) that has none, and
+     * returns how many were generated. Products that already have a barcode are never touched.
+     */
+    int generateMissingBarcodes();
     void deleteProduct(Long id);
     Page<ProductDto> searchProducts(String search, Long categoryId, Boolean active, Pageable pageable);
 

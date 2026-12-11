@@ -203,6 +203,18 @@ public class ProductController {
         return ResponseEntity.ok(updated);
     }
 
+    @PostMapping("/barcodes/generate")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR')")
+    @Operation(
+            summary = "Generar códigos de barras faltantes",
+            description = "Asigna un código EAN-13 interno (prefijo 200, único por local) a cada producto del local, "
+                    + "activo o no, que no tenga código de barras. No modifica los que ya tienen. "
+                    + "Responde `{ \"generated\": n }`. Requiere rol **ADMINISTRATOR** o **SUPERVISOR**."
+    )
+    public ResponseEntity<Map<String, Integer>> generateMissingBarcodes() {
+        return ResponseEntity.ok(Map.of("generated", productFacade.generateMissingBarcodes()));
+    }
+
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR')")
     @Operation(

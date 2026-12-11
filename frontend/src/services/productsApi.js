@@ -65,6 +65,11 @@ export async function updateProductApi(id, productData) {
   });
 }
 
+/** Da un código de barras interno a cada producto del local que no tiene uno. Devuelve { generated }. */
+export async function generateMissingBarcodesApi() {
+  return await fetchApi('/products/barcodes/generate', { method: 'POST' });
+}
+
 export async function deleteProductApi(id) {
   return await fetchApi(`/products/${id}`, { method: 'DELETE' });
 }

@@ -437,6 +437,7 @@ export default function POSBento() {
     setSaleCompleted({
       saleId: result?.id,
       number: result?.invoiceNumber || (result?.id ? `#${result.id}` : ''),
+      createdAt: result?.createdAt,
       total,
       items: cart.map(i => ({ name: i.name, quantity: i.quantity, unitPrice: i.price })),
       change: cashDue > 0 ? Math.max(0, change) : 0,

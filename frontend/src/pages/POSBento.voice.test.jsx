@@ -19,7 +19,7 @@ vi.mock('../services/parametersApi', () => ({
   ]),
 }));
 vi.mock('../services/billingApi', () => ({ getBillingSummaryApi: vi.fn(), getSaleInvoiceApi: vi.fn() }));
-vi.mock('../services/settingsApi', () => ({ getPosSettingsApi: vi.fn(async () => ({ showProductImages: true })) }));
+vi.mock('../services/settingsApi', () => ({ getBrandingApi: vi.fn(async () => null), getPosSettingsApi: vi.fn(async () => ({ showProductImages: true })) }));
 vi.mock('../services/salesApi', () => ({ createSaleApi: vi.fn() }));
 vi.mock('../services/voiceSalesApi', () => ({
   agentTurnApi: vi.fn(), transcribeVoiceApi: vi.fn(), isVoiceSalesDisabled: vi.fn(() => false),

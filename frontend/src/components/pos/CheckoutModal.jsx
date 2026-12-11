@@ -35,6 +35,7 @@ import {
 } from '../../services/billingApi';
 import { deliverBlob } from '../../utils/downloadBlob';
 import { printSaleTicket } from '../../utils/printTicket';
+import { getBrandingApi } from '../../services/settingsApi';
 import useModal from '../../hooks/useModal';
 import useLoad from '../../hooks/useLoad';
 import usePermissions from '../../hooks/usePermissions';
@@ -422,6 +423,9 @@ export function SaleResultModal({ sale, onClose }) {
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
 
+  // Se carga antes del clic: pedirlo al imprimir haría que el navegador bloquee la ventana.
+  const { data: store, loading: loadingStore } = useLoad(getBrandingApi, [], { initial: null });
+
   const badge = invoice ? (INVOICE_BADGE[invoice.status] || INVOICE_BADGE.PENDING) : null;
 
   const refreshInvoice = async () => {
@@ -618,11 +622,12 @@ export function SaleResultModal({ sale, onClose }) {
           <button
             type="button"
             onClick={() => {
-              if (!printSaleTicket(sale)) {
+              if (!printSaleTicket(sale, store)) {
                 notify('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes e inténtalo de nuevo.', { title: 'Imprimir tiquete' });
               }
             }}
-            className="w-1/2 py-3 bg-gray-100 dark:bg-line hover:bg-gray-200 dark:hover:bg-line-strong text-ink rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            disabled={loadingStore}
+            className="w-1/2 py-3 disabled:opacity-50 bg-gray-100 dark:bg-line hover:bg-gray-200 dark:hover:bg-line-strong text-ink rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-4 h-4" /> Imprimir tiquete
           </button>

@@ -14,7 +14,7 @@ vi.mock('../services/customersApi', () => ({ getCustomersApi: vi.fn() }));
 vi.mock('../services/categoriesApi', () => ({ getCategoriesApi: vi.fn(async () => []) }));
 vi.mock('../services/parametersApi', () => ({ getParameterValuesApi: vi.fn(async () => []) }));
 vi.mock('../services/billingApi', () => ({ getBillingSummaryApi: vi.fn(async () => null), getSaleInvoiceApi: vi.fn() }));
-vi.mock('../services/settingsApi', () => ({ getPosSettingsApi: vi.fn(async () => ({ showProductImages: false })) }));
+vi.mock('../services/settingsApi', () => ({ getBrandingApi: vi.fn(async () => null), getPosSettingsApi: vi.fn(async () => ({ showProductImages: false })) }));
 vi.mock('../services/salesApi', () => ({ createSaleApi: vi.fn() }));
 vi.mock('../hooks/useModal', () => ({ default: () => ({ notify, confirm: vi.fn() }) }));
 vi.mock('../hooks/useAuth', () => ({ default: () => ({ user: { storeId: 1, username: 'caja' } }) }));

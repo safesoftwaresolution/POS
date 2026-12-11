@@ -14,9 +14,10 @@ describe('homePathFor', () => {
 });
 
 describe('isPathHiddenForRole', () => {
-  it('al vendedor se le ocultan el dashboard y la facturación', () => {
-    expect(isPathHiddenForRole('SELLER', '/')).toBe(true);
-    expect(isPathHiddenForRole('SELLER', '/invoicing')).toBe(true);
+  it('al vendedor se le ocultan el dashboard, la facturación y el catálogo e inventario', () => {
+    for (const path of ['/', '/invoicing', '/products', '/services', '/inventory']) {
+      expect(isPathHiddenForRole('SELLER', path)).toBe(true);
+    }
   });
   it('al vendedor le quedan las pantallas de venta', () => {
     for (const path of ['/pos', '/sales', '/cash', '/customers', '/credit']) {
@@ -25,8 +26,9 @@ describe('isPathHiddenForRole', () => {
   });
   it('los demás roles no pierden ninguna', () => {
     for (const role of ['ADMINISTRATOR', 'SUPERVISOR']) {
-      expect(isPathHiddenForRole(role, '/')).toBe(false);
-      expect(isPathHiddenForRole(role, '/invoicing')).toBe(false);
+      for (const path of ['/', '/invoicing', '/products', '/services', '/inventory']) {
+        expect(isPathHiddenForRole(role, path)).toBe(false);
+      }
     }
   });
 });

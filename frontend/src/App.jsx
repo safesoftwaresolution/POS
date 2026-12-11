@@ -4,6 +4,7 @@ import useAutoRefresh from './hooks/useAutoRefresh';
 import useLoad from './hooks/useLoad';
 import { AuthProvider } from './context/AuthContext';
 import useAuth from './hooks/useAuth';
+import usePermissions from './hooks/usePermissions';
 import useUnreadNotifications from './hooks/useUnreadNotifications';
 import useStoreTemplate from './hooks/useStoreTemplate';
 import { homePathFor, isPathHiddenForRole } from './utils/roleHome';
@@ -191,7 +192,9 @@ function ProtectedLayout() {
 
 function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sidebarCollapsed, toggleSidebarCollapse }) {
   // Una sola consulta periódica compartida por la barra lateral y la cabecera.
-  const [unreadCount, setUnreadCount] = useUnreadNotifications();
+  // El vendedor no ve notificaciones: ni las consulta cada 45 s.
+  const { canSeeNotifications } = usePermissions();
+  const [unreadCount, setUnreadCount] = useUnreadNotifications(canSeeNotifications);
   // El POS ocupa exactamente la ventana en desktop: la cabecera y el banner toman su alto y la página el resto.
   const fitsViewport = useLocation().pathname === '/pos';
   return (
@@ -223,11 +226,11 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
           <Routes>
             <Route path="/" element={<HideForRole path="/"><DashboardBento /></HideForRole>} />
             <Route path="/pos" element={<RequirePos><POSBento /></RequirePos>} />
-            <Route path="/inventory" element={<InventoryBento />} />
+            <Route path="/inventory" element={<HideForRole path="/inventory"><InventoryBento /></HideForRole>} />
             <Route path="/suppliers" element={<Navigate to="/inventory?tab=suppliers" replace />} />
-            <Route path="/products" element={<ProductsBento />} />
-            {/* Todos los roles de tienda ven el catálogo (GET /services); crear y editar lo limita la propia pantalla. */}
-            <Route path="/services" element={<ServicesBento />} />
+            <Route path="/products" element={<HideForRole path="/products"><ProductsBento /></HideForRole>} />
+            {/* El catálogo (GET /services) lo ven los roles de encargado; el vendedor cobra servicios desde el POS. */}
+            <Route path="/services" element={<HideForRole path="/services"><ServicesBento /></HideForRole>} />
             <Route path="/appointments" element={<RequireFeature feature="appointments"><AppointmentsBento /></RequireFeature>} />
             <Route path="/customers" element={<CustomersBento />} />
             <Route path="/credit" element={<CreditBento />} />

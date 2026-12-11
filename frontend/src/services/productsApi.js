@@ -1,4 +1,5 @@
 import { fetchApi } from './http';
+import { parseMinStock } from '../utils/stockCheck';
 
 export async function getProductsApi(search = '', categoryId = null, page = 0, size = 50, active = true) {
   const params = new URLSearchParams({ page, size });
@@ -51,7 +52,7 @@ export async function createProductApi(productData) {
       subcategoryId: productData.subcategoryId || null,
       purchasePrice: parseFloat(productData.purchasePrice),
       salePrice: parseFloat(productData.price || productData.salePrice),
-      minStock: parseInt(productData.minStock || 5),
+      minStock: parseMinStock(productData.minStock),
       imageUrl: productData.imageUrl || null,
       presentations: productData.presentations || [],
     }),
@@ -62,6 +63,14 @@ export async function updateProductApi(id, productData) {
   return await fetchApi(`/products/${id}`, {
     method: 'PUT',
     body: JSON.stringify(productData),
+  });
+}
+
+// Cambia solo el umbral de reabastecimiento (no mueve stock). Devuelve el producto actualizado.
+export async function updateMinStockApi(id, minStock) {
+  return await fetchApi(`/products/${id}/min-stock`, {
+    method: 'PATCH',
+    body: JSON.stringify({ minStock }),
   });
 }
 

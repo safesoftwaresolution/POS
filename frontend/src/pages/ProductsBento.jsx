@@ -23,6 +23,7 @@ import useLoad from '../hooks/useLoad';
 import asList from '../utils/asList';
 import { prepareProductPhoto } from '../utils/image';
 import { presentationCommand } from '../utils/presentations';
+import { DEFAULT_MIN_STOCK, parseMinStock } from '../utils/stockCheck';
 
 const EMPTY_PRODUCT = {
   id: null,
@@ -34,7 +35,7 @@ const EMPTY_PRODUCT = {
   purchasePrice: null,
   price: '',
   stock: '',
-  minStock: 5,
+  minStock: DEFAULT_MIN_STOCK,
   imageUrl: '',
   // Vencimiento del stock inicial (solo al crear): viaja con el movimiento de "Stock inicial" y crea un lote.
   expirationDate: '',
@@ -162,7 +163,7 @@ export default function ProductsBento() {
       purchasePrice: p.purchasePrice ?? null,
       price: p.salePrice ?? p.price ?? '',
       stock: '',
-      minStock: p.minStock ?? 5,
+      minStock: p.minStock ?? DEFAULT_MIN_STOCK,
       imageUrl: p.imageUrl || '',
       expirationDate: ''
     });
@@ -189,7 +190,8 @@ export default function ProductsBento() {
           purchasePrice: parseFloat(newProduct.purchasePrice),
           salePrice: parseFloat(newProduct.price),
           barcode: newProduct.barcode,
-          minStock: parseInt(newProduct.minStock) || 5,
+          // Se reenvía el mínimo que trae el producto (0 incluido): editar otro campo no debe volverlo 5.
+          minStock: parseMinStock(newProduct.minStock),
           imageUrl: newProduct.imageUrl || null
         });
       } else {
@@ -206,7 +208,7 @@ export default function ProductsBento() {
           subcategoryId: newProduct.subcategoryId ? Number(newProduct.subcategoryId) : null,
           price: parseFloat(newProduct.price),
           purchasePrice: parseFloat(newProduct.purchasePrice),
-          minStock: parseInt(newProduct.minStock) || 5,
+          minStock: parseMinStock(newProduct.minStock),
           imageUrl: newProduct.imageUrl || null,
           presentations: newProduct.presentations.map(presentationCommand)
         });

@@ -33,6 +33,7 @@ import useTheme from '../../hooks/useTheme';
 import { getPosCatalogApi } from '../../services/productsApi';
 import useLoad from '../../hooks/useLoad';
 import asList from '../../utils/asList';
+import { isLowStock } from '../../utils/stockCheck';
 import { isPathHiddenForRole } from '../../utils/roleHome';
 import { ROLE_LABELS } from '../../constants/roles';
 import StoreBrandLogo from '../brand/StoreBrandLogo';
@@ -52,7 +53,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
       // La alerta de stock bajo es para quien repone inventario; el vendedor no la ve.
       if (user?.role === 'SELLER') return 0;
       const products = await asList(getPosCatalogApi());
-      return products.filter((p) => (p.quantityAvailable ?? p.stock ?? 0) <= (p.minStock || 5)).length;
+      return products.filter(isLowStock).length;
     },
     [user?.role],
     { initial: 0 },

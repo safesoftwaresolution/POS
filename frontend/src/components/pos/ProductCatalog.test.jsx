@@ -76,6 +76,15 @@ describe('ProductCatalog', () => {
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }), dozen);
   });
 
+  it('marks the stock as low only at or below the product minimum, and takes a minimum of 0 as 0', () => {
+    const stockBadge = () => within(screen.getByRole('button', { name: 'Agregar Volador' })).getByText('Stock: 3');
+    setup(3);
+    expect(stockBadge().className).not.toContain('bg-amber-500');
+    cleanup();
+    setup(3, { entries: catalogEntries([{ ...rocket(3), minStock: 5 }]) });
+    expect(stockBadge().className).toContain('bg-amber-500');
+  });
+
   it('still marks a pack as sold out when the stock does not fill one', () => {
     setup(11);
     const pack = screen.getByRole('button', { name: 'Agregar Volador — Docena' });

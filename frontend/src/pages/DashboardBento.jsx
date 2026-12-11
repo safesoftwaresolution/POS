@@ -20,6 +20,7 @@ import InventoryPanel from '../components/dashboard/InventoryPanel';
 import RecentSales from '../components/dashboard/RecentSales';
 import { dayEnd, dayStart, isoDaysAgo, paymentLabel } from '../utils/format';
 import { EXPIRY_WINDOW_DAYS } from '../utils/expiry';
+import { isLowStock } from '../utils/stockCheck';
 import { bucketSales, HOURS } from '../utils/dashboardPeriod';
 
 const RANGES = [
@@ -105,7 +106,7 @@ export default function DashboardBento() {
   }, [days, belowMinStock, expiringDays, isAdmin, canSeeStock, salesSample], { initial: EMPTY_DASHBOARD, autoRefresh: true });
   const { products, sales, previousSales, heatmap, hasProducts, hasAnySale, previousTotal, dianCount, salesReport, topProducts, profitability, purchases, stock, expiring } = dashboard;
 
-  const lowStockCount = !canSeeStock ? 0 : products.filter((p) => (p.quantityAvailable ?? p.stock ?? 0) <= (p.minStock || 5)).length;
+  const lowStockCount = !canSeeStock ? 0 : products.filter(isLowStock).length;
 
   // ADMINISTRATOR: totales exactos del reporte; el resto: sobre las ventas cargadas.
   const totalSold = salesReport ? Number(salesReport.totalSold) : sumSales(sales);

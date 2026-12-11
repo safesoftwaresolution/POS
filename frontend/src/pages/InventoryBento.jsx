@@ -14,7 +14,8 @@ import {
   History,
   ArrowLeftRight,
   Camera,
-  Images
+  Images,
+  Pencil
 } from 'lucide-react';
 import { getAllProductsApi } from '../services/productsApi';
 import { getSuppliersApi } from '../services/suppliersApi';
@@ -25,6 +26,7 @@ import ProductImportModal from '../components/products/ProductImportModal';
 import ExpiryBadge from '../components/products/ExpiryBadge';
 import ExpiringPdfButton from '../components/inventory/ExpiringPdfButton';
 import StockMovementModal from '../components/inventory/StockMovementModal';
+import MinStockModal from '../components/inventory/MinStockModal';
 import MovementsPanel from '../components/inventory/MovementsPanel';
 import ReturnsBento from './ReturnsBento';
 import SuppliersBento from './SuppliersBento';
@@ -33,6 +35,7 @@ import InvoiceEvidenceModal from '../components/inventory/invoice/InvoiceEvidenc
 import { getPurchaseImportSettingsApi } from '../services/purchaseImportsApi';
 import useLoad from '../hooks/useLoad';
 import asList from '../utils/asList';
+import { isLowStock } from '../utils/stockCheck';
 
 const TABS = [
   { id: 'stock', label: 'Stock', icon: Package },
@@ -67,8 +70,10 @@ export default function InventoryBento() {
   // null = cerrado; { product } = abierto (product puede ser null: el producto se elige dentro del modal).
   const [moveModal, setMoveModal] = useState(null);
   const [barcodeProduct, setBarcodeProduct] = useState(null);
+  // Producto cuyo stock mínimo se edita (administrador o supervisor, igual que PATCH /products/{id}/min-stock).
+  const [minStockProduct, setMinStockProduct] = useState(null);
 
-  const lowStockCount = productsList.filter(p => (p.quantityAvailable ?? p.stock ?? 0) <= (p.minStock || 5)).length;
+  const lowStockCount = productsList.filter(isLowStock).length;
   const outOfStockCount = productsList.filter(p => (p.quantityAvailable ?? p.stock ?? 0) <= 0).length;
 
   const filtered = productsList.filter(p =>
@@ -225,7 +230,8 @@ export default function InventoryBento() {
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800 font-medium">
                 {filtered.map((item) => {
                   const stockVal = item.quantityAvailable ?? item.stock ?? 0;
-                  const isLow = stockVal <= (item.minStock || 5);
+                  const minStock = item.minStock ?? 0;
+                  const isLow = isLowStock(item);
                   return (
                     <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
                       <td data-label="" className="py-3 px-3 font-mono font-bold text-ink-soft">{item.internalCode}</td>
@@ -237,7 +243,19 @@ export default function InventoryBento() {
                         {stockVal}
                       </td>
                       <td data-label="Stock Mínimo" className="py-3 px-3 text-center font-semibold text-ink-muted tabular-nums">
-                        {item.minStock || 5}
+                        <div className="inline-flex items-center gap-1">
+                          {minStock}
+                          {isStoreManager && (
+                            <button
+                              onClick={() => setMinStockProduct(item)}
+                              title="Editar stock mínimo"
+                              aria-label={`Editar stock mínimo de ${item.name}`}
+                              className="p-1 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td data-label="Estado" className="py-3 px-3 text-center">
                         <div className="flex flex-col items-center gap-1">
@@ -284,6 +302,14 @@ export default function InventoryBento() {
           onClose={() => setMoveModal(null)}
           onDone={() => reloadInventory()}
           onGoToSuppliers={() => { setMoveModal(null); setActiveTab('suppliers'); }}
+        />
+      )}
+
+      {minStockProduct && (
+        <MinStockModal
+          product={minStockProduct}
+          onClose={() => setMinStockProduct(null)}
+          onDone={() => reloadInventory()}
         />
       )}
 

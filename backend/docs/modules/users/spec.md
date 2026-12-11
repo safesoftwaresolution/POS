@@ -31,7 +31,7 @@ Cada local tiene un plan (módulo `stores`, tabla `plans`) que limita sus usuari
 ### RF-USER-001 — Crear Usuario
 - **Prioridad**: Alta
 - **Criterios de Aceptación**:
-  - Campos obligatorios: fullName, username (único), password, role; email (único) con formato válido. Se valida con Bean Validation (`@Valid`) → 400.
+  - Campos obligatorios: fullName, username (único), password, role. El email es opcional (`V69`): si llega debe tener formato válido y ser único; vacío se guarda como `NULL`, y esa cuenta entra con su usuario y no puede recuperar la contraseña por correo. Es obligatorio para los operadores `SUPER_ADMIN`, el auto-registro de dueños y las altas desde el backoffice. Se valida con Bean Validation (`@Valid`) → 400.
   - El nuevo usuario pertenece siempre al local del solicitante.
   - Estado inicial: Activo.
   - Documento de identidad opcional: `documentType` (`CC`, `CE`, `TI`, `PA`, `PPT`, `NIT`) y `documentNumber` (3 a 20 letras, números o guiones) van juntos. No es único.
@@ -43,7 +43,7 @@ Cada local tiene un plan (módulo `stores`, tabla `plans`) que limita sus usuari
 - **Criterios de Aceptación**:
   - Editable: fullName, email, role (nunca a `SUPER_ADMIN`, RN-USER-001) y el documento de identidad: si se omiten sus dos campos no cambia; si llegan vacíos se borra.
   - No editable: username.
-  - Validar email no duplicado.
+  - Validar email no duplicado, si se indica; vacío deja la cuenta sin correo.
 
 ### RF-USER-003 — Activar/Desactivar Usuario
 - **Prioridad**: Alta
@@ -113,7 +113,7 @@ Cada local tiene un plan (módulo `stores`, tabla `plans`) que limita sus usuari
 | id | BIGINT | PK, Auto-increment |
 | username | VARCHAR(50) | UNIQUE, NOT NULL |
 | password | VARCHAR(255) | NOT NULL (BCrypt hash) |
-| email | VARCHAR(100) | UNIQUE, NOT NULL |
+| email | VARCHAR(100) | UNIQUE, nulo permitido (`V69`) |
 | full_name | VARCHAR(100) | NOT NULL |
 | role | VARCHAR(20) | NOT NULL. Valores: SUPER_ADMIN, ADMINISTRATOR, SUPERVISOR, SELLER |
 | active | BOOLEAN | NOT NULL, DEFAULT TRUE |

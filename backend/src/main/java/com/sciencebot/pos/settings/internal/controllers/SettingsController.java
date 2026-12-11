@@ -52,8 +52,8 @@ public class SettingsController {
     @GetMapping("/branding")
     @PreAuthorize("isAuthenticated()")
     @Operation(
-            summary = "Obtener nombre y logo del negocio",
-            description = "Solo el nombre comercial y el logo, para mostrarlos en la cabecera. Accesible para cualquier usuario del local."
+            summary = "Obtener nombre, NIT y logo del negocio",
+            description = "Solo el nombre comercial, el NIT y el logo, para la cabecera y el tiquete. Accesible para cualquier usuario del local."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Identidad del negocio",
@@ -63,7 +63,7 @@ public class SettingsController {
     })
     public ResponseEntity<BrandingDto> getBranding() {
         SettingsDto settings = settingsFacade.getSettings();
-        return ResponseEntity.ok(new BrandingDto(settings.businessName(), settings.logoUrl()));
+        return ResponseEntity.ok(new BrandingDto(settings.businessName(), settings.logoUrl(), settings.taxId()));
     }
 
     @GetMapping("/pos")

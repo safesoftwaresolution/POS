@@ -10,8 +10,8 @@ public record UpdateUserCommand(
     @NotBlank @Size(max = 150)
     @Schema(description = "Nuevo nombre completo", example = "Carlos Martínez Pérez")
     String fullName,
-    @NotBlank @Email @Size(max = 150)
-    @Schema(description = "Nuevo correo electrónico", example = "carlos.nuevo@empresa.com")
+    @Email @Size(max = 150)
+    @Schema(description = "Nuevo correo electrónico; vacío lo deja sin correo", example = "carlos.nuevo@empresa.com")
     String email,
     @NotBlank
     @Schema(description = "Nuevo rol: ADMINISTRATOR, SUPERVISOR o SELLER",

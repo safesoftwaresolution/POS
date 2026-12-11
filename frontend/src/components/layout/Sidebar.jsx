@@ -28,6 +28,7 @@ import {
   BadgeCheck
 } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
+import usePermissions from '../../hooks/usePermissions';
 import useStoreTemplate from '../../hooks/useStoreTemplate';
 import useTheme from '../../hooks/useTheme';
 import { getPosCatalogApi } from '../../services/productsApi';
@@ -48,15 +49,15 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
   const { darkMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [profileOpen, setProfileOpen] = useState(false);
+  const { canSeeNotifications } = usePermissions();
+  // La alerta de stock bajo es para quien repone inventario; el vendedor no la ve ni descarga el catálogo para calcularla.
   const { data: lowStockCount } = useLoad(
     async () => {
-      // La alerta de stock bajo es para quien repone inventario; el vendedor no la ve.
-      if (user?.role === 'SELLER') return 0;
       const products = await asList(getPosCatalogApi());
       return products.filter(isLowStock).length;
     },
     [user?.role],
-    { initial: 0 },
+    { initial: 0, enabled: canSeeNotifications },
   );
 
   const {
@@ -353,8 +354,8 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
                 </button>
               </div>
 
-              {/* Notifications */}
-              <div className="flex items-center justify-between pl-[30px] pr-4 py-3.5 rounded-xl">
+              {/* Notifications (el vendedor no las ve) */}
+              {canSeeNotifications && <div className="flex items-center justify-between pl-[30px] pr-4 py-3.5 rounded-xl">
                 <div className="flex items-center gap-3 text-sm font-medium text-gray-600 dark:text-gray-300">
                   <Bell className="w-4 h-4 text-gray-400" />
                   Notificaciones
@@ -364,7 +365,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
-              </div>
+              </div>}
 
               {/* Settings: el vendedor no tiene acceso (RequireRole lo devolvería a /) */}
               {user?.role !== 'SELLER' && <button

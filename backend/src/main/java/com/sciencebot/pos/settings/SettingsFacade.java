@@ -5,6 +5,8 @@ import java.util.Optional;
 
 public interface SettingsFacade {
     SettingsDto getSettings();
+    /** Settings of an explicit store, without creating them; the caller must have authorized access to that store. */
+    Optional<SettingsDto> findSettings(Long storeId);
     SettingsDto updateSettings(UpdateSettingsCommand command);
     /** Point-of-sale preferences of the current store; the defaults when it has none saved. */
     PosSettingsDto getPosSettings();

@@ -23,7 +23,7 @@ public class StoreEntity {
     private java.util.Set<com.sciencebot.pos.stores.StoreTemplate> extraTemplates = new java.util.LinkedHashSet<>();
     @Column(length = 20)
     private String phone;
-    @Column(nullable = false, length = 100, unique = true)
+    @Column(nullable = false, length = 100)
     private String email;
     @Column(length = 255)
     private String website;

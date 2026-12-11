@@ -5,6 +5,7 @@ import POSBento from './POSBento';
 import { getPosCatalogApi } from '../services/productsApi';
 import { getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
+import { getCashAccessApi, getCurrentCashSessionApi, openCashSessionApi } from '../services/cashRegisterApi';
 
 const notify = vi.fn();
 
@@ -14,7 +15,10 @@ vi.mock('../services/customersApi', () => ({ getCustomersApi: vi.fn() }));
 vi.mock('../services/categoriesApi', () => ({ getCategoriesApi: vi.fn(async () => []) }));
 vi.mock('../services/parametersApi', () => ({ getParameterValuesApi: vi.fn(async () => []) }));
 vi.mock('../services/billingApi', () => ({ getBillingSummaryApi: vi.fn(async () => null), getSaleInvoiceApi: vi.fn() }));
-vi.mock('../services/settingsApi', () => ({ getPosSettingsApi: vi.fn(async () => ({ showProductImages: false })) }));
+vi.mock('../services/settingsApi', () => ({ getBrandingApi: vi.fn(async () => null), getPosSettingsApi: vi.fn(async () => ({ showProductImages: false })) }));
+vi.mock('../services/cashRegisterApi', () => ({
+  getCurrentCashSessionApi: vi.fn(), getCashAccessApi: vi.fn(), openCashSessionApi: vi.fn(),
+}));
 vi.mock('../services/salesApi', () => ({ createSaleApi: vi.fn() }));
 vi.mock('../hooks/useModal', () => ({ default: () => ({ notify, confirm: vi.fn() }) }));
 vi.mock('../hooks/useAuth', () => ({ default: () => ({ user: { storeId: 1, username: 'caja' } }) }));
@@ -30,6 +34,8 @@ const ANA = { id: 2, fullName: 'Ana', identification: '111' };
 beforeEach(() => {
   vi.mocked(getPosCatalogApi).mockResolvedValue([product(1, 'Arroz Diana'), product(2, 'Aceite')]);
   vi.mocked(getCustomersApi).mockResolvedValue([ANA, GENERAL]);
+  vi.mocked(getCurrentCashSessionApi).mockResolvedValue({ id: 7 });
+  vi.mocked(getCashAccessApi).mockResolvedValue({ required: false });
 });
 
 afterEach(() => {
@@ -105,5 +111,44 @@ describe('POS sale', () => {
     expect(vi.mocked(createSaleApi).mock.calls[0][0].totalAmount).toBe(1000);
     expect(screen.queryByRole('button', { name: /Confirmar cobro/ })).toBeNull();
     expect(quantity('Aceite').value).toBe('1');
+  });
+});
+
+describe('POS sale without an open cash session', () => {
+  const charge = async () => {
+    vi.mocked(getCurrentCashSessionApi).mockResolvedValue(null);
+    vi.mocked(createSaleApi).mockResolvedValue({ id: 5 });
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar Aceite' }));
+    payExact();
+    await screen.findByRole('button', { name: 'Abrir caja' });
+    expect(createSaleApi).not.toHaveBeenCalled();
+  };
+
+  it('opens the drawer and then records the sale', async () => {
+    vi.mocked(openCashSessionApi).mockImplementation(async () => {
+      vi.mocked(getCurrentCashSessionApi).mockResolvedValue({ id: 8 });
+      return { id: 8 };
+    });
+    await charge();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir caja' }));
+
+    await waitFor(() => expect(createSaleApi).toHaveBeenCalledTimes(1));
+    expect(openCashSessionApi).toHaveBeenCalledWith(0);
+  });
+
+  it('allows selling without a drawer when the store does not require one', async () => {
+    await charge();
+    fireEvent.click(screen.getByRole('button', { name: 'Vender sin caja' }));
+
+    await waitFor(() => expect(createSaleApi).toHaveBeenCalledTimes(1));
+    expect(openCashSessionApi).not.toHaveBeenCalled();
+  });
+
+  it('does not offer to sell without a drawer when the store requires one', async () => {
+    vi.mocked(getCashAccessApi).mockResolvedValue({ required: true });
+    await charge();
+
+    expect(screen.queryByRole('button', { name: 'Vender sin caja' })).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Plus, Search, Package, Layers, FileSpreadsheet } from 'lucide-react';
-import { getAllProductsApi, createProductApi, updateProductApi, deleteProductApi, changeProductStatusApi, deleteStorageFileApi } from '../services/productsApi';
+import { Plus, Search, Package, Layers, FileSpreadsheet, Barcode } from 'lucide-react';
+import { getAllProductsApi, createProductApi, updateProductApi, deleteProductApi, changeProductStatusApi, deleteStorageFileApi, generateMissingBarcodesApi } from '../services/productsApi';
 import { getCategoriesApi } from '../services/categoriesApi';
 import {
   getSubcategoriesApi,
@@ -298,6 +298,23 @@ export default function ProductsBento() {
     }
   };
 
+  const missingBarcodes = products.filter(p => !p.barcode).length;
+
+  const handleGenerateBarcodes = async () => {
+    const ok = await confirm(
+      `Se asignará un código de barras interno a cada producto que no tenga uno (${missingBarcodes} visibles; también los inactivos). Los que ya tienen código no cambian.`,
+      { title: 'Generar códigos de barras', confirmText: 'Generar', danger: false },
+    );
+    if (!ok) return;
+    try {
+      const { generated } = await generateMissingBarcodesApi();
+      notify(generated === 1 ? 'Se generó 1 código de barras.' : `Se generaron ${generated} códigos de barras.`);
+      reloadProducts({ silent: false });
+    } catch (e) {
+      notify('No se pudieron generar los códigos de barras: ' + e.message);
+    }
+  };
+
   const filtered = products.filter(p =>
     (p.name && p.name.toLowerCase().includes(search.toLowerCase())) ||
     (p.barcode && p.barcode.includes(search)) ||
@@ -319,6 +336,11 @@ export default function ProductsBento() {
             <>
               {canModifyStock && (
                 <Button variant="outline" icon={FileSpreadsheet} onClick={() => setShowImportModal(true)}>Importar Excel</Button>
+              )}
+              {missingBarcodes > 0 && (
+                <Button variant="outline" icon={Barcode} onClick={handleGenerateBarcodes}>
+                  Generar códigos ({missingBarcodes})
+                </Button>
               )}
               <Button icon={Plus} onClick={openCreateModal}>Crear Nuevo Producto</Button>
             </>

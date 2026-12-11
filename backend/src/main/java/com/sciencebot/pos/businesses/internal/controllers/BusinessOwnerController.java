@@ -1,5 +1,6 @@
 package com.sciencebot.pos.businesses.internal.controllers;
 
+import com.sciencebot.pos.businesses.BranchDefaultsDto;
 import com.sciencebot.pos.businesses.BranchDto;
 import com.sciencebot.pos.businesses.BranchInventoryDto;
 import com.sciencebot.pos.businesses.BranchMovementCommand;
@@ -95,6 +96,12 @@ public class BusinessOwnerController {
                                              Authentication authentication) {
         stockService.updatePrices(authentication.getName(), command);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/branches/defaults")
+    @Operation(summary = "Datos de la sucursal principal para precargar el alta de una sucursal")
+    public ResponseEntity<BranchDefaultsDto> branchDefaults(Authentication authentication) {
+        return ResponseEntity.ok(businessFacade.branchDefaults(authentication.getName()));
     }
 
     @PostMapping("/branches")

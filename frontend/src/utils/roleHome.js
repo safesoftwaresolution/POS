@@ -8,7 +8,7 @@ export function homePathFor(role) {
 }
 
 /** Rutas que el vendedor no ve en el menú ni puede abrir escribiendo la URL (reflejan el trabajo de caja). */
-const HIDDEN_FOR_SELLER = new Set(['/', '/invoicing']);
+const HIDDEN_FOR_SELLER = new Set(['/', '/invoicing', '/products', '/services', '/inventory']);
 
 export function isPathHiddenForRole(role, path) {
   return role === ROLES.SELLER && HIDDEN_FOR_SELLER.has(path);

@@ -6,5 +6,8 @@ public record StorePlanUsageDto(
     String planCode,
     String planName,
     int maxActiveUsers,
-    long activeUsers
+    long activeUsers,
+    /** Main store when this one is a branch (plan and cap are its); null otherwise. */
+    Long mainStoreId,
+    String mainStoreName
 ) {}

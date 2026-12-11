@@ -16,6 +16,8 @@ export function permissionsFor(role) {
     isAdmin,
     isSupervisor,
     isSeller: role === ROLES.SELLER,
+    /** Avisos de stock bajo y documentos del local: son del encargado; el vendedor solo cobra y no los ve. */
+    canSeeNotifications: role !== ROLES.SELLER,
     /** Administrador o supervisor (encargados del local). No da permiso para cambiar stock: eso es `canModifyStock`. */
     isStoreManager: isAdmin || isSupervisor,
     /** Solo administrador: cambia el stock (movimientos, compras, conteo e importación, lotes, stock inicial). */

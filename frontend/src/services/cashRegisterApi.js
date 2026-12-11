@@ -5,6 +5,11 @@ export async function openCashSessionApi(openingFloat) {
   return await fetchApi('/cash-sessions/open', { method: 'POST', body: JSON.stringify({ openingFloat }) });
 }
 
+/** `{ required }`: si la tienda exige caja abierta para vender. */
+export async function getCashAccessApi() {
+  return await fetchApi('/cash-sessions/access');
+}
+
 /** La caja abierta del usuario con lo que va en este momento; `null` si no tiene una abierta. */
 export async function getCurrentCashSessionApi() {
   try {

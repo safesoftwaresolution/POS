@@ -177,7 +177,7 @@ public class StoreServiceImpl implements StoreFacade {
     @Override
     @Transactional
     public StoreDto createBranch(Long businessId, CreateStoreCommand command) {
-        StoreDto created = createStore(command);
+        StoreDto created = register(command, storeRepository.existsByEmailOutsideBusiness(command.email(), businessId));
         attachToBusiness(created.id(), businessId);
         // Igual que el alta del propio local: la configuración (recibos, facturas) arranca con los datos de la sucursal.
         settingsFacade.seedSettings(created.id(), new SettingsDto(
@@ -200,7 +200,11 @@ public class StoreServiceImpl implements StoreFacade {
     @Override
     @Transactional
     public StoreDto createStore(CreateStoreCommand command) {
-        if (storeRepository.existsByEmail(command.email())) {
+        return register(command, storeRepository.existsByEmail(command.email()));
+    }
+
+    private StoreDto register(CreateStoreCommand command, boolean emailTaken) {
+        if (emailTaken) {
             throw new IllegalArgumentException("El correo ya está registrado para otro local.");
         }
         StoreEntity entity = new StoreEntity();
@@ -229,11 +233,18 @@ public class StoreServiceImpl implements StoreFacade {
         entity.setWebsite(command.website());
         entity.setAddress(command.address());
         entity.setTaxId(command.taxId());
-        if (!entity.getEmail().equalsIgnoreCase(command.email()) && storeRepository.existsByEmail(command.email())) {
+        if (!entity.getEmail().equalsIgnoreCase(command.email()) && emailTakenFor(entity, command.email())) {
             throw new IllegalArgumentException("El correo ya está registrado para otro local.");
         }
         entity.setEmail(command.email());
         return toStoreDto(storeRepository.save(entity));
+    }
+
+    /** Stores of one business may share the contact email; nobody else may. */
+    private boolean emailTakenFor(StoreEntity store, String email) {
+        return store.getBusinessId() == null
+                ? storeRepository.existsByEmail(email)
+                : storeRepository.existsByEmailOutsideBusiness(email, store.getBusinessId());
     }
 
     @Override
@@ -693,6 +704,9 @@ public class StoreServiceImpl implements StoreFacade {
     public StoreDto changePlan(Long storeId, String planCode) {
         if (planCode == null || planCode.isBlank()) {
             throw new IllegalArgumentException("planCode es obligatorio.");
+        }
+        if (planStores.inheritsPlan(storeId)) {
+            throw new IllegalStateException("Una sucursal usa el plan de su local principal; cambia el plan allí.");
         }
         PlanEntity plan = planRepository.findById(planCode.trim().toUpperCase())
                 .orElseThrow(() -> new IllegalArgumentException("Plan invalido: " + planCode));

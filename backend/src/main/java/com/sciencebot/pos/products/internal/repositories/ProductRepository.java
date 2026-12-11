@@ -47,6 +47,13 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     List<Product> findByStoreIdAndInternalCodeIn(Long storeId, Collection<String> internalCodes);
     List<Product> findByStoreIdAndBarcodeIn(Long storeId, Collection<String> barcodes);
 
+    /** Products of the store (active or not) that still have no barcode. */
+    List<Product> findByStoreIdAndBarcodeIsNullOrderById(Long storeId);
+
+    /** Barcodes of the store that start with the given prefix (used to continue the in-store sequence). */
+    @Query("select p.barcode from Product p where p.storeId = :storeId and p.barcode like concat(:prefix, '%')")
+    List<String> findBarcodesWithPrefix(@Param("storeId") Long storeId, @Param("prefix") String prefix);
+
     boolean existsByStoreIdAndInternalCode(Long storeId, String internalCode);
     boolean existsByStoreIdAndBarcode(Long storeId, String barcode);
     boolean existsByStoreIdAndImageUrl(Long storeId, String imageUrl);

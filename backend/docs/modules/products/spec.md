@@ -58,6 +58,15 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
   - Validar RN-PROD-001 al cambiar precios.
   - No editar directamente quantityAvailable (se modifica vía Inventario/Compras/Ventas).
 
+### RF-PROD-002b — Generar códigos de barras faltantes
+- **Prioridad**: Media
+- **Endpoint**: `POST /api/v1/products/barcodes/generate` (`ADMINISTRATOR`, `SUPERVISOR`). Sin cuerpo; responde `{ "generated": n }`.
+- **Criterios de Aceptación**:
+  - Asigna un código a cada producto del local (activo o no) cuyo `barcode` es `NULL`; los que ya tienen código no se tocan.
+  - Formato EAN-13 interno: prefijo `200` (rango GS1 de circulación restringida en tienda, no choca con códigos de fabricante) + secuencia de 9 dígitos + dígito de control. Continúa desde el mayor código `200…` del local, buscando en productos **y** presentaciones (RN-PROD-002).
+  - Una sola transacción: si falla, no se asigna ninguno. Dos ejecuciones simultáneas pueden chocar con `UK_products_store_barcode`; la segunda falla y se repite.
+  - Frontend: botón "Generar códigos (n)" en Productos (visible si hay productos cargados sin código), con confirmación.
+
 ### RF-PROD-003 — Consultar y Buscar Productos
 - **Prioridad**: Alta
 - **Criterios de Aceptación**:

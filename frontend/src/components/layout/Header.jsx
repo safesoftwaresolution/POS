@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
+import usePermissions from '../../hooks/usePermissions';
 import useNow from '../../hooks/useNow';
 import useTheme from '../../hooks/useTheme';
 import useStoreTemplate from '../../hooks/useStoreTemplate';
@@ -61,6 +62,7 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+  const { canSeeNotifications } = usePermissions();
   const { darkMode, toggleTheme } = useTheme();
   const { showPos } = useStoreTemplate();
   const pageInfo = PAGE_TITLES[location.pathname] || null;
@@ -171,8 +173,8 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
           )}
         </button>
 
-        {/* Notificaciones */}
-        <div className="relative" ref={notifRef}>
+        {/* Notificaciones (el vendedor no las ve) */}
+        {canSeeNotifications && <div className="relative" ref={notifRef}>
           <button
             onClick={handleToggleNotifications}
             className="group w-10 h-10 text-gray-600 dark:text-gray-300 bg-card border border-line hover:bg-[#F5F5F3] dark:hover:bg-line rounded-xl transition-all flex items-center justify-center relative cursor-pointer"
@@ -229,7 +231,7 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
               )}
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Quick POS Action (hidden while already on POS) */}
         {!isOnPos && showPos && (

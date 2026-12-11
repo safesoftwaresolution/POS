@@ -49,6 +49,9 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
     private static final Pattern DOCUMENT_NUMBER = Pattern.compile("[A-Za-z0-9-]{3,20}");
 
     /** Raíz de las fotos de perfil en R2; distinta de imagenes-productos/ para que la limpieza de huérfanas no las toque. */
+    /** Appended (with the id) to the username of a deleted user so the original one can be registered again. */
+    private static final String DELETED_SUFFIX = "~del";
+    private static final int MAX_USERNAME_LENGTH = 50;
     private static final String AVATAR_ROOT = "imagenes-avatares/";
     private static final long AVATAR_MAX_BYTES = 512 * 1024;
     private static final int AVATAR_MAX_PX = 512;
@@ -156,20 +159,23 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
             throw new IllegalArgumentException("El campo storeId es obligatorio para roles del POS (ADMINISTRATOR, SUPERVISOR, SELLER).");
         }
 
+        String email = normalizeEmail(command.email());
+        requireEmailForPlatformOperator(effectiveRole, email);
+
         if (userRepository.existsByUsername(command.username())) {
             throw new IllegalArgumentException("El nombre de usuario ya está registrado");
         }
         if (!"SUPER_ADMIN".equals(effectiveRole)) {
             enforceUserQuota(effectiveStoreId);
         }
-        if (userRepository.existsByEmail(command.email())) {
+        if (email != null && userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("El correo electrónico ya está registrado");
         }
 
         User user = new User();
         user.setFullName(command.fullName());
         user.setUsername(command.username());
-        user.setEmail(command.email());
+        user.setEmail(email);
         user.setPassword(passwordEncoder.encode(command.password()));
         user.setRole(effectiveRole);
         user.setActive(true);
@@ -201,7 +207,9 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
             throw new IllegalArgumentException("Un usuario sin local solo puede tener el rol SUPER_ADMIN.");
         }
 
-        if (!user.getEmail().equalsIgnoreCase(command.email()) && userRepository.existsByEmail(command.email())) {
+        String email = normalizeEmail(command.email());
+        requireEmailForPlatformOperator(newRole, email);
+        if (email != null && !email.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("El correo electrónico ya está registrado");
         }
 
@@ -213,7 +221,7 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
         }
 
         user.setFullName(command.fullName());
-        user.setEmail(command.email());
+        user.setEmail(email);
         user.setRole(command.role().toUpperCase());
         if (command.documentType() != null || command.documentNumber() != null) {
             applyDocument(user, command.documentType(), command.documentNumber());
@@ -242,6 +250,12 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
             }
         }
 
+        // The row stays (sales and audit point to it) but its identity is released: both columns are unique across
+        // the whole platform, so without this the username and email could never be used again.
+        String suffix = DELETED_SUFFIX + user.getId();
+        String base = user.getUsername();
+        user.setUsername(base.substring(0, Math.min(base.length(), MAX_USERNAME_LENGTH - suffix.length())) + suffix);
+        user.setEmail(null);
         user.setActive(false);
         userRepository.save(user);
     }
@@ -350,6 +364,9 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
     @Transactional
     public UserDto registerPendingAdmin(RegisterOwnerCommand command) {
         validatePasswordStrength(command.password());
+        if (normalizeEmail(command.email()) == null) {
+            throw new IllegalArgumentException("El correo electrónico es obligatorio.");
+        }
 
         if (userRepository.existsByUsername(command.username())) {
             throw new IllegalArgumentException("El nombre de usuario ya está registrado");
@@ -553,6 +570,18 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
         }
         user.setDocumentType(type);
         user.setDocumentNumber(number);
+    }
+
+    /** A blank email means "no email": it is stored as NULL so it never collides with the unique constraint. */
+    private static String normalizeEmail(String email) {
+        return email == null || email.isBlank() ? null : email.trim();
+    }
+
+    /** Operators are invited and recover their access by email. */
+    private static void requireEmailForPlatformOperator(String role, String email) {
+        if ("SUPER_ADMIN".equals(role) && email == null) {
+            throw new IllegalArgumentException("El correo electrónico es obligatorio para un operador de la plataforma.");
+        }
     }
 
     private void validatePasswordStrength(String password) {

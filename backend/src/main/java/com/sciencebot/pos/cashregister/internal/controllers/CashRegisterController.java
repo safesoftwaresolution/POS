@@ -3,6 +3,7 @@ package com.sciencebot.pos.cashregister.internal.controllers;
 import com.sciencebot.pos.cashregister.CashMovementCommand;
 import com.sciencebot.pos.cashregister.CashMovementDto;
 import com.sciencebot.pos.cashregister.*;
+import com.sciencebot.pos.config.tenant.TenantContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
@@ -28,6 +29,13 @@ class CashRegisterController {
 
     CashRegisterController(CashRegisterFacade cashRegister) {
         this.cashRegister = cashRegister;
+    }
+
+    @GetMapping("/access")
+    @PreAuthorize(ALL_ROLES)
+    @Operation(summary = "Si esta tienda exige caja abierta para vender")
+    ResponseEntity<CashRegisterAccessDto> access() {
+        return ResponseEntity.ok(cashRegister.getAccess(TenantContext.getStoreId()));
     }
 
     @PostMapping("/open")

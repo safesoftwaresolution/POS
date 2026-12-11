@@ -73,7 +73,7 @@
 ### RF-SALE-003 — Generar Factura y Ticket POS
 - **Prioridad**: Alta
 - Contenido obligatorio: datos del negocio, nº factura, fecha/hora, cliente, ítems, total, recibido, cambio.
-- Formato optimizado para ticketera térmica 58mm/80mm y enlace a factura electrónica si fue emitida.
+- El tiquete lleva el nombre del local, el NIT (`GET /api/v1/settings/branding`) y la fecha de la venta. Formato optimizado para ticketera térmica 58mm/80mm y enlace a factura electrónica si fue emitida.
 
 ### RF-SALE-004 — Consultar Historial de Ventas
 - **Prioridad**: Alta

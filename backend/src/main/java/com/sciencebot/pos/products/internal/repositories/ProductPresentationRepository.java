@@ -17,4 +17,9 @@ public interface ProductPresentationRepository extends JpaRepository<ProductPres
     long countByStoreIdAndProductIdAndActiveTrue(Long storeId, Long productId);
 
     boolean existsByStoreIdAndBarcode(Long storeId, String barcode);
+
+    @org.springframework.data.jpa.repository.Query(
+            "select p.barcode from ProductPresentation p where p.storeId = :storeId and p.barcode like concat(:prefix, '%')")
+    List<String> findBarcodesWithPrefix(@org.springframework.data.repository.query.Param("storeId") Long storeId,
+                                        @org.springframework.data.repository.query.Param("prefix") String prefix);
 }

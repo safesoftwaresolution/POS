@@ -378,6 +378,31 @@ class NativeSqlDaosTest {
         assertEquals(2, mine.activeUsers());
     }
 
+    @Test
+    void storePlanUsage_ofABranchShowsTheMainStoresPlan_withItsOwnUsers() {
+        long main = store("Usage Main", "usage-main@test.com", "ACTIVE");
+        long branch = store("Usage Branch", "usage-branch@test.com", "ACTIVE");
+        long owner = user("usage_owner", "ADMINISTRATOR", main, true, true);
+        jdbc.sql("INSERT INTO businesses (name, owner_user_id, main_store_id, billing_mode, catalog_mode, max_branches, created_at, updated_at) "
+                + "VALUES ('Usage Biz', :o, :m, 'SEPARATE_TAX_ID', 'INDEPENDENT', 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
+                .param("o", owner).param("m", main).update();
+        long business = jdbc.sql("SELECT id FROM businesses WHERE main_store_id = :m").param("m", main).query(Long.class).single();
+        jdbc.sql("UPDATE stores SET business_id = :b WHERE id IN (:m, :s)").param("b", business).param("m", main).param("s", branch).update();
+        jdbc.sql("UPDATE stores SET plan_code = 'PRO' WHERE id = :m").param("m", main).update();
+        user("usage_branch_seller", "SELLER", branch, true, true);
+
+        List<StorePlanUsageDto> usage = new UserDirectoryDao(jdbc).findStorePlanUsage();
+        StorePlanUsageDto mainUsage = usage.stream().filter(u -> u.storeId() == main).findFirst().orElseThrow();
+        StorePlanUsageDto branchUsage = usage.stream().filter(u -> u.storeId() == branch).findFirst().orElseThrow();
+
+        assertNull(mainUsage.mainStoreId(), "the main store is not a branch");
+        assertEquals("PRO", branchUsage.planCode());
+        assertEquals(mainUsage.maxActiveUsers(), branchUsage.maxActiveUsers());
+        assertEquals(1, branchUsage.activeUsers());
+        assertEquals(main, branchUsage.mainStoreId());
+        assertEquals("Usage Main", branchUsage.mainStoreName());
+    }
+
     private static long count(String sql) {
         return jdbc.sql(sql).query(Long.class).single();
     }

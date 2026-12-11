@@ -105,6 +105,11 @@ public class PresentationService {
         return presentationRepository.existsByStoreIdAndBarcode(storeId, barcode);
     }
 
+    /** Barcodes of the store's presentations that start with the prefix. */
+    public List<String> barcodesWithPrefix(Long storeId, String prefix) {
+        return presentationRepository.findBarcodesWithPrefix(storeId, prefix);
+    }
+
     private void apply(ProductPresentation presentation, SavePresentationCommand command, Product product, String currentBarcode) {
         String name = command.name() == null ? "" : command.name().trim();
         if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {

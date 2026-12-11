@@ -646,6 +646,14 @@ class StoreServiceImplTest {
     }
 
     @Test
+    void changePlan_OfABranchIsRefused_becauseItInheritsTheMainStores() {
+        when(planStores.inheritsPlan(5L)).thenReturn(true);
+
+        assertThrows(IllegalStateException.class, () -> storeService.changePlan(5L, "PRO"));
+        verify(storeRepository, never()).save(any(StoreEntity.class));
+    }
+
+    @Test
     void changePlan_SamePlan_ChangesAndAuditsNothing() {
         StoreEntity store = storeWithStatus("ACTIVE");
         store.setPlanCode("PRO");
@@ -1184,5 +1192,46 @@ class StoreServiceImplTest {
         assertThrows(IllegalArgumentException.class, () -> storeService.updateExtraTemplates(4L, new UpdateStoreTemplatesCommand(null)));
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.updateExtraTemplates(404L, new UpdateStoreTemplatesCommand(java.util.List.of())));
         verify(storeRepository, never()).save(any());
+    }
+
+    @Test
+    void createBranch_allowsAnEmailAlreadyUsedInsideTheSameBusiness() {
+        StoreEntity saved = storeWithStatus("PENDING_VERIFICATION");
+        saved.setId(8L);
+        when(storeRepository.existsByEmail("main@test.com")).thenReturn(true);
+        when(storeRepository.existsByEmailOutsideBusiness("main@test.com", 3L)).thenReturn(false);
+        when(storeRepository.save(any(StoreEntity.class))).thenReturn(saved);
+        when(storeRepository.findById(8L)).thenReturn(Optional.of(saved));
+        when(storeMapper.toDto(any(), any())).thenReturn(new StoreDto(8L, "Sucursal", null, null, "300", "main@test.com", null,
+                "Calle 1", "900111", "PENDING_VERIFICATION", false, null, null, "BASIC", "RETAIL", "DEFAULT", List.of("RETAIL"), List.of()));
+
+        storeService.createBranch(3L, new CreateStoreCommand("Sucursal", null, "300", "main@test.com", null, "Calle 1", "900111"));
+
+        assertEquals(3L, saved.getBusinessId());
+        verify(settingsFacade).seedSettings(8L, new com.sciencebot.pos.settings.SettingsDto(
+                "Sucursal", "Calle 1", "300", "900111", "main@test.com", null));
+    }
+
+    @Test
+    void createBranch_rejectsAnEmailOfAStoreOutsideTheBusiness() {
+        when(storeRepository.existsByEmailOutsideBusiness("other@test.com", 3L)).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class, () -> storeService.createBranch(3L,
+                new CreateStoreCommand("Sucursal", null, null, "other@test.com", null, null, null)));
+        verify(storeRepository, never()).save(any());
+    }
+
+    @Test
+    void updateStore_letsABranchTakeTheEmailOfItsBusiness() {
+        StoreEntity branch = storeWithStatus("ACTIVE");
+        branch.setEmail("branch@test.com");
+        branch.setBusinessId(3L);
+        when(storeRepository.findById(8L)).thenReturn(Optional.of(branch));
+        when(storeRepository.existsByEmail("main@test.com")).thenReturn(true);
+        when(storeRepository.save(branch)).thenReturn(branch);
+
+        storeService.updateStore(8L, new UpdateStoreCommand("Sucursal", null, null, "main@test.com", null, null, null));
+
+        assertEquals("main@test.com", branch.getEmail());
     }
 }

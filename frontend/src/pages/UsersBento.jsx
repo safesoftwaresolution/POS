@@ -20,6 +20,7 @@ const ROLE_TONE = { ADMINISTRATOR: 'brand', SUPERVISOR: 'info', SELLER: 'neutral
 
 const EMPTY_FORM = { fullName: '', username: '', email: '', password: '', role: 'SELLER', documentType: '', documentNumber: '' };
 const MIN_PASSWORD = 8;
+const PASSWORD_HINT = `Mínimo ${MIN_PASSWORD} caracteres, con letra y número`;
 
 function UserFormModal({ user: editing, storeId, onClose, onSaved }) {
   const isEdit = !!editing;
@@ -29,6 +30,8 @@ function UserFormModal({ user: editing, storeId, onClose, onSaved }) {
     : EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // Optional fields stay out of the way until asked for, or when the user already has them.
+  const [showOptional, setShowOptional] = useState(!!(editing?.email || editing?.documentNumber));
   const set = (patch) => setForm(prev => ({ ...prev, ...patch }));
 
   const handleSubmit = async (e) => {
@@ -76,19 +79,29 @@ function UserFormModal({ user: editing, storeId, onClose, onSaved }) {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input label="Nombre completo" value={form.fullName} onChange={e => set({ fullName: e.target.value })} required />
-        <DocumentFields type={form.documentType} number={form.documentNumber} onChange={set} />
         {!isEdit && (
           <Input label="Usuario" value={form.username} autoComplete="off"
             onChange={e => set({ username: e.target.value.replace(/\s/g, '') })} required />
         )}
-        <Input label="Correo" type="email" value={form.email} onChange={e => set({ email: e.target.value })} />
         {!isEdit && (
           <Input label="Contraseña" type="password" autoComplete="new-password" value={form.password}
-            hint={`Mínimo ${MIN_PASSWORD} caracteres`} onChange={e => set({ password: e.target.value })} required />
+            hint={PASSWORD_HINT} onChange={e => set({ password: e.target.value })} required />
         )}
         <Select label="Rol" value={form.role} hint={roleHint} onChange={e => set({ role: e.target.value })}>
           {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
         </Select>
+
+        {showOptional ? (
+          <>
+            <Input label="Correo (opcional)" type="email" value={form.email} onChange={e => set({ email: e.target.value })} />
+            <DocumentFields type={form.documentType} number={form.documentNumber} onChange={set} />
+          </>
+        ) : (
+          <button type="button" onClick={() => setShowOptional(true)}
+            className="text-xs font-semibold text-brand hover:underline">
+            + Agregar correo o documento (opcional)
+          </button>
+        )}
 
         {error && <p className="text-xs font-semibold text-red-500">{error}</p>}
 
@@ -126,7 +139,7 @@ function PasswordModal({ user: target, onClose }) {
     <Modal title="Cambiar contraseña" subtitle={`${target.fullName} (@${target.username})`} onClose={onClose} size="sm" dismissible={false}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input label="Nueva contraseña" type="password" autoComplete="new-password" value={password}
-          hint={`Mínimo ${MIN_PASSWORD} caracteres`} onChange={e => { setPassword(e.target.value); setError(''); }} required />
+          hint={PASSWORD_HINT} onChange={e => { setPassword(e.target.value); setError(''); }} required />
         {error && <p className="text-xs font-semibold text-red-500">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="soft" onClick={onClose}>Cancelar</Button>

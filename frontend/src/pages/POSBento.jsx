@@ -33,6 +33,8 @@ import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
 import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, presentationLine, productKey, toSaleLine, unitsPerLine } from '../utils/cartItem';
 import { defaultCreditDueDate, isGeneralCustomer } from '../utils/credit';
 import { repriceCart, ticketTotal } from '../utils/cartPricing';
+import { checkoutAmounts } from '../utils/checkout';
+import { permissionsFor } from '../hooks/usePermissions';
 import { stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
 import { catalogEntries, findByCode } from '../utils/posCatalog';
 import reuseUnchanged from '../utils/reuseUnchanged';
@@ -84,12 +86,15 @@ export default function POSBento() {
         asList(getParameterValuesApi('PAYMENT_METHODS')).catch(() => []),
         getPosSettingsApi().catch(() => null),
       ]);
-      return { categories: ['Todos', ...cats.map((c) => c.name)], paymentMethods: methods.filter((m) => m.active), showImages: posSettings?.showProductImages !== false };
+      return { categories: ['Todos', ...cats.map((c) => c.name)], paymentMethods: methods.filter((m) => m.active), showImages: posSettings?.showProductImages !== false, sellerMaxDiscount: Number(posSettings?.maxSellerDiscountPercent) || 0 };
     },
     [],
     { initial: { categories: ['Todos'], paymentMethods: [], showImages: false } },
   );
-  const { categories: categoriesList, paymentMethods, showImages } = catalog;
+  const user = useAuth()?.user;
+  const role = user?.role;
+  const { categories: categoriesList, paymentMethods, showImages, sellerMaxDiscount } = catalog;
+  const maxDiscountPercent = permissionsFor(role).isStoreManager ? 100 : sellerMaxDiscount ?? 0;
   // Si no se puede saber, se asume que el local no factura: mejor no ofrecer una factura que no saldría.
   const { data: billing } = useLoad(
     () => getBillingSummaryApi().catch(() => null),
@@ -102,7 +107,6 @@ export default function POSBento() {
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('CASH');
   const [searchQuery, setSearchQuery] = useState('');
   // El ticket sobrevive a una recarga: se guarda en la pestaña, por local y usuario.
-  const user = useAuth()?.user;
   const storageKey = `pos:${user?.storeId ?? ''}:${user?.username ?? ''}`;
   const [cartLines, setCart] = useSessionState(`${storageKey}:cart`, []);
   const cart = useMemo(() => repriceCart(cartLines, productsList), [cartLines, productsList]);
@@ -123,6 +127,8 @@ export default function POSBento() {
 
   const [issueDian, setIssueDian] = useState(false);
   const [creditDueDate, setCreditDueDate] = useState(defaultCreditDueDate);
+  const [discountPercent, setDiscountPercent] = useState('');
+  const [split, setSplit] = useState(null);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [cashTendered, setCashTendered] = useState('');
   const [saleCompleted, setSaleCompleted] = useState(null);
@@ -306,6 +312,8 @@ export default function POSBento() {
 
   const clearCart = () => {
     setCart([]);
+    setDiscountPercent('');
+    setSplit(null);
   };
 
   const heldTicket = () => {
@@ -318,6 +326,8 @@ export default function POSBento() {
     const ticket = heldTicket();
     setHeldTickets((held) => [...held, ticket]);
     setCart([]);
+    setDiscountPercent('');
+    setSplit(null);
     setSelectedCustomer(null);
     focusBarcodeInput();
   };
@@ -359,25 +369,27 @@ export default function POSBento() {
   }, [productsList, customersList, selectedPaymentMethod, selectedCustomer, setCart]);
   const agent = useVoiceAgent({ ticketState, onTurn: handleAgentTurn });
 
-  const total = ticketTotal(cart);
-  const subtotal = total;
+  const subtotal = ticketTotal(cart);
+  const amounts = checkoutAmounts({ subtotal, discountPercent, maxDiscountPercent, method: selectedPaymentMethod, split });
+  const { total, discount, payments, splitValid, cashDue } = amounts;
 
   const cashNumber = parseFloat(cashTendered) || 0;
-  const change = cashNumber - total;
-  const paymentIsCash = selectedPaymentMethod === 'CASH';
+  const change = cashNumber - cashDue;
   const paymentIsCredit = selectedPaymentMethod === 'CREDIT';
 
   // `electronic` decide si se pide factura electrónica: el cobro normal usa lo que eligió el cajero en el cobro;
   // la confirmación del asistente pasa `false` (una factura por voz es una venta normal, sin DIAN).
   const handleCompleteSale = async ({ electronic = issueDian && dianAvailable } = {}) => {
-    // Solo el efectivo puede quedarse corto: los demás medios se cobran por el total.
-    if ((selectedPaymentMethod === 'CASH' && cashNumber < total) || hasShortage) return;
+    // Solo la parte en efectivo puede quedarse corta: los demás medios se cobran exactos.
+    if (cashNumber < cashDue || !splitValid || hasShortage) return;
     if (isSubmittingSale) return; // Evita reenvíos por doble clic mientras hay uno en curso.
 
     const saleCommand = {
       customerId: selectedCustomer?.id || null,
       items: cart.map(toSaleLine),
-      cashReceived: paymentIsCredit ? 0 : paymentIsCash ? cashNumber : total,
+      cashReceived: paymentIsCredit ? 0 : cashDue > 0 ? cashNumber : payments ? 0 : total,
+      ...(discount > 0 && { discountAmount: discount }),
+      ...(payments && { payments }),
       totalAmount: total,
       sendElectronicInvoice: electronic,
       paymentMethod: selectedPaymentMethod,
@@ -427,7 +439,11 @@ export default function POSBento() {
       number: result?.invoiceNumber || (result?.id ? `#${result.id}` : ''),
       total,
       items: cart.map(i => ({ name: i.name, quantity: i.quantity, unitPrice: i.price })),
-      change: paymentIsCash ? Math.max(0, change) : 0,
+      change: cashDue > 0 ? Math.max(0, change) : 0,
+      discount,
+      payments: payments?.map((p) => ({
+        label: paymentMethods.find((m) => m.code === p.paymentMethod)?.label ?? p.paymentMethod, amount: p.amount,
+      })),
       onCredit: paymentIsCredit,
       customerName: selectedCustomer?.fullName || selectedCustomer?.name || 'Consumidor final',
       customerEmail: selectedCustomer?.email || '',
@@ -443,6 +459,8 @@ export default function POSBento() {
     setSelectedPaymentMethod('CASH');
     setCreditDueDate(defaultCreditDueDate());
     setIssueDian(false);
+    setDiscountPercent('');
+    setSplit(null);
     setSelectedCustomer(null);
     reloadProducts();
     setCustomerQuery('');
@@ -461,9 +479,9 @@ export default function POSBento() {
     customerName: selectedCustomer?.fullName || selectedCustomer?.name || 'Consumidor final',
     paymentLabel: paymentMethods.find((m) => m.code === selectedPaymentMethod)?.label ?? selectedPaymentMethod,
     onCredit: paymentIsCredit,
-    cashReceived: paymentIsCash ? cashNumber : null,
+    cashReceived: cashDue > 0 ? cashNumber : null,
     change: Math.max(0, change),
-    cashShort: cashNumber < total,
+    cashShort: cashNumber < cashDue,
   };
 
   return (
@@ -587,6 +605,7 @@ export default function POSBento() {
           selectedPaymentMethod={selectedPaymentMethod}
           onSelectPaymentMethod={(code) => {
             setSelectedPaymentMethod(code);
+            setSplit(null);
             setCashTendered(code === 'CASH' ? '' : total.toString());
           }}
           billing={billing}
@@ -599,6 +618,20 @@ export default function POSBento() {
           isSubmitting={isSubmittingSale}
           onConfirm={handleCompleteSale}
           onClose={() => setShowCheckoutModal(false)}
+          subtotal={subtotal}
+          discount={discount}
+          discountPercent={discountPercent}
+          maxDiscountPercent={maxDiscountPercent}
+          onDiscountPercentChange={setDiscountPercent}
+          split={split}
+          onSplitChange={(next) => {
+            // Al abrir o cerrar la división cambia cuánto efectivo se pide: se vuelve a escribir.
+            if (!next !== !split) setCashTendered('');
+            setSplit(next);
+          }}
+          payments={payments}
+          splitValid={splitValid}
+          cashDue={cashDue}
         />
       )}
 

@@ -73,7 +73,9 @@ export default function ReturnsBento() {
         .map((item) => ({ saleItemId: item.id, quantity: returnQty[item.id] || 0, item }))
         .filter((x) => x.quantity > 0)
     : [];
-  const refundPreview = itemsToReturn.reduce((sum, x) => sum + x.item.unitPrice * x.quantity, 0);
+  // Lo cobrado por esas unidades: con descuento es menos que el precio de lista.
+  const refundPreview = itemsToReturn.reduce(
+    (sum, x) => sum + Math.round((x.item.subtotal * x.quantity * 100) / x.item.quantity) / 100, 0);
 
   const submitReturn = async () => {
     if (itemsToReturn.length === 0) {

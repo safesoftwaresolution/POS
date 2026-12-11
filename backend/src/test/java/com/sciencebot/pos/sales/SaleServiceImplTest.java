@@ -137,6 +137,12 @@ class SaleServiceImplTest {
         existing.setStoreId(STORE_ID);
         existing.setInvoiceNumber("FACT-000001");
         existing.setIdempotencyKey("key-123");
+        existing.setPaymentMethod("CASH");
+        existing.setCustomerId(1L);
+        com.sciencebot.pos.sales.internal.entities.SaleItem sold = new com.sciencebot.pos.sales.internal.entities.SaleItem();
+        sold.setProductId(1L);
+        sold.setQuantity(2);
+        existing.setItems(List.of(sold));
         when(saleRepository.findByIdempotencyKey("key-123")).thenReturn(Optional.of(existing));
 
         SaleDto existingDto = new SaleDto(100L, "FACT-000001", null, "Maria Lopez", BigDecimal.valueOf(16.00), BigDecimal.valueOf(20.00), BigDecimal.valueOf(4.00), "admin", List.of(), "CASH");

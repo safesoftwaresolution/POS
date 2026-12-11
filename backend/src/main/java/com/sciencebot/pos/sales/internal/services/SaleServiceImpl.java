@@ -104,11 +104,13 @@ public class SaleServiceImpl implements SaleFacade {
         // Fast-path de idempotencia: un reenvio secuencial (doble clic / reintento) con la
         // misma clave devuelve la venta original sin volver a descontar inventario ni facturar.
         if (key != null) {
-            Optional<SaleDto> existing = saleRepository.findByIdempotencyKey(key)
-                    .filter(s -> s.getStoreId().equals(storeId))
-                    .map(saleMapper::toDto);
+            Optional<Sale> existing = saleRepository.findByIdempotencyKey(key)
+                    .filter(s -> s.getStoreId().equals(storeId));
             if (existing.isPresent()) {
-                return existing.get();
+                if (!sameTicket(existing.get(), command)) {
+                    throw new SaleAlreadyRegisteredException(existing.get().getInvoiceNumber());
+                }
+                return saleMapper.toDto(existing.get());
             }
         }
 
@@ -185,6 +187,12 @@ public class SaleServiceImpl implements SaleFacade {
             saleItem.setSale(sale);
             total = total.add(saleItem.getSubtotal());
             items.add(saleItem);
+        }
+
+        // The cashier charges what the screen shows: if prices moved in between, nothing is recorded (rolls back stock).
+        if (command.totalAmount() != null && command.totalAmount().setScale(2, java.math.RoundingMode.HALF_UP)
+                .compareTo(total.setScale(2, java.math.RoundingMode.HALF_UP)) != 0) {
+            throw new SalePriceChangedException(total);
         }
 
         if (!onCredit && command.cashReceived().compareTo(total) < 0) {
@@ -314,6 +322,22 @@ public class SaleServiceImpl implements SaleFacade {
         saleItem.setTaxRate(taxRate);
         saleItem.setTaxAmount(subtotal.subtract(netSubtotal));
         return saleItem;
+    }
+
+    /** Whether the request is the same ticket as the recorded sale: lines, payment method and the chosen customer. */
+    private static boolean sameTicket(Sale sale, CreateSaleCommand command) {
+        if (command.items() == null
+                || !sale.getPaymentMethod().equals(normalizePaymentMethod(command.paymentMethod()))
+                || (command.customerId() != null && !command.customerId().equals(sale.getCustomerId()))) {
+            return false;
+        }
+        List<String> recorded = sale.getItems().stream()
+                .map(i -> i.getProductId() + "/" + i.getServiceId() + "/" + i.getPresentationId() + "x" + i.getQuantity())
+                .sorted().toList();
+        List<String> requested = command.items().stream()
+                .map(i -> i.productId() + "/" + i.serviceId() + "/" + i.presentationId() + "x" + i.quantity())
+                .sorted().toList();
+        return recorded.equals(requested);
     }
 
     private static String normalizePaymentMethod(String paymentMethod) {

@@ -205,3 +205,7 @@
 | Leer | ✓ | ✓ | ✓ |
 | Editar | - | - | - |
 | Eliminar | - | - | - |
+
+## Guardas del ticket
+- `totalAmount` (opcional): el total que vio el cajero. Si no coincide con el de los precios actuales responde `409 PriceChanged` y no se registra nada.
+- Reintento con la misma `Idempotency-Key`: devuelve la venta original solo si líneas, método de pago y cliente coinciden; si no, `409 SaleAlreadyRegistered` con el número de la venta ya registrada.

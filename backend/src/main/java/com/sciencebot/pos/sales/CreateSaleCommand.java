@@ -20,11 +20,19 @@ public record CreateSaleCommand(
                 + "CREDIT = fiado: el total se suma a la deuda del cliente en vez de cobrarse.", example = "CASH")
         String paymentMethod,
         @Schema(description = "Solo para CREDIT: fecha límite de pago acordada con el cliente (por defecto, 30 días desde hoy)", example = "2026-12-01")
-        LocalDate creditDueDate
+        LocalDate creditDueDate,
+        @Schema(description = "Total que vio el cajero (opcional). Si no coincide con el que dan los precios actuales, la venta se rechaza.", example = "25000")
+        BigDecimal totalAmount
 ) {
+    /** Venta de un cliente que no informa el total mostrado. */
+    public CreateSaleCommand(Long customerId, BigDecimal cashReceived, Boolean sendElectronicInvoice,
+                             List<CreateSaleItemCommand> items, String paymentMethod, LocalDate creditDueDate) {
+        this(customerId, cashReceived, sendElectronicInvoice, items, paymentMethod, creditDueDate, null);
+    }
+
     /** Venta sin fecha de pago acordada (la mayoría de las ventas: contado). */
     public CreateSaleCommand(Long customerId, BigDecimal cashReceived, Boolean sendElectronicInvoice,
                              List<CreateSaleItemCommand> items, String paymentMethod) {
-        this(customerId, cashReceived, sendElectronicInvoice, items, paymentMethod, null);
+        this(customerId, cashReceived, sendElectronicInvoice, items, paymentMethod, null, null);
     }
 }

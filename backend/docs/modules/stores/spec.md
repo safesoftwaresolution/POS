@@ -13,7 +13,7 @@ Ciclo de vida de los comercios/locales de la plataforma SaaS: el **auto-registro
 - `ADMINISTRATOR` **sin local** (recién registrado) o con local: `/api/v1/stores/**` para registrar y consultar **su propio** local y subir sus documentos.
 
 ## Reglas de Negocio
-- **RN-STORE-001 (Unicidad de correo)**: cada local tiene un correo único en la plataforma.
+- **RN-STORE-001 (Unicidad de correo)**: el correo de un local no lo puede usar ningún otro local, salvo las sucursales de un mismo negocio, que pueden compartirlo (`modules/businesses/spec.md`, RN-BIZ-009). Desde `V67` la columna no es `UNIQUE`: la regla la aplica `StoreServiceImpl` (alta, alta de sucursal y edición). Un local que sale del negocio conserva su correo aunque quede repetido.
 - **RN-STORE-002 (Estados válidos)**: `PENDING_VERIFICATION`, `ACTIVE`, `INACTIVE`, `SUSPENDED` y `REJECTED` (este último desde `V7`; guarda `rejection_reason`). Los estados son `String` sin enum ni validación de transiciones.
 - **RN-STORE-003 (Documentos KYC)**: tipos `RUT`, `COMMERCE_CHAMBER`, `ID_CARD`, `BANK_CERTIFICATE`, `OTHER`; estados de documento `PENDING`, `APPROVED`, `REJECTED`. La revisión exige motivo si se rechaza. Al revisar se notifica al local (`DOCUMENT_APPROVED` / `DOCUMENT_REJECTED`). Los archivos se guardan en el almacenamiento privado bajo `private/documentos/tienda-{storeId}/`; la API no devuelve URLs y solo el `SUPER_ADMIN` los descarga, a través del backend. Sin bucket privado configurado la subida responde `409`.
 - **RN-STORE-004 (Rechazo)**: `PATCH …/reject` exige motivo y deja el local en `REJECTED`. `PATCH …/status` acepta `REJECTED` sin motivo (inconsistencia conocida).

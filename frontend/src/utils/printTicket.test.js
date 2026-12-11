@@ -23,13 +23,13 @@ const print = (sale, store) => {
 describe('saleToTicket', () => {
   const HISTORY_SALE = {
     id: 9, invoiceNumber: 'FAC-9', createdAt: '2026-03-15T10:30:00', customerName: null, totalAmount: 8000,
-    cashChange: 2000, discountAmount: 500, paymentMethod: 'CASH',
+    cashChange: 2000, discountAmount: 500, paymentMethod: 'CASH', sellerUsername: 'maria',
     items: [{ productName: 'Arroz', quantity: 2, unitPrice: 4250 }],
   };
 
   it('maps a history sale to the ticket shape', () => {
     expect(saleToTicket(HISTORY_SALE)).toEqual({
-      number: 'FAC-9', createdAt: '2026-03-15T10:30:00', customerName: 'Cliente General',
+      number: 'FAC-9', createdAt: '2026-03-15T10:30:00', customerName: 'Cliente General', cashier: 'maria',
       items: [{ name: 'Arroz', quantity: 2, unitPrice: 4250 }], discount: 500, total: 8000,
       payments: [{ label: 'Efectivo', amount: 8000 }], change: 2000, onCredit: false,
     });
@@ -87,10 +87,16 @@ describe('printSaleTicket', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('prints who served the sale', () => {
+    const html = print({ ...SALE, cashier: 'María <Pérez>' }, null);
+    expect(html).toContain('Atendió: María &lt;Pérez&gt;');
+  });
+
   it('omits the lines it has no data for', () => {
     const html = print({ ...SALE, createdAt: undefined }, null);
     expect(html).not.toContain('NIT');
     expect(html).not.toContain('Fecha');
+    expect(html).not.toContain('Atendió');
     expect(html).toContain('Venta FAC-1');
   });
 });

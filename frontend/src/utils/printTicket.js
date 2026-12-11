@@ -11,6 +11,7 @@ export function saleToTicket(sale) {
     number: sale.invoiceNumber || `#${sale.id}`,
     createdAt: sale.createdAt,
     customerName: sale.customerName || 'Cliente General',
+    cashier: sale.sellerUsername,
     items: (sale.items || []).map((i) => ({ name: i.productName, quantity: i.quantity, unitPrice: i.unitPrice })),
     discount: Number(sale.discountAmount) || 0,
     total: sale.totalAmount,
@@ -58,9 +59,10 @@ export function buildTicketHtml(sale, store) {
     store?.taxId && `<div class="c">NIT: ${escapeHtml(store.taxId)}</div>`,
   ].filter(Boolean).join('');
   const date = sale.createdAt ? `<div>Fecha: ${escapeHtml(formatDateTimeFull(sale.createdAt))}</div>` : '';
+  const cashier = sale.cashier ? `<div>Atendió: ${escapeHtml(sale.cashier)}</div>` : '';
   return `<!doctype html><html><head><meta charset="utf-8"><title>Tiquete ${escapeHtml(sale.number)}</title>
 <style>${TICKET_CSS}</style></head>
-<body>${header}<h2>Venta ${escapeHtml(sale.number)}</h2>${date}<div>Cliente: ${escapeHtml(sale.customerName)}</div><hr>
+<body>${header}<h2>Venta ${escapeHtml(sale.number)}</h2>${date}<div>Cliente: ${escapeHtml(sale.customerName)}</div>${cashier}<hr>
 <table>${rows}</table><hr>
 <table>${discount}<tr class="total"><td>Total</td><td class="r">${money(sale.total)}</td></tr>${payments}${change}${credit}</table>
 <div class="thanks">¡Gracias por su compra!</div>

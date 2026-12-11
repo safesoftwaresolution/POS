@@ -468,6 +468,7 @@ export default function POSBento() {
       })),
       onCredit: paymentIsCredit,
       customerName: selectedCustomer?.fullName || selectedCustomer?.name || 'Consumidor final',
+      cashier: user?.fullName || result?.sellerUsername,
       customerEmail: selectedCustomer?.email || '',
       dianRequested: electronic,
       invoice

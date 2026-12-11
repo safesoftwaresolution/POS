@@ -643,6 +643,18 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
 
     @Override
     @Transactional
+    public ProductDto updateMinStock(Long id, int minStock) {
+        Product product = requireOwnProduct(id);
+        if (minStock < 0) {
+            throw new IllegalArgumentException("El stock mínimo no puede ser negativo");
+        }
+        product.setMinStock(minStock);
+        // @DynamicUpdate: solo se escriben min_stock y updated_at, nunca un stock leído antes de una venta concurrente.
+        return toDto(productRepository.save(product));
+    }
+
+    @Override
+    @Transactional
     public void updatePurchasePrice(Long id, BigDecimal newPrice) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Producto no encontrado con ID: " + id));

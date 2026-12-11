@@ -48,6 +48,9 @@ public interface ProductFacade {
     /** Cambia costo y precio de venta de un producto del local actual; el precio no puede ser menor que el costo. */
     void updatePrices(Long id, java.math.BigDecimal purchasePrice, java.math.BigDecimal salePrice);
 
+    /** Cambia solo el stock mínimo (umbral de la alerta de stock bajo) de un producto del local actual; no puede ser negativo. */
+    ProductDto updateMinStock(Long id, int minStock);
+
     /**
      * Registra un lote de {@code quantity} unidades con su vencimiento para un producto del local actual. Lo usan
      * {@code inventory} y {@code purchases} al registrar una entrada: el stock ya subió, así que no se valida contra

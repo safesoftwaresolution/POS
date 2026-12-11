@@ -1,8 +1,8 @@
-<!-- spec-version: 1.0 | last-updated: 2026-10-16 -->
+<!-- spec-version: 1.0 | last-updated: 2026-12-10 -->
 # Módulo: Backoffice (Operadores de plataforma y embudo de registro)
 
 ## Dependencias
-- **Requiere**: `users` (`UserFacade`). `OnboardingStatsDao` consulta además las tablas `users` y `stores` directamente con SQL de solo lectura (excepción CQRS declarada, igual que `reports`).
+- **Requiere**: `users` (`UserFacade`), `stores` (`StoreFacade`) y `auth` (`AuthFacade`). `OnboardingStatsDao` consulta además las tablas `users` y `stores` directamente con SQL de solo lectura (excepción CQRS declarada, igual que `reports`).
 - **Requerido por**: nadie.
 
 ## Bounded Context
@@ -16,6 +16,7 @@ Todo el módulo es **solo `SUPER_ADMIN`** (`@PreAuthorize` a nivel de clase y re
 - **RN-BO-002 (Sin auto-bloqueo)**: no se puede desactivar ni eliminar la propia cuenta (reglas heredadas de `users`).
 - **RN-BO-004 (Invitación)**: un operador nuevo nace con `email_verified = false` y no puede iniciar sesión hasta aceptar el enlace del correo (`/verify-email?token=…`, vence en 24 h), que lo deja activo y lo lleva al backoffice. Si el correo no sale, la creación se revierte. `BackofficeStaffDto.emailVerified = false` se muestra como «Invitación pendiente».
 - **RN-BO-003 (Embudo)**: `pendingUsers` = administradores con correo sin verificar; `pendingStores` = locales pendientes de revisión; `approvedStoresLast30Days` y `rejectedStoresTotal` miden el resultado de la revisión.
+- **RN-BO-005 (Alta de usuarios de local)**: el `SUPER_ADMIN` puede crear usuarios `ADMINISTRATOR`, `SUPERVISOR` o `SELLER` en un local existente. El local y el correo son obligatorios, aplica el tope de usuarios del plan y la cuenta nace verificada, igual que la que crea el administrador del local.
 
 ## API Endpoints
 **Staff** (`/api/v1/backoffice/staff`)
@@ -24,6 +25,9 @@ Todo el módulo es **solo `SUPER_ADMIN`** (`@PreAuthorize` a nivel de clase y re
 - `POST /{id}/resend-invitation` — reenvía la invitación a un operador pendiente.
 - `PATCH /{id}/status` — body `{ "active": true|false }`. `PATCH /{id}/password` — restablecer contraseña.
 - `DELETE /{id}` — desactivar (borrado lógico).
+
+**Usuarios de local** (`/api/v1/backoffice/users`)
+- `POST /` — crear (`CreateUserCommand`). `404` si el local no existe; `400` por rol no permitido, datos repetidos o cupo del plan agotado.
 
 **Onboarding** (`/api/v1/backoffice/onboarding`)
 - `GET /pending-users` — administradores pendientes de verificar el correo (paginado).

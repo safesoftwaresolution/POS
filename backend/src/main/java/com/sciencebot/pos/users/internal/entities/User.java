@@ -22,6 +22,12 @@ public class User {
     @Column(nullable = false, length = 50)
     private String username;
 
+    @Column(name = "document_type", length = 3)
+    private String documentType;
+
+    @Column(name = "document_number", length = 20)
+    private String documentNumber;
+
     @Column(nullable = false, length = 255)
     private String password;
 

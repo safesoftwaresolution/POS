@@ -35,6 +35,7 @@ import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 @Transactional(readOnly = true)
@@ -43,6 +44,9 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
     private static final Logger log = LoggerFactory.getLogger(UserServiceImpl.class);
 
     private static final Set<String> ALLOWED_ROLES = Set.of("ADMINISTRATOR", "SUPERVISOR", "SELLER", "SUPER_ADMIN");
+
+    private static final Set<String> DOCUMENT_TYPES = Set.of("CC", "CE", "TI", "PA", "PPT", "NIT");
+    private static final Pattern DOCUMENT_NUMBER = Pattern.compile("[A-Za-z0-9-]{3,20}");
 
     /** Raíz de las fotos de perfil en R2; distinta de imagenes-productos/ para que la limpieza de huérfanas no las toque. */
     private static final String AVATAR_ROOT = "imagenes-avatares/";
@@ -171,6 +175,7 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
         user.setActive(true);
         user.setEmailVerified(emailVerified);
         user.setStoreId(effectiveStoreId);
+        applyDocument(user, command.documentType(), command.documentNumber());
 
         User saved = userRepository.save(user);
         return userMapper.toDto(saved);
@@ -210,6 +215,9 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
         user.setFullName(command.fullName());
         user.setEmail(command.email());
         user.setRole(command.role().toUpperCase());
+        if (command.documentType() != null || command.documentNumber() != null) {
+            applyDocument(user, command.documentType(), command.documentNumber());
+        }
 
         User saved = userRepository.save(user);
         return userMapper.toDto(saved);
@@ -526,6 +534,25 @@ public class UserServiceImpl implements UserFacade, UserDetailsService {
         if (role == null || !ALLOWED_ROLES.contains(role.toUpperCase())) {
             throw new IllegalArgumentException("Rol invalido. Roles permitidos: SUPER_ADMIN, ADMINISTRATOR, SUPERVISOR, SELLER");
         }
+    }
+
+    /** Tipo y numero van juntos; ambos vacios dejan al usuario sin documento. */
+    private void applyDocument(User user, String documentType, String documentNumber) {
+        String type = documentType == null ? "" : documentType.trim().toUpperCase();
+        String number = documentNumber == null ? "" : documentNumber.trim();
+        if (type.isEmpty() && number.isEmpty()) {
+            user.setDocumentType(null);
+            user.setDocumentNumber(null);
+            return;
+        }
+        if (!DOCUMENT_TYPES.contains(type)) {
+            throw new IllegalArgumentException("Tipo de documento inválido. Use uno de: CC, CE, TI, PA, PPT, NIT.");
+        }
+        if (!DOCUMENT_NUMBER.matcher(number).matches()) {
+            throw new IllegalArgumentException("El número de documento debe tener entre 3 y 20 letras, números o guiones.");
+        }
+        user.setDocumentType(type);
+        user.setDocumentNumber(number);
     }
 
     private void validatePasswordStrength(String password) {

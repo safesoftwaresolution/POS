@@ -25,7 +25,8 @@ public class UserDirectoryDao {
 
     private static final String SELECT_USER = """
             SELECT u.id, u.full_name, u.username, u.email, u.role, u.active, u.email_verified, u.store_id,
-                   s.name AS store_name, s.status AS store_status, u.created_at
+                   s.name AS store_name, s.status AS store_status, u.created_at,
+                   u.document_type, u.document_number
             """;
 
     private final JdbcClient jdbcClient;
@@ -56,7 +57,7 @@ public class UserDirectoryDao {
         }
         if (q != null) {
             filters.add("(LOWER(u.full_name) LIKE :q OR LOWER(u.username) LIKE :q OR LOWER(u.email) LIKE :q"
-                    + " OR LOWER(s.name) LIKE :q)");
+                    + " OR LOWER(s.name) LIKE :q OR LOWER(u.document_number) LIKE :q)");
             params.put("q", "%" + q.toLowerCase() + "%");
         }
         String where = filters.isEmpty() ? "" : " WHERE " + String.join(" AND ", filters);
@@ -123,6 +124,8 @@ public class UserDirectoryDao {
                 storeIdOrNull,
                 rs.getString("store_name"),
                 rs.getString("store_status"),
-                rs.getTimestamp("created_at").toLocalDateTime());
+                rs.getTimestamp("created_at").toLocalDateTime(),
+                rs.getString("document_type"),
+                rs.getString("document_number"));
     }
 }

@@ -337,6 +337,25 @@ class BillingCanonicalMapperTest {
         assertEquals(0, BigDecimal.valueOf(2).compareTo(line.quantity()));
     }
 
+    @Test
+    void aComboIsInvoicedAsOneLineWithItsNamePriceAndOwnTax() {
+        // 2 x "Combo Desayuno" at 10.000 with the combo's own 19% VAT; its products are not invoiced one by one.
+        SaleItemDto combo = new SaleItemDto(1L, null, "Combo Desayuno", 2, new BigDecimal("10000"), new BigDecimal("20000"),
+                new BigDecimal("19"), new BigDecimal("3193.28"), SaleItemType.COMBO, null, null, null, null, 2, 4L);
+
+        List<InvoiceItemData> lines = mapper.toInvoiceItems(List.of(combo));
+
+        assertEquals(1, lines.size());
+        InvoiceItemData line = lines.get(0);
+        assertEquals("Combo Desayuno", line.productName());
+        assertEquals(0, new BigDecimal("19").compareTo(line.taxRate()));
+        assertEquals(0, BigDecimal.valueOf(2).compareTo(line.quantity()));
+        assertEquals(0, new BigDecimal("16806.72").compareTo(line.subtotal()));
+        assertEquals("94", line.unitMeasureCode());
+        assertEquals("999", line.standardCode());
+        verifyNoInteractions(productFacade);
+    }
+
     private static void assertMoney(String expected, Object actual) {
         assertEquals(0, new BigDecimal(expected).compareTo((BigDecimal) actual));
     }

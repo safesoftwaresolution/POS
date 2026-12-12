@@ -20,6 +20,24 @@ import java.util.List;
 @Repository
 public class ReportDaoJdbc implements ReportDao {
 
+    /**
+     * Loose units sold per product in a store and period (needs :storeId, :from, :to): product lines plus the products
+     * that left inside combos (RN-COMBO-007), from the copy each combo line keeps.
+     */
+    private static final String UNITS_SOLD_PER_PRODUCT = """
+            SELECT si.product_id AS product_id, si.units AS units
+            FROM sale_items si
+            JOIN sales s ON s.id = si.sale_id
+            WHERE si.product_id IS NOT NULL
+              AND s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            UNION ALL
+            SELECT c.product_id AS product_id, c.units AS units
+            FROM sale_item_components c
+            JOIN sale_items si ON si.id = c.sale_item_id
+            JOIN sales s ON s.id = si.sale_id
+            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            """;
+
     private final JdbcClient jdbcClient;
 
     public ReportDaoJdbc(JdbcClient jdbcClient) {
@@ -93,15 +111,13 @@ public class ReportDaoJdbc implements ReportDao {
             SELECT
                 p.id AS productId,
                 p.name AS productName,
-                COALESCE(SUM(si.units), 0) AS quantitySold
-            FROM sale_items si
-            JOIN sales s ON s.id = si.sale_id
-            JOIN products p ON p.id = si.product_id
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+                COALESCE(SUM(sold.units), 0) AS quantitySold
+            FROM (%s) sold
+            JOIN products p ON p.id = sold.product_id
             GROUP BY p.id, p.name
             ORDER BY quantitySold DESC
             LIMIT :limit
-            """;
+            """.formatted(UNITS_SOLD_PER_PRODUCT);
 
         return jdbcClient.sql(sql)
                 .param("storeId", storeId)
@@ -182,14 +198,12 @@ public class ReportDaoJdbc implements ReportDao {
             SELECT
                 p.id AS productId,
                 p.name AS productName,
-                COALESCE(SUM((p.sale_price - p.purchase_price) * si.units), 0) AS profitAmount
-            FROM sale_items si
-            JOIN sales s ON s.id = si.sale_id
-            JOIN products p ON p.id = si.product_id
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+                COALESCE(SUM((p.sale_price - p.purchase_price) * sold.units), 0) AS profitAmount
+            FROM (%s) sold
+            JOIN products p ON p.id = sold.product_id
             GROUP BY p.id, p.name, p.sale_price, p.purchase_price
             ORDER BY profitAmount DESC
-            """;
+            """.formatted(UNITS_SOLD_PER_PRODUCT);
 
         return jdbcClient.sql(sql)
                 .param("storeId", storeId)

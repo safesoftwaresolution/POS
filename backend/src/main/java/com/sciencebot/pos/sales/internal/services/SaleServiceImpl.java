@@ -14,6 +14,10 @@ import com.sciencebot.pos.sales.internal.repositories.SaleReturnRepository;
 import com.sciencebot.pos.sales.internal.mappers.SaleMapper;
 import com.sciencebot.pos.sales.internal.mappers.SaleReturnMapper;
 import com.sciencebot.pos.cashregister.CashRegisterFacade;
+import com.sciencebot.pos.combos.ComboComponentDto;
+import com.sciencebot.pos.combos.ComboDto;
+import com.sciencebot.pos.combos.ComboFacade;
+import com.sciencebot.pos.sales.internal.entities.SaleItemComponent;
 import com.sciencebot.pos.credit.CreditFacade;
 import com.sciencebot.pos.customers.CreateCustomerCommand;
 import com.sciencebot.pos.customers.CustomerFacade;
@@ -63,6 +67,7 @@ public class SaleServiceImpl implements SaleFacade {
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     private final SettingsFacade settingsFacade;
+    private final ComboFacade comboFacade;
 
     public SaleServiceImpl(
             SaleRepository saleRepository,
@@ -78,8 +83,10 @@ public class SaleServiceImpl implements SaleFacade {
             @Lazy UserFacade userFacade,
             @Lazy CashRegisterFacade cashRegisterFacade,
             org.springframework.context.ApplicationEventPublisher eventPublisher,
-            @Lazy SettingsFacade settingsFacade
+            @Lazy SettingsFacade settingsFacade,
+            @Lazy ComboFacade comboFacade
     ) {
+        this.comboFacade = comboFacade;
         this.saleRepository = saleRepository;
         this.saleItemRepository = saleItemRepository;
         this.saleReturnRepository = saleReturnRepository;
@@ -186,16 +193,23 @@ public class SaleServiceImpl implements SaleFacade {
         List<SaleItem> items = new ArrayList<>();
 
         for (CreateSaleItemCommand itemCommand : command.items()) {
-            if ((itemCommand.productId() == null) == (itemCommand.serviceId() == null)) {
-                throw new IllegalArgumentException("Cada ítem debe indicar un producto o un servicio (solo uno de los dos)");
+            int targets = (itemCommand.productId() != null ? 1 : 0) + (itemCommand.serviceId() != null ? 1 : 0)
+                    + (itemCommand.comboId() != null ? 1 : 0);
+            if (targets != 1) {
+                throw new IllegalArgumentException("Cada ítem debe indicar un producto, un servicio o un combo (solo uno de los tres)");
             }
             if (itemCommand.quantity() <= 0) {
                 throw new IllegalArgumentException("La cantidad debe ser mayor a cero");
             }
 
-            SaleItem saleItem = itemCommand.serviceId() != null
-                    ? buildServiceItem(itemCommand)
-                    : buildProductItem(itemCommand, invoiceNumber);
+            SaleItem saleItem;
+            if (itemCommand.serviceId() != null) {
+                saleItem = buildServiceItem(itemCommand);
+            } else if (itemCommand.comboId() != null) {
+                saleItem = buildComboItem(itemCommand, invoiceNumber);
+            } else {
+                saleItem = buildProductItem(itemCommand, invoiceNumber);
+            }
             saleItem.setSale(sale);
             total = total.add(saleItem.getSubtotal());
             items.add(saleItem);
@@ -343,6 +357,46 @@ public class SaleServiceImpl implements SaleFacade {
         return saleItem;
     }
 
+    /**
+     * Línea de combo: UNA línea con el nombre, el precio y el IVA del combo (RN-COMBO-005). Descuenta el stock de cada
+     * componente con el mismo movimiento VENTA (UPDATE atómico); si uno no alcanza, la excepción revierte toda la venta.
+     * Guarda una copia de lo que movió cada producto para devoluciones y reportes.
+     */
+    private SaleItem buildComboItem(CreateSaleItemCommand itemCommand, String invoiceNumber) {
+        if (itemCommand.presentationId() != null) {
+            throw new IllegalArgumentException("Una línea de combo no lleva presentación: la traen sus productos");
+        }
+        ComboDto combo = comboFacade.getById(itemCommand.comboId())
+                .orElseThrow(() -> new EntityNotFoundException("Combo no encontrado con ID: " + itemCommand.comboId()));
+        if (!combo.active()) {
+            throw new IllegalArgumentException("El combo " + combo.name() + " está inactivo y no se puede vender");
+        }
+        if (!combo.sellable()) {
+            throw new IllegalArgumentException("El combo " + combo.name()
+                    + " tiene productos o presentaciones inactivos y no se puede vender");
+        }
+
+        SaleItem saleItem = priced(SaleItemType.COMBO, combo.name(), combo.salePrice(), combo.taxRate(), itemCommand.quantity());
+        saleItem.setComboId(combo.id());
+        for (ComboComponentDto component : combo.components()) {
+            int units;
+            try {
+                units = Math.multiplyExact(itemCommand.quantity(), Math.multiplyExact(component.quantity(), component.unitsPerPresentation()));
+            } catch (ArithmeticException e) {
+                throw new IllegalArgumentException("La cantidad es demasiado grande para el combo " + combo.name());
+            }
+            inventoryFacade.registerMovement(component.productId(), "VENTA", units,
+                    "Venta registrada Factura: " + invoiceNumber + " (combo " + combo.name() + ")");
+            SaleItemComponent sold = new SaleItemComponent();
+            sold.setSaleItem(saleItem);
+            sold.setProductId(component.productId());
+            sold.setPresentationId(component.presentationId());
+            sold.setUnits(units);
+            saleItem.getComponents().add(sold);
+        }
+        return saleItem;
+    }
+
     /** Precio con IVA incluido: el impuesto se desglosa del subtotal. */
     private static SaleItem priced(SaleItemType type, String name, BigDecimal unitPrice, BigDecimal rate, int quantity) {
         BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(quantity));
@@ -438,10 +492,11 @@ public class SaleServiceImpl implements SaleFacade {
             return false;
         }
         List<String> recorded = sale.getItems().stream()
-                .map(i -> i.getProductId() + "/" + i.getServiceId() + "/" + i.getPresentationId() + "x" + i.getQuantity())
+                .map(i -> i.getProductId() + "/" + i.getServiceId() + "/" + i.getPresentationId() + "/" + i.getComboId()
+                        + "x" + i.getQuantity())
                 .sorted().toList();
         List<String> requested = command.items().stream()
-                .map(i -> i.productId() + "/" + i.serviceId() + "/" + i.presentationId() + "x" + i.quantity())
+                .map(i -> i.productId() + "/" + i.serviceId() + "/" + i.presentationId() + "/" + i.comboId() + "x" + i.quantity())
                 .sorted().toList();
         return recorded.equals(requested);
     }
@@ -536,6 +591,13 @@ public class SaleServiceImpl implements SaleFacade {
             if (saleItem.getItemType() == SaleItemType.PRODUCT) {
                 inventoryFacade.registerMovement(saleItem.getProductId(), "DEVOLUCION_VENTA", unitsBack,
                         "Devolución de venta Factura: " + sale.getInvoiceNumber());
+            } else if (saleItem.getItemType() == SaleItemType.COMBO) {
+                // Combos completos (RN-COMBO-006): cada uno repone lo que movió al venderse, según la copia de la línea.
+                for (SaleItemComponent component : saleItem.getComponents()) {
+                    int componentUnitsBack = itemCommand.quantity() * (component.getUnits() / saleItem.getQuantity());
+                    inventoryFacade.registerMovement(component.getProductId(), "DEVOLUCION_VENTA", componentUnitsBack,
+                            "Devolución de venta Factura: " + sale.getInvoiceNumber() + " (combo " + saleItem.getItemName() + ")");
+                }
             }
 
             // Lo cobrado por esas unidades (con su descuento), acumulado para que devolverlo todo sume la línea exacta.

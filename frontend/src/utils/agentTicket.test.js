@@ -120,3 +120,26 @@ describe('ticketSignature', () => {
     expect(ticketSignature(base)).not.toBe(ticketSignature(asService));
   });
 });
+
+describe('combos and the assistant', () => {
+  // The assistant only knows products and services: a combo never travels as a product with the combo's id.
+  const DESAYUNO = { id: 11, itemType: 'COMBO', name: 'Desayuno', salePrice: 10000 };
+  const comboLine = { ...DESAYUNO, price: 10000, quantity: 2 };
+
+  it('keeps combo lines out of the ticket it sends', () => {
+    const ticket = toAgentTicket({ cart: [cartLine(CAFE, 1, 3500), comboLine], customer: null, paymentMethod: 'CASH', cashTendered: '' });
+    expect(ticket.lines).toEqual([{ kind: 'PRODUCT', id: 11, quantity: 1 }]);
+  });
+
+  it('puts the combo lines back in the cart and in the total after its turn', () => {
+    const coffee = { kind: 'PRODUCT', id: 11, code: 'P-11', name: 'Café grande', unitPrice: 3600, quantity: 2 };
+    const applied = applyAgentTicket({ ticket: serverTicket({ lines: [coffee] }), productsList: [CAFE], keptLines: [comboLine] });
+
+    expect(applied.cart.map((line) => [line.itemType ?? 'PRODUCT', line.id, line.quantity])).toEqual([
+      ['PRODUCT', 11, 2],
+      ['COMBO', 11, 2],
+    ]);
+    expect(applied.total).toBe(7200 + 20000);
+    expect(applied.cashTendered).toBe('27200');
+  });
+});

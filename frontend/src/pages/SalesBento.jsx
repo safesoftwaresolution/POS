@@ -175,6 +175,7 @@ export default function SalesBento() {
                     <td className="py-2 font-bold text-ink">
                       {it.productName}
                       {it.itemType === 'SERVICE' && <Badge tone="brand" className="ml-2">Servicio</Badge>}
+                      {it.itemType === 'COMBO' && <Badge tone="brand" className="ml-2">Combo</Badge>}
                     </td>
                     <td className="py-2 text-center tabular-nums">{it.quantity}</td>
                     <td className="py-2 text-right tabular-nums">{money(it.unitPrice)}</td>

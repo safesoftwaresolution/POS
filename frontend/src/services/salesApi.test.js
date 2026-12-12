@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSaleApi } from './salesApi';
+import { toSaleLine } from '../utils/cartItem';
 
 // Runs against the real `fetchApi` with a mocked `fetch`: what is checked is what travels over the network.
 const jsonResponse = (status, body) =>
@@ -30,6 +31,28 @@ describe('createSaleApi', () => {
       { productId: 21, presentationId: null, serviceId: null, quantity: 3, unitPrice: 3000 },
       { productId: null, presentationId: null, serviceId: 4, quantity: 1, unitPrice: 15000 },
     ]);
+  });
+
+  it('sends a combo line with its combo id only, as the POS builds it', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(201, { id: 4 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createSaleApi({
+      customerId: 1,
+      items: [
+        toSaleLine({ id: 7, quantity: 1, price: 3000 }),
+        toSaleLine({ id: 2, itemType: 'SERVICE', quantity: 1, price: 15000 }),
+        toSaleLine({ id: 5, itemType: 'COMBO', quantity: 2, price: 10000 }),
+      ],
+      cashReceived: 38000,
+      paymentMethod: 'CASH',
+    }, 'key-4');
+
+    const items = JSON.parse(fetchMock.mock.calls[0][1].body).items;
+    // The other lines travel exactly as before combos existed: same keys, same order, no comboId.
+    expect(JSON.stringify(items[0])).toBe('{"productId":7,"presentationId":null,"serviceId":null,"quantity":1,"unitPrice":3000}');
+    expect(JSON.stringify(items[1])).toBe('{"productId":null,"presentationId":null,"serviceId":2,"quantity":1,"unitPrice":15000}');
+    expect(items[2]).toEqual({ productId: null, presentationId: null, serviceId: null, comboId: 5, quantity: 2, unitPrice: 10000 });
   });
 
   it('sends the due date the cashier chose for a sale on credit', async () => {

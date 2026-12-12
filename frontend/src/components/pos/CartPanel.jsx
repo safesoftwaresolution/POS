@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShoppingCart, Trash2, Plus, Minus, Banknote, X } from 'lucide-react';
-import { cartKey, isService } from '../../utils/cartItem';
+import { cartKey, isCombo, isService } from '../../utils/cartItem';
 import { isGeneralCustomer } from '../../utils/credit';
 import CustomerSearch from './CustomerSearch';
 import QuantityInput from './QuantityInput';
@@ -126,6 +126,7 @@ export default function CartPanel({
                   <h4 className="font-bold text-xs text-ink">
                     {item.name}
                     {isService(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Servicio</span>}
+                    {isCombo(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Combo</span>}
                   </h4>
                   <p className="text-[10px] text-ink-soft font-mono">${money(item.price)} c/u</p>
                   {item.previousPrice !== undefined && (

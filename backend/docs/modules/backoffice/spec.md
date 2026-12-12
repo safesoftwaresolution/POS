@@ -34,6 +34,13 @@ Todo el módulo es **solo `SUPER_ADMIN`** (`@PreAuthorize` a nivel de clase y re
 - `GET /pending-users` — administradores pendientes de verificar el correo (paginado).
 - `GET /stats` — `OnboardingStatsDto { pendingUsers, pendingStores, approvedStoresLast30Days, rejectedStoresTotal }`.
 
+### Actividad diaria (`/api/v1/backoffice/activity`, solo `SUPER_ADMIN`, solo lectura)
+
+- `GET /?date=yyyy-MM-dd` — `BackofficeActivityDto`: lo vendido y devuelto en el día, por local y por persona, con el número de movimientos de cada una.
+- `GET /stores/{storeId}/users/{userId}?date=yyyy-MM-dd` — lista de `BackofficeActivityEventDto` en orden de hora: ventas (con sus ítems), devoluciones, apertura, cierre, ingresos y salidas de caja, compras, movimientos de inventario hechos a mano (los que causan ventas, devoluciones y compras no se repiten), abonos de fiado, otros ingresos y gastos.
+- El día va de 00:00 a 24:00 en la zona horaria del servidor (`America/Bogota` en la imagen de producción). Un usuario eliminado aparece con su nombre de usuario original.
+- No incluye cambios de productos o precios (no tienen historial) ni la auditoría de clientes y cupos de fiado. Un movimiento de finanzas borrado deja de aparecer.
+
 ## Modelo de Datos
 Sin tablas propias (opera sobre `users` y `stores`).
 

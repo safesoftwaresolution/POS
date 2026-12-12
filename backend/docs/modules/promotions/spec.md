@@ -3,11 +3,11 @@
 
 Una promoción es un **monto fijo en pesos** que se descuenta del total de un tiquete. El administrador las crea desde la pestaña **Promociones** de la página de Productos y las enciende o apaga para todo el local con un interruptor. Ejemplo: "Cliente frecuente" = $2.000 menos.
 
-> **Estado:** implementado: promociones e interruptor (`V73`).
+> **Estado:** implementado: promociones e interruptor (`V73`) y su aplicación en la venta.
 
 ## Dependencias
 - **Requiere**: `settings` (`SettingsFacade.promotionsEnabled` / `setPromotionsEnabled`: el interruptor vive en `settings.promotions_enabled`).
-- **Requerido por**: frontend (pestaña Promociones de Productos).
+- **Requerido por**: `sales` (`amountForSale` al registrar una venta con `promotionId`), frontend (pestaña Promociones de Productos y POS).
 
 ## Decisión de diseño
 - Solo **monto fijo** sobre el tiquete completo (decisión del dueño del producto). No hay porcentajes ni precios especiales por producto.
@@ -23,6 +23,10 @@ Una promoción es un **monto fijo en pesos** que se descuenta del total de un ti
 ### RN-PROMO-002 — Interruptor
 - Arranca **apagado** en todo local (incluidos los existentes al aplicar `V73`).
 - Apagado: el POS no recibe promociones (`/pos` devuelve la lista vacía) y el servidor no deja aplicar ninguna (`amountForSale` → 400 "Las promociones están apagadas en este local"). Las promociones guardadas se conservan.
+
+### RN-PROMO-003 — Venta
+- Una venta aplica **una** promoción por `promotionId`; el servidor toma su valor y lo suma al descuento manual (detalle en `modules/sales/spec.md`, "Promoción"). El tope de descuento del vendedor aplica solo a la parte manual.
+- El descuento total (manual + promoción) debe quedar por debajo del total del tiquete.
 
 ## Requerimientos Funcionales
 

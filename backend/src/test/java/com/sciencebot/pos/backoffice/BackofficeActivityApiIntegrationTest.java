@@ -60,6 +60,7 @@ class BackofficeActivityApiIntegrationTest {
         sale(north, ana, "F-5", "9999", at("2020-03-11T00:00:00"));
 
         saleItem(first, "Camisa", 2);
+        insert("UPDATE sale_items SET presentation_name = 'Paquete x3' WHERE sale_id = ?", first);
         insert("INSERT INTO sale_returns (sale_id, store_id, user_id, reason, total_refund, cash_refund, created_at) "
                 + "VALUES (?, ?, ?, 'Talla', 300, 300, ?)", first, north, ana, at("2020-03-10T13:00:00"));
     }
@@ -168,8 +169,8 @@ class BackofficeActivityApiIntegrationTest {
                 + "created_at) VALUES (?, ?, ?, 'PAYMENT', 250, 0, ?, ?)",
                 north, account, customer, ana, at("2020-03-10T17:00:00"));
         insert("INSERT INTO finance_movements (store_id, type, category, description, amount, payment_method, "
-                + "movement_date, user_id, created_at, updated_at) VALUES (?, 'EXPENSE', 'Arriendo', 'Marzo', 90, 'CASH', "
-                + "DATE '2020-03-01', ?, ?, ?)", north, ana, at("2020-03-10T18:00:00"), at("2020-03-10T18:00:00"));
+                + "movement_date, username, created_at, updated_at) VALUES (?, 'EXPENSE', 'Arriendo', 'Marzo', 90, 'CASH', "
+                + "DATE '2020-03-01', ?, ?, ?)", north, "ana.act", at("2020-03-10T18:00:00"), at("2020-03-10T18:00:00"));
 
         mockMvc.perform(get(URL + "/stores/{store}/users/{user}", north, ana).param("date", DAY))
                 .andExpect(status().isOk())
@@ -177,7 +178,7 @@ class BackofficeActivityApiIntegrationTest {
                         "SALE", "CASH_OPEN", "SALE", "RETURN", "CASH_OUT", "PURCHASE", "INVENTORY", "CREDIT_PAYMENT",
                         "EXPENSE", "CASH_CLOSE")))
                 .andExpect(jsonPath("$[0].reference").value("F-1"))
-                .andExpect(jsonPath("$[0].detail").value("2 x Camisa"))
+                .andExpect(jsonPath("$[0].detail").value("2 x Camisa (Paquete x3)"))
                 .andExpect(jsonPath("$[0].amount").value(1000.0))
                 .andExpect(jsonPath("$[3].reference").value("F-1"))
                 .andExpect(jsonPath("$[5].reference").value("Textiles SA"))
@@ -185,6 +186,23 @@ class BackofficeActivityApiIntegrationTest {
                 .andExpect(jsonPath("$[7].reference").value("Luis Mora"))
                 .andExpect(jsonPath("$[9].amount").value(1400.0))
                 .andExpect(jsonPath("$[9].difference").value(-50.0));
+    }
+
+    @Test
+    @WithMockUser(roles = "SUPER_ADMIN")
+    void financeMovement_belongsToWhoeverHadThatUsernameThen() throws Exception {
+        long deleted = user("dana.tmp", "Dana Anterior", north);
+        insert("UPDATE users SET username = ? WHERE id = ?", "dana.act~del" + deleted, deleted);
+        long successor = user("dana.act", "Dana Nueva", north);
+        insert("UPDATE users SET created_at = ? WHERE id = ?", at("2020-03-11T00:00:00"), successor);
+        insert("INSERT INTO finance_movements (store_id, type, category, amount, payment_method, movement_date, "
+                + "username, created_at, updated_at) VALUES (?, 'INCOME', 'Alquiler', 70, 'CASH', DATE '2020-03-10', "
+                + "'dana.act', ?, ?)", north, at("2020-03-10T19:00:00"), at("2020-03-10T19:00:00"));
+
+        mockMvc.perform(get(URL + "/stores/{store}/users/{user}", north, deleted).param("date", DAY))
+                .andExpect(jsonPath("$[*].type").value(org.hamcrest.Matchers.contains("INCOME")));
+        mockMvc.perform(get(URL + "/stores/{store}/users/{user}", north, successor).param("date", DAY))
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

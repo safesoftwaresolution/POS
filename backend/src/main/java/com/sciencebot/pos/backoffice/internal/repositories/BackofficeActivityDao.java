@@ -64,7 +64,14 @@ public class BackofficeActivityDao {
             FROM credit_movements cm LEFT JOIN customers cu ON cu.id = cm.customer_id
             WHERE cm.created_at >= :from AND cm.created_at < :to AND cm.type = 'PAYMENT'
             UNION ALL
-            SELECT f.store_id, f.user_id, f.created_at, CAST(f.type AS VARCHAR(20)), f.id, f.category, f.description, f.amount, NULL,
+            SELECT f.store_id,
+                   -- Finance rows are saved with the username only. A deleted user's name carries "~del<id>" and
+                   -- can be registered again, so take whoever held it when the movement was recorded.
+                   COALESCE(f.user_id, (SELECT u.id FROM users u
+                       WHERE (u.username = f.username OR u.username = f.username || '~del' || CAST(u.id AS VARCHAR(20)))
+                         AND u.created_at <= f.created_at
+                       ORDER BY u.created_at DESC LIMIT 1)) AS user_id,
+                   f.created_at, CAST(f.type AS VARCHAR(20)), f.id, f.category, f.description, f.amount, NULL,
                    f.payment_method
             FROM finance_movements f WHERE f.created_at >= :from AND f.created_at < :to
             """;
@@ -140,12 +147,16 @@ public class BackofficeActivityDao {
             return Map.of();
         }
         return jdbcClient.sql("""
-                        SELECT si.sale_id, si.quantity, COALESCE(si.item_name, p.name) AS name
+                        SELECT si.sale_id, si.quantity, COALESCE(si.item_name, p.name) AS name, si.presentation_name
                         FROM sale_items si LEFT JOIN products p ON p.id = si.product_id
                         WHERE si.sale_id IN (:ids) ORDER BY si.id
                         """)
                 .param("ids", saleIds)
-                .query((rs, i) -> Map.entry(rs.getLong("sale_id"), rs.getInt("quantity") + " x " + rs.getString("name")))
+                .query((rs, i) -> {
+                    String presentation = rs.getString("presentation_name");
+                    return Map.entry(rs.getLong("sale_id"), rs.getInt("quantity") + " x " + rs.getString("name")
+                            + (presentation == null ? "" : " (" + presentation + ")"));
+                })
                 .list().stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey,
                         Collectors.mapping(Map.Entry::getValue, Collectors.joining(", "))));

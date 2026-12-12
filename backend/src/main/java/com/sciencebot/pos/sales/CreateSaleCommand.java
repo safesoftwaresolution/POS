@@ -26,8 +26,19 @@ public record CreateSaleCommand(
         @Schema(description = "Descuento en dinero sobre todo el tiquete (opcional). Un vendedor tiene el tope que fije su local.", example = "2000")
         BigDecimal discountAmount,
         @Schema(description = "Opcional: dos medios de pago distintos (sin CREDIT) que sumen el total; `cashReceived` es el efectivo entregado para la parte en CASH")
-        List<SalePaymentCommand> payments
+        List<SalePaymentCommand> payments,
+        @Schema(description = "Opcional: promoción del local que se aplica a todo el tiquete. El servidor toma su valor y lo suma "
+                + "al descuento; requiere las promociones encendidas en el local.", example = "4")
+        Long promotionId
 ) {
+    /** Venta sin promoción. */
+    public CreateSaleCommand(Long customerId, BigDecimal cashReceived, Boolean sendElectronicInvoice,
+                             List<CreateSaleItemCommand> items, String paymentMethod, LocalDate creditDueDate,
+                             BigDecimal totalAmount, BigDecimal discountAmount, List<SalePaymentCommand> payments) {
+        this(customerId, cashReceived, sendElectronicInvoice, items, paymentMethod, creditDueDate, totalAmount,
+                discountAmount, payments, null);
+    }
+
     public CreateSaleCommand(Long customerId, BigDecimal cashReceived, Boolean sendElectronicInvoice,
                              List<CreateSaleItemCommand> items, String paymentMethod, LocalDate creditDueDate,
                              BigDecimal totalAmount) {

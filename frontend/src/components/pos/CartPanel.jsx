@@ -12,11 +12,14 @@ const money = (n) => n.toLocaleString('es-CO');
  * líneas con stepper de cantidad, totales y botón de cobro. `scanner` es el escáner de cámara
  * que se muestra arriba del ticket en mobile. `assistant` es la barra del asistente de caja (va sobre los totales) y
  * `confirmation`, cuando existe, ocupa el lugar del botón de cobro: la venta dictada se confirma aquí mismo.
+ * `promotions` son las promociones encendidas del local: un botón por cada una encima del total a cobrar; tocar la
+ * elegida otra vez la quita (`onPromotion` recibe su id).
  */
 export default function CartPanel({
   cart, shortages = {}, customers, selectedCustomer, onSelectCustomer,
   subtotal, total, onNewCustomer, mobileOpen, scanner, assistant, confirmation, onCloseMobile, onClear, onQuantity, onCheckout,
   customerQuery = '', onCustomerQuery, heldTickets = [], onHold, onResume,
+  promotions = [], selectedPromotionId = null, promotionDiscount = 0, onPromotion,
 }) {
   const hasShortage = Object.keys(shortages).length > 0;
   return (
@@ -176,6 +179,42 @@ export default function CartPanel({
               <span>Subtotal Neto:</span>
               <span className="font-bold text-ink tabular-nums">${money(subtotal)} COP</span>
             </div>
+            {promotions.length > 0 && (
+              <div className="space-y-1.5" role="group" aria-label="Promociones">
+                <span className="block text-[10px] font-extrabold uppercase tracking-wider text-ink-muted">Promociones</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {promotions.map((p) => {
+                    const selected = p.id === selectedPromotionId;
+                    // A promotion that would take the whole ticket is not offered (the server refuses it too).
+                    const fits = Number(p.amount) < subtotal;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={!fits}
+                        onClick={() => onPromotion(p.id)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
+                          selected
+                            ? 'bg-brand text-white border-transparent cursor-pointer'
+                            : fits
+                              ? 'border-line text-ink-soft hover:border-brand hover:text-brand cursor-pointer'
+                              : 'border-line text-ink-muted opacity-50 cursor-not-allowed'
+                        }`}
+                      >
+                        {p.name} −${money(Number(p.amount))}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {promotionDiscount > 0 && (
+              <div className="flex justify-between text-brand">
+                <span>Promoción:</span>
+                <span className="font-bold tabular-nums">−${money(promotionDiscount)} COP</span>
+              </div>
+            )}
             <div className="flex justify-between text-base font-black text-ink pt-2 border-t border-line">
               <span>Total a Cobrar:</span>
               <span className="text-xl text-brand tabular-nums">${money(total)} COP</span>

@@ -104,6 +104,20 @@ public class SettingsServiceImpl implements SettingsFacade {
     }
 
     @Override
+    public boolean promotionsEnabled() {
+        return settingsRepository.findById(requireCurrentStoreId()).map(Setting::isPromotionsEnabled).orElse(false);
+    }
+
+    @Override
+    @Transactional
+    public void setPromotionsEnabled(boolean enabled) {
+        Setting setting = settingsRepository.findById(requireCurrentStoreId())
+                .orElseGet(this::createDefaultSettingsForCurrentStore);
+        setting.setPromotionsEnabled(enabled);
+        settingsRepository.save(setting);
+    }
+
+    @Override
     @Transactional
     public void seedSettings(SettingsDto defaultSettings) {
         seedSettings(requireCurrentStoreId(), defaultSettings);

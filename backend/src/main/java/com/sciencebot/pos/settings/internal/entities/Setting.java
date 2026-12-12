@@ -46,6 +46,11 @@ public class Setting {
     @Column(name = "show_pos_images", nullable = false)
     private boolean showPosImages = true;
 
+    /** Whether the POS offers the store's fixed-amount promotions (module promotions). Off by default. */
+    @Column(name = "promotions_enabled", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean promotionsEnabled = false;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 

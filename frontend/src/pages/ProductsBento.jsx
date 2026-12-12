@@ -353,14 +353,14 @@ export default function ProductsBento() {
         }
       />
 
-      <div className="flex bg-gray-100 dark:bg-line rounded-full p-1 border border-line w-fit">
+      <div className="flex bg-gray-100 dark:bg-line rounded-full p-1 border border-line w-fit max-w-full overflow-x-auto no-scrollbar">
         {TABS.filter((tab) => !tab.adminOnly || isAdmin).map(tab => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`shrink-0 px-2.5 sm:px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 activeTab === tab.id ? 'bg-solid text-solid-ink shadow-xs' : 'text-ink-soft hover:text-brand'
               }`}
             >

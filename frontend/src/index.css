@@ -120,13 +120,22 @@
     box-shadow: 0 4px 24px rgba(0,0,0,0.4);
   }
 
-  .bento-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+  /* Solo con mouse: en táctil el hover se queda pegado y el `transform` atrapa los diálogos `fixed` de adentro. */
+  @media (hover: hover) {
+    .bento-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+    }
+    html.dark .bento-card:hover {
+      border-color: #2C2C36;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
   }
-  html.dark .bento-card:hover {
-    border-color: #2C2C36;
-    box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+
+  /* Toda tarjeta de diálogo cabe en la pantalla y desplaza su contenido. */
+  .fixed.inset-0 > .bento-card {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
   }
 }
 
@@ -211,6 +220,9 @@
     text-align: right !important;
     border: 0;
   }
+  /* Sin esto un texto largo ensancha la celda y se sale de la tarjeta. */
+  .table-cards td > * { min-width: 0; overflow-wrap: anywhere; }
+  .table-cards td[data-label=""] .truncate { white-space: normal; }
   .table-cards td::before {
     content: attr(data-label);
     flex-shrink: 0;

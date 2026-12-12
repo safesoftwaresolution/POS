@@ -273,7 +273,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-card rounded-3xl shadow-2xl border border-line overflow-hidden animate-in fade-in zoom-in duration-150"
+            className="w-full max-w-sm bg-card rounded-3xl shadow-2xl border border-line max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in fade-in zoom-in duration-150"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-line">

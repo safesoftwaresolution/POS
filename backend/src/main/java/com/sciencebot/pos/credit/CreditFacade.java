@@ -30,6 +30,13 @@ public interface CreditFacade {
      */
     CreditMovementDto registerCharge(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate);
 
+    /**
+     * Como {@link #registerCharge}, a nombre de quien hizo la venta: lo usa una corrección aprobada por otra persona,
+     * para que el vendedor no pierda de vista la cuenta.
+     */
+    CreditMovementDto registerChargeFor(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate,
+                                        Long userId, String username);
+
     /** Registra un abono. No puede superar la deuda ni hacerse con el método CREDIT. */
     CreditMovementDto registerPayment(Long customerId, RegisterPaymentCommand command);
 

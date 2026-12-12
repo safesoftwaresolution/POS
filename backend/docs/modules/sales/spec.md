@@ -96,6 +96,9 @@
 - **Eliminar anula** (`sales.voided_at`): la venta se conserva, repone el stock (también el de los productos de un combo) y deja de sumar en caja, reportes, finanzas y paneles. Una venta anulada no admite devoluciones ni factura.
 - Fiado: al anular, cambiar de cliente o dejar de ser fiado se revierte el cargo; si el cliente ya abonó parte y la deuda no alcanza, se rechaza.
 - No se puede pasar una venta a pago mixto: se anula y se registra de nuevo.
+- El método de pago pedido debe ser un valor activo de `PAYMENT_METHODS`. El cargo que genera una corrección queda a nombre de quien hizo la venta.
+- Facturación bloquea la venta mientras reserva la factura y rechaza las anuladas; el tiquete de una venta anulada se imprime con *VENTA ANULADA*.
+- La aprobación bloquea el turno de caja **al final**, en el mismo orden que una venta (productos y luego turno), para que no se crucen.
 - Cada corrección aprobada queda en la auditoría (`Sale`).
 
 ## Requerimientos No Funcionales

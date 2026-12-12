@@ -19,6 +19,7 @@ export function saleToTicket(sale) {
     received: Number(sale.cashReceived) || 0,
     change: Number(sale.cashChange) || 0,
     onCredit: sale.paymentMethod === 'CREDIT',
+    voided: Boolean(sale.voided),
   };
 }
 
@@ -75,7 +76,7 @@ export function buildTicketHtml(sale, store) {
   ].filter(Boolean).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Tiquete ${escapeHtml(sale.number)}</title>
 <style>${TICKET_CSS}</style></head>
-<body>${header}<hr><h2>Tiquete de venta</h2><table>${info}</table><hr>
+<body>${header}<hr>${sale.voided ? '<h2>*** VENTA ANULADA ***</h2>' : ''}<h2>Tiquete de venta</h2><table>${info}</table><hr>
 <div class="sec">DETALLE</div><table>${items}</table><hr>
 <table>${subtotal}${row('TOTAL', money(sale.total), 'total')}</table><hr>
 <div class="sec">FORMA DE PAGO</div><table>${payments}${received}${change}${credit}</table>

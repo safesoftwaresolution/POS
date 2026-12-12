@@ -17,6 +17,7 @@ import com.sciencebot.pos.sales.internal.mappers.SaleCorrectionMapper;
 import com.sciencebot.pos.sales.internal.repositories.SaleCorrectionRequestRepository;
 import com.sciencebot.pos.sales.internal.repositories.SaleRepository;
 import com.sciencebot.pos.sales.internal.repositories.SaleReturnRepository;
+import com.sciencebot.pos.settings.SettingsFacade;
 import com.sciencebot.pos.users.UserFacade;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.context.annotation.Lazy;
@@ -53,13 +54,14 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
     private final UserFacade userFacade;
     private final AuditFacade auditFacade;
     private final List<SaleCorrectionGuard> guards;
+    private final SettingsFacade settingsFacade;
 
     public SaleCorrectionServiceImpl(SaleRepository saleRepository, SaleReturnRepository saleReturnRepository,
                                      SaleCorrectionRequestRepository requests, SaleCorrectionMapper mapper,
                                      @Lazy CustomerFacade customerFacade, @Lazy CreditFacade creditFacade,
                                      @Lazy InventoryFacade inventoryFacade, @Lazy CashRegisterFacade cashRegisterFacade,
                                      @Lazy UserFacade userFacade, @Lazy AuditFacade auditFacade,
-                                     List<SaleCorrectionGuard> guards) {
+                                     List<SaleCorrectionGuard> guards, @Lazy SettingsFacade settingsFacade) {
         this.saleRepository = saleRepository;
         this.saleReturnRepository = saleReturnRepository;
         this.requests = requests;
@@ -71,6 +73,7 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
         this.userFacade = userFacade;
         this.auditFacade = auditFacade;
         this.guards = guards;
+        this.settingsFacade = settingsFacade;
     }
 
     @Override
@@ -83,6 +86,7 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
             throw new EntityNotFoundException("Venta no encontrada con ID: " + saleId);
         }
         assertCorrectable(sale);
+        requireOpenSession(sale);
         if (requests.existsByStoreIdAndPendingSaleId(storeId, saleId)) {
             throw new IllegalArgumentException("Esta venta ya tiene una solicitud pendiente");
         }
@@ -138,6 +142,9 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
                 changeCustomer(sale, customer, actor);
             }
         }
+        // Last, because it locks the cash session: a sale also locks its products first and the session after, so
+        // taking them in another order deadlocks. A closed session rolls everything above back.
+        requireOpenSession(sale);
         return close(request, sale, SaleCorrectionStatus.APPROVED, actor, command.note());
     }
 
@@ -182,7 +189,7 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
         sale.setCashReceived(CREDIT.equals(method) ? BigDecimal.ZERO : sale.getTotalAmount());
         sale.setCashChange(BigDecimal.ZERO);
         if (CREDIT.equals(method)) {
-            creditFacade.registerCharge(sale.getCustomerId(), sale.getId(), sale.getTotalAmount(), null);
+            chargeAsSeller(sale, sale.getCustomerId(), null);
         }
         auditFacade.record(AUDIT_ENTITY, sale.getId(), AuditAction.UPDATE, actor.userId(), actor.username(),
                 Map.of("paymentMethod", new FieldChange(previous, method)));
@@ -193,11 +200,16 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
         if (CREDIT.equals(sale.getPaymentMethod())) {
             LocalDate due = creditFacade.findChargeDueDate(sale.getStoreId(), sale.getId()).orElse(null);
             reverseCharge(sale);
-            creditFacade.registerCharge(customer.id(), sale.getId(), sale.getTotalAmount(), due);
+            chargeAsSeller(sale, customer.id(), due);
         }
         sale.setCustomerId(customer.id());
         auditFacade.record(AUDIT_ENTITY, sale.getId(), AuditAction.UPDATE, actor.userId(), actor.username(),
                 Map.of("customerId", new FieldChange(previous, customer.id())));
+    }
+
+    private void chargeAsSeller(Sale sale, Long customerId, LocalDate due) {
+        creditFacade.registerChargeFor(customerId, sale.getId(), sale.getTotalAmount(), due, sale.getUserId(),
+                userFacade.findUsernameById(sale.getUserId()).orElse(null));
     }
 
     /** Takes the whole sale off the customer's debt; if part of it was already paid, nothing changes. */
@@ -208,7 +220,7 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
         }
     }
 
-    /** The sale can still change: not voided, no returns, no documents elsewhere and its cash session open. */
+    /** The sale can still change: not voided, no returns and no documents elsewhere. */
     private void assertCorrectable(Sale sale) {
         if (sale.getVoidedAt() != null) {
             throw new IllegalArgumentException("La venta ya está anulada");
@@ -217,7 +229,10 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
             throw new IllegalArgumentException("La venta tiene devoluciones y no se puede corregir");
         }
         guards.forEach(g -> g.assertCorrectable(sale.getStoreId(), sale.getId()));
-        // Last: it takes the session's row lock, so the cash cannot be closed until this transaction ends.
+    }
+
+    /** Takes the session's row lock, so the cash cannot be closed until this transaction ends. */
+    private void requireOpenSession(Sale sale) {
         if (sale.getCashSessionId() == null || !cashRegisterFacade.lockIfOpen(sale.getCashSessionId())) {
             throw new IllegalArgumentException("Solo se pueden corregir ventas de una caja que siga abierta");
         }
@@ -230,6 +245,9 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
         String value = method.trim().toUpperCase();
         if (MIXED.equals(value)) {
             throw new IllegalArgumentException("No se puede cambiar a pago mixto: anula la venta y regístrala de nuevo");
+        }
+        if (settingsFacade.getActiveValuesByTopic("PAYMENT_METHODS").stream().noneMatch(v -> v.code().equals(value))) {
+            throw new IllegalArgumentException("Ese método de pago no existe");
         }
         if (value.equals(sale.getPaymentMethod())) {
             throw new IllegalArgumentException("La venta ya tiene ese método de pago");

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { printSaleTicket, saleToTicket } from './printTicket';
+import { buildTicketHtml, printSaleTicket, saleToTicket } from './printTicket';
 
 const SALE = { number: 'FAC-1', createdAt: '2026-03-15T10:30:00', customerName: 'Consumidor final', total: 1000, items: [] };
 
@@ -31,7 +31,7 @@ describe('saleToTicket', () => {
     expect(saleToTicket(HISTORY_SALE)).toEqual({
       number: 'FAC-9', createdAt: '2026-03-15T10:30:00', customerName: 'Cliente General', seller: 'maria',
       items: [{ name: 'Arroz', quantity: 2, unitPrice: 4250 }], discount: 500, total: 8000,
-      payments: [{ label: 'Efectivo', amount: 8000 }], received: 10000, change: 2000, onCredit: false,
+      payments: [{ label: 'Efectivo', amount: 8000 }], received: 10000, change: 2000, onCredit: false, voided: false,
     });
   });
 
@@ -110,5 +110,17 @@ describe('printSaleTicket', () => {
     expect(html).toContain('FAC-1');
     expect(html).not.toContain('Vendedor');
     expect(html).not.toContain('Tel:');
+  });
+});
+
+describe('voided sales', () => {
+  it('marks the ticket of a voided sale', () => {
+    const html = buildTicketHtml(saleToTicket({ id: 1, totalAmount: 1000, voided: true }), null);
+    expect(html).toContain('VENTA ANULADA');
+  });
+
+  it('leaves a normal ticket unmarked', () => {
+    const html = buildTicketHtml(saleToTicket({ id: 1, totalAmount: 1000 }), null);
+    expect(html).not.toContain('ANULADA');
   });
 });

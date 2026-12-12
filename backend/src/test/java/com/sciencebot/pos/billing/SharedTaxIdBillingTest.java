@@ -76,7 +76,7 @@ class SharedTaxIdBillingTest {
         when(mockedConfigs.findById(7L)).thenReturn(Optional.empty());
 
         var first = new InvoiceEmissionTransactions(mocked, new ElectronicInvoiceMapper(), mockedConfigs,
-                sourcesWhere(7L, 1L), LEASE).reserve(10L, 7L);
+                sourcesWhere(7L, 1L), LEASE, org.mockito.Mockito.mock(com.sciencebot.pos.sales.SaleFacade.class)).reserve(10L, 7L);
 
         assertEquals(new BillingDocumentContext(7L, BillingEnvironment.SANDBOX, "alegra", "main-company", 1L), first.context());
         assertEquals(1L, invoice.effectiveBillingStoreId());
@@ -84,7 +84,7 @@ class SharedTaxIdBillingTest {
         // The business is dissolved or switched to separate tax ids: the pinned document keeps its source.
         invoice.completeAttempt(null);
         var retried = new InvoiceEmissionTransactions(mocked, new ElectronicInvoiceMapper(), mockedConfigs,
-                sourcesWhere(7L, 7L), LEASE).reserve(10L, 7L);
+                sourcesWhere(7L, 7L), LEASE, org.mockito.Mockito.mock(com.sciencebot.pos.sales.SaleFacade.class)).reserve(10L, 7L);
         assertEquals(first.context(), retried.context());
     }
 
@@ -97,7 +97,7 @@ class SharedTaxIdBillingTest {
         when(mockedConfigs.findById(5L)).thenReturn(Optional.of(config(5L, BillingActivationStatus.ACTIVE, "own-company")));
 
         var reservation = new InvoiceEmissionTransactions(mocked, new ElectronicInvoiceMapper(), mockedConfigs,
-                sourcesWhere(99L, 1L), LEASE).reserve(10L, 5L);
+                sourcesWhere(99L, 1L), LEASE, org.mockito.Mockito.mock(com.sciencebot.pos.sales.SaleFacade.class)).reserve(10L, 5L);
 
         assertEquals(new BillingDocumentContext(5L, BillingEnvironment.SANDBOX, "alegra", "own-company"), reservation.context());
         assertNull(invoice.getBillingStoreId(), "an own-store document stores no source");

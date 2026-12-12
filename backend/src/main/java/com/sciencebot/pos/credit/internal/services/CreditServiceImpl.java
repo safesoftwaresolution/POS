@@ -126,6 +126,19 @@ public class CreditServiceImpl implements CreditFacade {
     @Override
     @Transactional
     public CreditMovementDto registerCharge(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate) {
+        Actor actor = currentActor();
+        return charge(customerId, saleId, amount, dueDate, actor.userId(), actor.username());
+    }
+
+    @Override
+    @Transactional
+    public CreditMovementDto registerChargeFor(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate,
+                                               Long userId, String username) {
+        return charge(customerId, saleId, amount, dueDate, userId, username);
+    }
+
+    private CreditMovementDto charge(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate,
+                                     Long userId, String username) {
         BigDecimal value = requirePositive(amount, "El monto a fiar debe ser mayor a cero");
         Long storeId = requireStoreId();
         CustomerDto customer = requireCustomer(customerId);
@@ -138,7 +151,8 @@ public class CreditServiceImpl implements CreditFacade {
                     + account.getCreditLimit() + ", deuda actual: " + balance + ", se intentó fiar: " + value + ")");
         }
         LocalDate due = dueDate != null ? dueDate : LocalDate.now().plusDays(DEFAULT_DUE_DAYS);
-        return record(storeId, account, customerId, CreditMovementType.CHARGE, value, saleId, null, due, null);
+        return record(storeId, account, customerId, CreditMovementType.CHARGE, value, saleId, null, due, null, null,
+                new Actor(userId, username, false));
     }
 
     @Override
@@ -200,7 +214,7 @@ public class CreditServiceImpl implements CreditFacade {
         if (storeId == null || saleId == null) {
             return Optional.empty();
         }
-        return movementRepository.findFirstByStoreIdAndSaleIdAndType(storeId, saleId, CreditMovementType.CHARGE)
+        return movementRepository.findFirstByStoreIdAndSaleIdAndTypeOrderByIdDesc(storeId, saleId, CreditMovementType.CHARGE)
                 .map(CreditMovement::getDueDate);
     }
 
@@ -233,7 +247,13 @@ public class CreditServiceImpl implements CreditFacade {
     private CreditMovementDto record(Long storeId, CreditAccount account, Long customerId, CreditMovementType type,
                                      BigDecimal amount, Long saleId, String paymentMethod, LocalDate dueDate, String note,
                                      Long cashSessionId) {
-        Actor actor = currentActor();
+        return record(storeId, account, customerId, type, amount, saleId, paymentMethod, dueDate, note, cashSessionId,
+                currentActor());
+    }
+
+    private CreditMovementDto record(Long storeId, CreditAccount account, Long customerId, CreditMovementType type,
+                                     BigDecimal amount, Long saleId, String paymentMethod, LocalDate dueDate, String note,
+                                     Long cashSessionId, Actor actor) {
         CreditMovement movement = new CreditMovement();
         movement.setStoreId(storeId);
         movement.setAccountId(account.getId());

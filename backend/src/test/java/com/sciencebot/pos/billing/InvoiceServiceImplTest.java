@@ -83,7 +83,7 @@ class InvoiceServiceImplTest {
                 canonicalMapper,
                 invoiceMapper,
                 saleFacade,
-                new InvoiceEmissionTransactions(repository, invoiceMapper, configRepository, ownSources(), Duration.ofMinutes(5)),
+                new InvoiceEmissionTransactions(repository, invoiceMapper, configRepository, ownSources(), Duration.ofMinutes(5), org.mockito.Mockito.mock(com.sciencebot.pos.sales.SaleFacade.class)),
                 List.of(mockAdapter, customProvider)
         );
     }

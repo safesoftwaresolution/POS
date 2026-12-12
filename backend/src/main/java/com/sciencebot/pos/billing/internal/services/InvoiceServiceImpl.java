@@ -108,6 +108,9 @@ public class InvoiceServiceImpl implements InvoiceService {
             return reservation.invoice();
         }
 
+        // The invoice row now blocks corrections: read the sale again, it may have changed since the caller loaded it.
+        sale = saleFacade.getById(sale.id()).orElse(sale);
+
         // Paso B: llamada al proveedor, sin transacción. Cualquier fallo se convierte en un resultado de error.
         InvoiceResult result = null;
         InvoiceProvider provider = null;

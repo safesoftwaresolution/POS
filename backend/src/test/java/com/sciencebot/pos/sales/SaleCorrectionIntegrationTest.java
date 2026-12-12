@@ -51,6 +51,7 @@ class SaleCorrectionIntegrationTest {
     @Autowired private UserFacade userFacade;
     @Autowired private ComboFacade comboFacade;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private com.sciencebot.pos.billing.internal.services.InvoiceService invoices;
 
     private Long productId;
     private Long sessionId;
@@ -60,6 +61,7 @@ class SaleCorrectionIntegrationTest {
     @BeforeEach
     void setUp() {
         jdbc.execute("create sequence if not exists invoice_seq start with 90000");
+        seedPaymentMethods();
         TenantContext.setStoreId(STORE);
         userFacade.createUser(new CreateUserCommand("c", "corrections", "corr@test.local", "Password123", "ADMINISTRATOR", STORE));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
@@ -220,5 +222,93 @@ class SaleCorrectionIntegrationTest {
         corrections.approve(ask(sale, SaleCorrectionType.VOID, null, null).id(), asRequested());
 
         assertEquals(20, stock());
+    }
+
+    /** The global catalog that Flyway seeds in a real database. */
+    private void seedPaymentMethods() {
+        if (jdbc.queryForObject("select count(*) from parameter_topics where code = 'PAYMENT_METHODS'", Integer.class) == 0) {
+            jdbc.update("insert into parameter_topics (code, name, is_system, created_at, updated_at) "
+                    + "values ('PAYMENT_METHODS', 'Payment methods', true, current_timestamp, current_timestamp)");
+        }
+        for (String code : new String[] {"CASH", "NEQUI", "CARD", "TRANSFER", "CREDIT"}) {
+            jdbc.update("insert into parameter_values (topic_id, code, label, sort_order, active, created_at, updated_at) "
+                    + "select t.id, ?, ?, 1, true, current_timestamp, current_timestamp from parameter_topics t "
+                    + "where t.code = 'PAYMENT_METHODS' and not exists (select 1 from parameter_values v "
+                    + "where v.topic_id = t.id and v.code = ?)", code, code, code);
+        }
+    }
+
+    private void signIn(String username, String role) {
+        TenantContext.setStoreId(STORE);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                username, null, List.of(new SimpleGrantedAuthority("ROLE_" + role))));
+    }
+
+    @Test
+    void aPaymentMethodOutsideTheCatalogIsRefused() {
+        SaleDto sale = sell(ana, "CASH");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> ask(sale, SaleCorrectionType.PAYMENT_METHOD, "banana", null));
+    }
+
+    @Test
+    void theSellerKeepsTheCreditAccountAfterAnApprovedChange() {
+        userFacade.createUser(new CreateUserCommand("s", "corrseller", "cs@test.local", "Password123", "SELLER", STORE));
+        signIn("corrseller", "SELLER");
+        cashRegister.open(new OpenCashSessionCommand(BigDecimal.ZERO));
+        Long id = ask(sell(ana, "CREDIT"), SaleCorrectionType.CUSTOMER, null, luis).id();
+
+        signIn("corrections", "ADMINISTRATOR");
+        corrections.approve(id, asRequested());
+
+        signIn("corrseller", "SELLER");
+        assertTrue(creditFacade.listAccounts(null, true, PageRequest.of(0, 10)).getContent().stream()
+                .anyMatch(a -> a.customerId().equals(luis)));
+    }
+
+    @Test
+    void aVoidedSaleIsNeverInvoicedEvenWithDataLoadedBefore() {
+        SaleDto sale = sell(ana, "CASH");
+        SaleDto loadedBefore = saleFacade.getById(sale.id()).orElseThrow();
+        corrections.approve(ask(sale, SaleCorrectionType.VOID, null, null).id(), asRequested());
+
+        assertThrows(IllegalArgumentException.class, () -> invoices.processElectronicInvoice(loadedBefore));
+        assertEquals(0, jdbc.queryForObject("select count(*) from electronic_invoices where sale_id = ?",
+                Integer.class, sale.id()));
+    }
+
+    @Test
+    void approvingAVoidDoesNotDeadlockWithASaleOfTheSameProduct() throws Exception {
+        inventoryFacade.registerMovement(productId, "ENTRY", 500, "more");
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var failures = new java.util.ArrayList<String>();
+        try {
+            for (int i = 0; i < 40; i++) {
+                Long id = ask(sell(ana, "CASH"), SaleCorrectionType.VOID, null, null).id();
+                var go = new java.util.concurrent.CountDownLatch(1);
+                var approval = pool.submit(() -> {
+                    go.await();
+                    signIn("corrections", "ADMINISTRATOR");
+                    return corrections.approve(id, asRequested());
+                });
+                var sale = pool.submit(() -> {
+                    go.await();
+                    signIn("corrections", "ADMINISTRATOR");
+                    return sell(ana, "CASH");
+                });
+                go.countDown();
+                for (var task : List.of(approval, sale)) {
+                    try {
+                        task.get();
+                    } catch (java.util.concurrent.ExecutionException e) {
+                        failures.add(e.getCause().getClass().getSimpleName());
+                    }
+                }
+            }
+        } finally {
+            pool.shutdown();
+        }
+        assertEquals(List.of(), failures);
     }
 }

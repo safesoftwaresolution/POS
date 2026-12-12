@@ -7,6 +7,7 @@ import com.sciencebot.pos.billing.internal.entities.ElectronicInvoice.ReserveOut
 import com.sciencebot.pos.billing.internal.mappers.ElectronicInvoiceMapper;
 import com.sciencebot.pos.billing.internal.repositories.ElectronicInvoiceRepository;
 import com.sciencebot.pos.billing.internal.repositories.StoreBillingConfigRepository;
+import com.sciencebot.pos.sales.SaleFacade;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -42,22 +43,26 @@ public class InvoiceEmissionTransactions {
     private final StoreBillingConfigRepository configRepository;
     private final Duration lease;
     private final BillingSourceResolver billingSources;
+    private final SaleFacade saleFacade;
 
     @Autowired
     public InvoiceEmissionTransactions(ElectronicInvoiceRepository repository, ElectronicInvoiceMapper mapper,
                                        StoreBillingConfigRepository configRepository,
                                        BillingSourceResolver billingSources,
-                                       @Value("${billing.emission.lease:PT5M}") Duration lease) {
+                                       @Value("${billing.emission.lease:PT5M}") Duration lease,
+                                       @org.springframework.context.annotation.Lazy SaleFacade saleFacade) {
         this.repository = repository;
         this.mapper = mapper;
         this.configRepository = configRepository;
         this.billingSources = billingSources;
+        this.saleFacade = saleFacade;
         this.lease = lease;
     }
 
     /** Paso A: bloquea (o crea) la factura de la venta y toma la reserva de emisión. */
     @Transactional
     public Reservation reserve(Long saleId, Long storeId) {
+        saleFacade.lockForInvoicing(storeId, saleId);
         ElectronicInvoice invoice = repository.findBySaleIdForUpdate(saleId)
                 .orElseGet(() -> repository.saveAndFlush(ElectronicInvoice.initialize(saleId, storeId)));
         invoice.assignStoreIdIfMissing(storeId);

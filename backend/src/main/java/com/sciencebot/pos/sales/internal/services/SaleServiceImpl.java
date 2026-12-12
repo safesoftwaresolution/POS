@@ -665,6 +665,14 @@ public class SaleServiceImpl implements SaleFacade {
                 .toList();
     }
 
+    @Override
+    @Transactional
+    public void lockForInvoicing(Long storeId, Long saleId) {
+        if (saleRepository.findForUpdate(saleId, storeId).filter(s -> s.getVoidedAt() != null).isPresent()) {
+            throw new IllegalArgumentException("No se puede facturar la venta " + saleId + ": está anulada");
+        }
+    }
+
     /** Un SELLER solo ve las ventas que él registró (RN-SALE-005); los demás roles ven las de todo el local. */
     @Override
     public Optional<Long> restrictedSellerId() {

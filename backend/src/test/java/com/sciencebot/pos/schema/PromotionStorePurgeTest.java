@@ -14,7 +14,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/** V73 on the migrated schema: the switch starts off and deleting a store removes its promotions. */
+/** V74 on the migrated schema: the switch starts off and deleting a store removes its promotions. */
 class PromotionStorePurgeTest {
 
     private DriverManagerDataSource dataSource;

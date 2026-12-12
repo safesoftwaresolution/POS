@@ -1,4 +1,4 @@
-<!-- spec-version: 1.7 | last-updated: 2026-12-12 -->
+<!-- spec-version: 1.7.1 | last-updated: 2026-12-12 -->
 # Módulo: Ventas (Sales)
 
 ## Dependencias
@@ -243,7 +243,7 @@ Copia de los productos que movió una línea de combo: `id`, `sale_item_id` (FK,
 
 **Descuento.** `discountAmount` es un valor en dinero sobre todo el tiquete. El servidor lo reparte entre las líneas según su valor (acumulando, para que los centavos cuadren), así que `sale_items.subtotal` es lo cobrado y `unit_price` sigue siendo el precio de lista. Un `SELLER` no puede pasar del porcentaje de su local (`PUT /api/v1/settings/pos`, `maxSellerDiscountPercent`, 0 por defecto); `ADMINISTRATOR` y `SUPERVISOR` no tienen tope. Siempre debe quedar un total mayor que cero. `totalAmount`, si se envía, es el total ya descontado.
 
-**Promoción (V73).** `promotionId` (opcional) aplica una promoción de monto fijo del local (`modules/promotions/spec.md`). El servidor toma su valor de `PromotionFacade.amountForSale` (el POS nunca manda el monto) y lo **suma** a `discountAmount`; `sales.discount_amount` guarda el total y se reparte igual. El tope del `SELLER` aplica solo a su descuento manual: la promoción ya la aprobó el administrador. Con las promociones apagadas → 400 "Las promociones están apagadas en este local"; de otro local → 404. Descuento manual + promoción debe quedar por debajo del total (400 "El descuento total debe ser menor que el total de la venta"). La venta no guarda qué promoción se usó. Un reenvío con la misma `Idempotency-Key` compara el descuento manual más el valor actual de la promoción.
+**Promoción (V74).** `promotionId` (opcional) aplica una promoción de monto fijo del local (`modules/promotions/spec.md`). El servidor toma su valor de `PromotionFacade.amountForSale` (el POS nunca manda el monto) y lo **suma** a `discountAmount`; `sales.discount_amount` guarda el total y se reparte igual. El tope del `SELLER` aplica solo a su descuento manual: la promoción ya la aprobó el administrador. Con las promociones apagadas → 400 "Las promociones están apagadas en este local"; de otro local → 404. Descuento manual + promoción debe quedar por debajo del total (400 "El descuento total debe ser menor que el total de la venta"). La venta no guarda qué promoción se usó. Un reenvío con la misma `Idempotency-Key` compara el descuento manual más el valor actual de la promoción.
 
 **Pago mixto.** `payments` lleva exactamente dos medios distintos, sin `CREDIT`, que suman el total; la venta queda con `payment_method = 'MIXED'` y una fila por parte en `sale_payments` (solo las ventas mixtas tienen filas). `cashReceived` es el efectivo entregado para la parte en `CASH` y el cambio se calcula sobre esa parte. Caja, reportes, finanzas y panel del negocio suman cada parte por su medio.
 

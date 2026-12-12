@@ -1,9 +1,9 @@
-<!-- spec-version: 1.0 | last-updated: 2026-12-12 -->
+<!-- spec-version: 1.0.1 | last-updated: 2026-12-12 -->
 # Módulo: Promociones
 
 Una promoción es un **monto fijo en pesos** que se descuenta del total de un tiquete. El administrador las crea desde la pestaña **Promociones** de la página de Productos y las enciende o apaga para todo el local con un interruptor. Ejemplo: "Cliente frecuente" = $2.000 menos.
 
-> **Estado:** implementado: promociones e interruptor (`V73`) y su aplicación en la venta.
+> **Estado:** implementado: promociones e interruptor (`V74`) y su aplicación en la venta.
 
 ## Dependencias
 - **Requiere**: `settings` (`SettingsFacade.promotionsEnabled` / `setPromotionsEnabled`: el interruptor vive en `settings.promotions_enabled`).
@@ -21,7 +21,7 @@ Una promoción es un **monto fijo en pesos** que se descuenta del total de un ti
 - `amount`: mayor que cero, máximo **2 decimales**, hasta 1.000.000.000.
 
 ### RN-PROMO-002 — Interruptor
-- Arranca **apagado** en todo local (incluidos los existentes al aplicar `V73`).
+- Arranca **apagado** en todo local (incluidos los existentes al aplicar `V74`).
 - Apagado: el POS no recibe promociones (`/pos` devuelve la lista vacía) y el servidor no deja aplicar ninguna (`amountForSale` → 400 "Las promociones están apagadas en este local"). Las promociones guardadas se conservan.
 
 ### RN-PROMO-003 — Venta
@@ -49,7 +49,7 @@ Una promoción es un **monto fijo en pesos** que se descuenta del total de un ti
 
 `SavePromotionCommand`: `{ name, amount }`. `PromotionDto`: `{ id, name, amount }`. `PromotionCatalogDto`: `{ enabled, promotions: [PromotionDto] }`.
 
-## Modelo de Datos (`V73`)
+## Modelo de Datos (`V74`)
 - `promotions`: `id`, `store_id` (FK `stores`), `name` (60), `amount` DECIMAL(12,2), `created_at`, `updated_at`. `UK_promotions_store_name (store_id, name)` respalda la unicidad (la validación sin mayúsculas está en Java).
 - `settings.promotions_enabled` BOOLEAN NOT NULL DEFAULT FALSE.
 - El borrado de un local (`StorePurgeDao`) elimina sus promociones.

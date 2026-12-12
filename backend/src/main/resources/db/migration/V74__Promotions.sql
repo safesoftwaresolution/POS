@@ -1,4 +1,4 @@
--- V73__Promotions.sql
+-- V74__Promotions.sql
 -- Fixed-amount promotions of a store, applied to a whole ticket from the POS, and the store switch that turns them on.
 -- A sale keeps the amount in its existing discount_amount: sales do not point at promotions, so deleting one is safe.
 -- Only a new table and a new column with a default: existing rows keep working. No CHECK ... IN, so it is safe on H2.

@@ -60,20 +60,33 @@ export function regularPrice(components, catalog) {
   return components.reduce((sum, c) => sum + (componentPrice(c, catalog) ?? 0) * (Number(c.quantity) || 0), 0);
 }
 
+/** The value the form suggests for the combo: what its products cost one by one, in whole pesos. */
+export function suggestedPrice(components, catalog) {
+  return Math.round(regularPrice(components, catalog));
+}
+
+/** The administrator accepts the suggested value as the combo value. */
+export function applySuggestedPrice(form, catalog) {
+  return { ...form, salePrice: String(suggestedPrice(form.components, catalog)) };
+}
+
 const validQuantity = (value) => {
   const n = Number(value);
   return Number.isInteger(n) && n >= 1 && n <= MAX_QUANTITY;
 };
 
-/** What still keeps the combo from being saved, in words for the user, or `null` when it can be saved. */
+/**
+ * What still keeps the combo from being saved, in words for the user, or `null` when it can be saved. Checked in the
+ * order of the form: name, products, then the combo value.
+ */
 export function comboProblem(form) {
   const name = form?.name?.trim();
   if (!name) return 'Escribe el nombre del combo.';
   if (name.length > MAX_NAME) return `El nombre del combo admite hasta ${MAX_NAME} caracteres.`;
-  if (!(Number(form.salePrice) > 0)) return 'Indica el precio de venta del combo.';
   if (form.components.length === 0) return 'Agrega al menos un producto al combo.';
   if (form.components.length > MAX_COMPONENTS) return `Un combo lleva hasta ${MAX_COMPONENTS} productos.`;
   if (!form.components.every((c) => validQuantity(c.quantity))) return `Cada producto del combo va de 1 a ${MAX_QUANTITY} unidades.`;
+  if (!(Number(form.salePrice) > 0)) return 'Indica el valor del combo.';
   return null;
 }
 

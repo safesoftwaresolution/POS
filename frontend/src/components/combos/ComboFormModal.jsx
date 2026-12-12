@@ -3,16 +3,18 @@ import { AlertCircle, Plus, Search, Trash2 } from 'lucide-react';
 import { Button, Input, Modal, MoneyInput, Select } from '../ui';
 import { catalogEntries } from '../../utils/posCatalog';
 import {
-  COMBO_TAX_RATES, MAX_COMPONENTS, addComponent, comboProblem, componentLabel, componentPrice, regularPrice,
-  removeComponent, setComponentQuantity,
+  COMBO_TAX_RATES, MAX_COMPONENTS, addComponent, applySuggestedPrice, comboProblem, componentLabel, componentPrice,
+  removeComponent, setComponentQuantity, suggestedPrice,
 } from '../../utils/combos';
 import { money } from '../../utils/format';
 
 const MAX_RESULTS = 8;
 
 /**
- * Create or edit a combo: name, price, VAT and the products or packs it brings. `catalog` is the active POS catalog
- * (products with their packs); `saved` are the components the combo had, to name the ones no longer in it.
+ * Create or edit a combo, in this order: name, the products or packs it brings, then its value. Once it has products,
+ * the form shows the suggested value (their sum at today's prices) and the combo value, which the administrator types
+ * or takes from the suggestion. `catalog` is the active POS catalog (products with their packs); `saved` are the
+ * components the combo had, to name the ones no longer in it.
  */
 export default function ComboFormModal({ form, setForm, catalog, saved = [], errorMsg, saving, onSubmit, onClose }) {
   const [query, setQuery] = useState('');
@@ -21,7 +23,7 @@ export default function ComboFormModal({ form, setForm, catalog, saved = [], err
     () => (query.trim() ? catalogEntries(catalog, { query }).slice(0, MAX_RESULTS) : []),
     [catalog, query],
   );
-  const regular = regularPrice(form.components, catalog);
+  const suggested = suggestedPrice(form.components, catalog);
   const price = Number(form.salePrice) || 0;
   const problem = comboProblem(form);
   const full = form.components.length >= MAX_COMPONENTS;
@@ -42,19 +44,6 @@ export default function ComboFormModal({ form, setForm, catalog, saved = [], err
         )}
 
         <Input label="Nombre" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Combo desayuno" maxLength={100} required />
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2">
-            <MoneyInput label="Precio del combo (IVA incluido)" value={form.salePrice} onChange={(salePrice) => set({ salePrice })} placeholder="10.000" required />
-          </div>
-          <Select label="IVA" value={form.taxRate} onChange={(e) => set({ taxRate: e.target.value })}>
-            <option value="">Automático</option>
-            {COMBO_TAX_RATES.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}
-          </Select>
-        </div>
-        {form.taxRate === '' && (
-          <p className="-mt-2 text-[11px] text-ink-muted">Automático: el combo cobra el IVA más alto de sus productos.</p>
-        )}
 
         <div className="space-y-2">
           <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">
@@ -138,13 +127,38 @@ export default function ComboFormModal({ form, setForm, catalog, saved = [], err
         </div>
 
         {form.components.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-page text-xs font-semibold text-ink-soft">
-            <span>Por separado: <span className="font-black text-ink tabular-nums">{money(regular)}</span></span>
-            {price > 0 && regular > price && (
-              <span className="text-emerald-600 dark:text-emerald-400 font-bold tabular-nums">El cliente ahorra {money(regular - price)}</span>
-            )}
-            {price > regular && regular > 0 && (
-              <span className="text-amber-700 dark:text-amber-400 font-bold">El combo cuesta más que sus productos por separado</span>
+          <div className="space-y-3 p-3 rounded-2xl bg-page">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">Valor sugerido</span>
+                <span className="block text-[11px] text-ink-muted">Suma de sus productos a su precio de hoy</span>
+              </div>
+              <span className="text-base font-black text-ink tabular-nums">{money(suggested)}</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <MoneyInput label="Valor del combo (IVA incluido)" value={form.salePrice} onChange={(salePrice) => set({ salePrice })} placeholder="Escribe el valor o usa el sugerido" required />
+              </div>
+              <Select label="IVA" value={form.taxRate} onChange={(e) => set({ taxRate: e.target.value })}>
+                <option value="">Automático</option>
+                {COMBO_TAX_RATES.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}
+              </Select>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button variant="outline" size="sm" onClick={() => setForm(applySuggestedPrice(form, catalog))} disabled={suggested <= 0}>
+                Usar valor sugerido
+              </Button>
+              {price > 0 && suggested > price && (
+                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold tabular-nums">El cliente ahorra {money(suggested - price)}</span>
+              )}
+              {price > suggested && suggested > 0 && (
+                <span className="text-xs text-amber-700 dark:text-amber-400 font-bold">El combo vale más que el valor sugerido</span>
+              )}
+            </div>
+            {form.taxRate === '' && (
+              <p className="text-[11px] text-ink-muted">IVA automático: el combo cobra el IVA más alto de sus productos.</p>
             )}
           </div>
         )}

@@ -43,7 +43,7 @@ export default function ComboFormModal({ form, setForm, catalog, saved = [], err
           </div>
         )}
 
-        <Input label="Nombre" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Combo desayuno" maxLength={100} required />
+        <Input label="Nombre" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ej: Combo especial" maxLength={100} required />
 
         <div className="space-y-2">
           <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">

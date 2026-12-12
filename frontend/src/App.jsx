@@ -60,6 +60,7 @@ const SupportTicketsBento = lazy(() => import('./pages/backoffice/SupportTickets
 const StaffBento = lazy(() => import('./pages/backoffice/StaffBento'));
 const OnboardingBento = lazy(() => import('./pages/backoffice/OnboardingBento'));
 const StoreAuditBento = lazy(() => import('./pages/backoffice/StoreAuditBento'));
+const ActivityBento = lazy(() => import('./pages/backoffice/ActivityBento'));
 const UsersDirectoryBento = lazy(() => import('./pages/backoffice/UsersDirectoryBento'));
 const StatsBento = lazy(() => import('./pages/backoffice/StatsBento'));
 const BusinessesBento = lazy(() => import('./pages/backoffice/BusinessesBento'));
@@ -311,6 +312,7 @@ function BackofficeProtectedLayout() {
             <Route path="/onboarding" element={<OnboardingBento />} />
             <Route path="/plan-requests" element={<PlanRequestsBento />} />
             <Route path="/audit" element={<StoreAuditBento />} />
+            <Route path="/activity" element={<ActivityBento />} />
             <Route path="/users" element={<UsersDirectoryBento />} />
             <Route path="/stats" element={<StatsBento />} />
             <Route path="/businesses" element={<BusinessesBento />} />

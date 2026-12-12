@@ -325,6 +325,12 @@ public class CashRegisterServiceImpl implements CashRegisterFacade {
     }
 
     @Override
+    @Transactional
+    public boolean lockIfOpen(Long sessionId) {
+        return sessions.touchIfOpen(sessionId, requireStoreId(), LocalDateTime.now(), CashSessionStatus.OPEN) > 0;
+    }
+
+    @Override
     public CashRegisterAccessDto getAccess(Long storeId) {
         stores.getById(storeId);
         return new CashRegisterAccessDto(isRequired(storeId));

@@ -34,13 +34,17 @@ public record SaleDto(
         @Schema(description = "Descuento aplicado al tiquete; `totalAmount` ya lo tiene restado", example = "2000.00")
         BigDecimal discountAmount,
         @Schema(description = "Las dos partes de una venta con paymentMethod = MIXED; vacía en las demás")
-        List<SalePaymentDto> payments
+        List<SalePaymentDto> payments,
+        @Schema(description = "La venta fue anulada: se conserva pero no suma en caja, reportes ni finanzas")
+        boolean voided,
+        @Schema(description = "Tiene una solicitud de revisión sin resolver")
+        boolean correctionPending
 ) {
     public SaleDto(Long id, Long storeId, Long customerId, String invoiceNumber, LocalDateTime createdAt,
                    String customerName, BigDecimal totalAmount, BigDecimal cashReceived, BigDecimal cashChange,
                    String sellerUsername, List<SaleItemDto> items, String paymentMethod) {
         this(id, storeId, customerId, invoiceNumber, createdAt, customerName, totalAmount, cashReceived, cashChange,
-                sellerUsername, items, paymentMethod, BigDecimal.ZERO, List.of());
+                sellerUsername, items, paymentMethod, BigDecimal.ZERO, List.of(), false, false);
     }
 
     /** El medio de pago único que admite un documento electrónico: en una venta mixta, el de mayor valor. */

@@ -31,10 +31,10 @@ export default function ReturnsBento() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const filtered = sales.filter((s) =>
+  const filtered = sales.filter((s) => !s.voided && (
     (s.invoiceNumber && s.invoiceNumber.toLowerCase().includes(search.toLowerCase())) ||
     (s.customerName && s.customerName.toLowerCase().includes(search.toLowerCase()))
-  );
+  ));
 
   const openSale = async (sale) => {
     setSelectedSale(sale);

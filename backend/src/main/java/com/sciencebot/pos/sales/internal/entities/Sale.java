@@ -55,6 +55,13 @@ public class Sale {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
+    /** Set when the sale is voided: it is kept, but no longer counts anywhere. */
+    @Column(name = "voided_at")
+    private LocalDateTime voidedAt;
+
+    @Column(name = "voided_by")
+    private Long voidedBy;
+
     /** Cash session this sale was rung against; null when the store does not use sessions or before they existed. */
     @Column(name = "cash_session_id")
     private Long cashSessionId;

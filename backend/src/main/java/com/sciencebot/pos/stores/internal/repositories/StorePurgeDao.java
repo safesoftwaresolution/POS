@@ -103,6 +103,7 @@ public class StorePurgeDao {
         delete("DELETE FROM electronic_invoices WHERE store_id = :storeId", storeId);
         delete("DELETE FROM sale_item_components WHERE sale_item_id IN (SELECT si.id FROM sale_items si "
                 + "JOIN sales s ON s.id = si.sale_id WHERE s.store_id = :storeId)", storeId);
+        delete("DELETE FROM sale_correction_requests WHERE store_id = :storeId", storeId);
         delete("DELETE FROM sale_items WHERE sale_id IN (SELECT id FROM sales WHERE store_id = :storeId)", storeId);
         // Citas antes que clientes y servicios (FK); los servicios, después de los renglones de venta que los referencian.
         delete("DELETE FROM appointments WHERE store_id = :storeId", storeId);

@@ -5,6 +5,7 @@ import com.sciencebot.pos.sales.SaleItemDto;
 import com.sciencebot.pos.sales.SalePaymentDto;
 import com.sciencebot.pos.sales.internal.entities.Sale;
 import com.sciencebot.pos.sales.internal.entities.SaleItem;
+import com.sciencebot.pos.sales.internal.repositories.SaleCorrectionRequestRepository;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.customers.CustomerFacade;
 import com.sciencebot.pos.users.UserFacade;
@@ -19,14 +20,17 @@ public class SaleMapper {
     private final ProductFacade productFacade;
     private final CustomerFacade customerFacade;
     private final UserFacade userFacade;
+    private final SaleCorrectionRequestRepository corrections;
 
     public SaleMapper(
             @Lazy ProductFacade productFacade,
             @Lazy CustomerFacade customerFacade,
-            @Lazy UserFacade userFacade) {
+            @Lazy UserFacade userFacade,
+            SaleCorrectionRequestRepository corrections) {
         this.productFacade = productFacade;
         this.customerFacade = customerFacade;
         this.userFacade = userFacade;
+        this.corrections = corrections;
     }
 
     public SaleDto toDto(Sale sale) {
@@ -58,7 +62,9 @@ public class SaleMapper {
                 itemDtos,
                 sale.getPaymentMethod(),
                 sale.getDiscountAmount(),
-                sale.getPayments().stream().map(p -> new SalePaymentDto(p.getPaymentMethod(), p.getAmount())).toList()
+                sale.getPayments().stream().map(p -> new SalePaymentDto(p.getPaymentMethod(), p.getAmount())).toList(),
+                sale.getVoidedAt() != null,
+                corrections.existsByStoreIdAndPendingSaleId(sale.getStoreId(), sale.getId())
         );
     }
 

@@ -40,6 +40,12 @@ public interface CashRegisterFacade {
      */
     Optional<Long> attachToOpenSession(Long userId);
 
+    /**
+     * For corrections of a sale: true when that session of the current store is still open, locking it until the
+     * caller's transaction ends so it cannot be closed in between.
+     */
+    boolean lockIfOpen(Long sessionId);
+
     CashRegisterAccessDto getAccess(Long storeId);
 
     /** Only the platform administrator changes it. */

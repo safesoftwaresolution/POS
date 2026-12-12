@@ -48,7 +48,7 @@ public class BackofficeStatsDao {
                 dailySeries("SELECT CAST(created_at AS DATE) AS d, COUNT(*) AS c, CAST(0 AS DECIMAL(14,2)) AS a "
                         + "FROM stores WHERE created_at >= :since GROUP BY CAST(created_at AS DATE)", seriesStart, firstDay),
                 dailySeries("SELECT CAST(created_at AS DATE) AS d, COUNT(*) AS c, COALESCE(SUM(total_amount), 0) AS a "
-                        + "FROM sales WHERE created_at >= :since GROUP BY CAST(created_at AS DATE)", seriesStart, firstDay),
+                        + "FROM sales WHERE voided_at IS NULL AND created_at >= :since GROUP BY CAST(created_at AS DATE)", seriesStart, firstDay),
                 topStoresBySales(startOfToday));
     }
 
@@ -58,11 +58,11 @@ public class BackofficeStatsDao {
         long activeUsers = scalar("SELECT COUNT(*) FROM users WHERE active = TRUE");
         long newStores = jdbcClient.sql("SELECT COUNT(*) FROM stores WHERE created_at >= :since")
                 .param("since", startOfToday).query(Long.class).single();
-        long sales = jdbcClient.sql("SELECT COUNT(*) FROM sales WHERE created_at >= :since")
+        long sales = jdbcClient.sql("SELECT COUNT(*) FROM sales WHERE voided_at IS NULL AND created_at >= :since")
                 .param("since", startOfToday).query(Long.class).single();
-        BigDecimal salesAmount = jdbcClient.sql("SELECT COALESCE(SUM(total_amount), 0) FROM sales WHERE created_at >= :since")
+        BigDecimal salesAmount = jdbcClient.sql("SELECT COALESCE(SUM(total_amount), 0) FROM sales WHERE voided_at IS NULL AND created_at >= :since")
                 .param("since", startOfToday).query(BigDecimal.class).single();
-        long storesWithSales = jdbcClient.sql("SELECT COUNT(DISTINCT store_id) FROM sales WHERE created_at >= :since")
+        long storesWithSales = jdbcClient.sql("SELECT COUNT(DISTINCT store_id) FROM sales WHERE voided_at IS NULL AND created_at >= :since")
                 .param("since", startOfToday).query(Long.class).single();
         long atLimit = scalar("""
                 SELECT COUNT(*) FROM stores s JOIN plans p ON p.code = s.plan_code
@@ -76,7 +76,7 @@ public class BackofficeStatsDao {
         return jdbcClient.sql("""
                 SELECT s.id, s.name, COUNT(sa.id) AS sales, COALESCE(SUM(sa.total_amount), 0) AS amount
                 FROM sales sa JOIN stores s ON s.id = sa.store_id
-                WHERE sa.created_at >= :since
+                WHERE sa.voided_at IS NULL AND sa.created_at >= :since
                 GROUP BY s.id, s.name
                 ORDER BY amount DESC, sales DESC
                 LIMIT :top

@@ -29,13 +29,13 @@ public class ReportDaoJdbc implements ReportDao {
             FROM sale_items si
             JOIN sales s ON s.id = si.sale_id
             WHERE si.product_id IS NOT NULL
-              AND s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+              AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
             UNION ALL
             SELECT c.product_id AS product_id, c.units AS units
             FROM sale_item_components c
             JOIN sale_items si ON si.id = c.sale_item_id
             JOIN sales s ON s.id = si.sale_id
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
             """;
 
     private final JdbcClient jdbcClient;
@@ -51,7 +51,7 @@ public class ReportDaoJdbc implements ReportDao {
                 COALESCE(SUM(s.total_amount), 0) AS totalSold,
                 COUNT(s.id) AS transactionCount
             FROM sales s
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
             """;
 
         return jdbcClient.sql(sql)
@@ -70,7 +70,7 @@ public class ReportDaoJdbc implements ReportDao {
                 COALESCE(SUM(s.total_amount), 0) AS totalAmount
             FROM sales s
             LEFT JOIN users u ON u.id = s.user_id
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
             GROUP BY u.username
             ORDER BY totalAmount DESC
             """;
@@ -92,7 +92,7 @@ public class ReportDaoJdbc implements ReportDao {
                 COUNT(s.id) AS transactionCount,
                 COALESCE(SUM(s.total_amount), 0) AS totalSold
             FROM sales s
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
             GROUP BY EXTRACT(ISODOW FROM s.created_at), EXTRACT(HOUR FROM s.created_at)
             ORDER BY dayOfWeek, hourOfDay
             """;
@@ -258,7 +258,7 @@ public class ReportDaoJdbc implements ReportDao {
                 COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0) AS totalAmount
             FROM sales s
             LEFT JOIN sale_payments p ON p.sale_id = s.id
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
             GROUP BY COALESCE(p.payment_method, s.payment_method)
             ORDER BY totalAmount DESC
             """;
@@ -280,7 +280,7 @@ public class ReportDaoJdbc implements ReportDao {
             FROM sales s
             LEFT JOIN users u ON u.id = s.user_id
             LEFT JOIN sale_payments p ON p.sale_id = s.id
-            WHERE s.store_id = :storeId AND COALESCE(p.payment_method, s.payment_method) = 'CASH'
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND COALESCE(p.payment_method, s.payment_method) = 'CASH'
                 AND s.created_at >= :from AND s.created_at <= :to
             GROUP BY u.username
             ORDER BY totalAmount DESC

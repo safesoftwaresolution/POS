@@ -35,7 +35,7 @@ public class BusinessStatsDao {
         return jdbcClient.sql("""
                 SELECT s.store_id AS storeId, COUNT(s.id) AS c, COALESCE(SUM(s.total_amount), 0) AS a
                 FROM sales s
-                WHERE s.store_id IN (:storeIds) AND s.created_at >= :from AND s.created_at < :to
+                WHERE s.store_id IN (:storeIds) AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at < :to
                 GROUP BY s.store_id
                 """)
                 .param("storeIds", storeIds).param("from", from).param("to", to)
@@ -61,7 +61,7 @@ public class BusinessStatsDao {
                        COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0) AS a
                 FROM sales s
                 LEFT JOIN sale_payments p ON p.sale_id = s.id
-                WHERE s.store_id IN (:storeIds) AND s.created_at >= :from AND s.created_at < :to
+                WHERE s.store_id IN (:storeIds) AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at < :to
                 GROUP BY COALESCE(p.payment_method, s.payment_method, 'CASH')
                 ORDER BY a DESC
                 """)
@@ -74,7 +74,7 @@ public class BusinessStatsDao {
         return jdbcClient.sql("""
                 SELECT CAST(s.created_at AS DATE) AS d, COUNT(s.id) AS c, COALESCE(SUM(s.total_amount), 0) AS a
                 FROM sales s
-                WHERE s.store_id IN (:storeIds) AND s.created_at >= :from AND s.created_at < :to
+                WHERE s.store_id IN (:storeIds) AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at < :to
                 GROUP BY CAST(s.created_at AS DATE)
                 ORDER BY d
                 """)

@@ -1,4 +1,4 @@
-<!-- doc-version: 1.8 | last-updated: 2026-11-06 -->
+<!-- doc-version: 1.9 | last-updated: 2026-12-12 -->
 # Esquema de Base de Datos — Vista Global
 
 Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V55`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
@@ -72,8 +72,10 @@ erDiagram
 | suppliers | `suppliers` | V1, V3 | |
 | inventory | `inventory_movements` | V1, V9 (`store_id`) | Kardex; `previous_stock` / `new_stock` |
 | purchases | `purchases`, `purchase_items` | V1, V5 (`idempotency_key`), V9 | Única (`supplier_id`, `invoice_number`) |
-| sales | `sales`, `sale_items` | V1, V5, V8 (`payment_method`), V9, V13 (`tax_rate`, `tax_amount`), V29 (`item_type`, `service_id` y copia facturada; `product_id` opcional) | `idempotency_key` único (global) |
+| sales | `sales`, `sale_items` | V1, V5, V8 (`payment_method`), V9, V13 (`tax_rate`, `tax_amount`), V29 (`item_type`, `service_id` y copia facturada; `product_id` opcional), V71 (`combo_id`; `CK_sale_items_target` admite `COMBO`) | `idempotency_key` único (global) |
 | sales | `sale_returns`, `sale_return_items` | V10, V29 (`service_id`; `product_id` opcional) | Cada ítem apunta al `sale_item` exacto |
+| sales | `sale_item_components` | V71 | Copia de los productos que movió una línea de combo (`units` sueltas por línea); la usan devoluciones y reportes |
+| combos | `combos`, `combo_items` | V70 | Combos de precio fijo por local (`sale_price`, `tax_rate` propio, `active`); cada ítem es un producto y, opcional, una presentación con su cantidad |
 | settings | `settings` | V1, V3, V16 (se quitan columnas Factus) | PK = id del local |
 | settings | `parameter_topics`, `parameter_values` | V6 | Catálogos dinámicos (`PAYMENT_METHODS`, …) |
 | stores | `store_categories`, `store_category_templates`, `store_templates`, `stores`, `store_documents` | V3, V7 (`rejection_reason`, estado `REJECTED`), V33 (`store_categories.template`), V35 (`store_categories.theme`), V36 (`store_category_templates`: plantillas de la categoría; `store_templates`: extras por local; ambas PK compuesta) | Onboarding y KYC |
@@ -213,6 +215,11 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 - `V60`: `stores.uses_pos`.
 - `V61` (migración Java, `db/migration/`): quita las `UNIQUE` globales de `V1` en `products.internal_code`/`barcode`, `customers.identification` y `suppliers.tax_id` que en H2 sobrevivían a `V25`. La unicidad es por local.
 
+## Combos (módulo combos, V70–V71)
+- `combos`: `id`, `store_id`, `name` (100), `sale_price`, `tax_rate`, `active`, `created_at`, `updated_at`. Índice `IDX_combos_store`.
+- `combo_items`: `combo_id`, `product_id`, `presentation_id` (nulo = unidad suelta), `quantity`. Índice `IDX_combo_items_combo`.
+- `V71`: `sale_items.combo_id` (FK a `combos`); `CK_sale_items_target` se reescribe con `CASE` (bug de H2 con `IN`/`OR`): `PRODUCT`, `SERVICE` o `COMBO`, cada uno con solo su id. `sale_item_components` (`sale_item_id`, `product_id`, `presentation_id`, `units`). Detalle en `modules/combos/spec.md` y `modules/sales/spec.md`.
+
 ## Turnos de caja (módulo cashregister, V57)
 - `cash_sessions`: un turno por usuario (`open_user_id` único mientras está abierto), con fondo inicial, y al cerrar el esperado, el contado y la diferencia congelados.
 - `cash_session_totals`: total vendido por método de pago, congelado al cerrar. `cash_register_settings`: si el local exige turno para vender (`required`, `FALSE` por defecto).
@@ -263,6 +270,8 @@ Clave del archivo en el almacenamiento privado. `document_url` pasa a ser opcion
 | IDX_credit_movements_sale | credit_movements(sale_id) | V31 |
 | IDX_finance_movements_store_date | finance_movements(store_id, movement_date) | V48 |
 | IDX_sale_items_service | sale_items(service_id) | V29 |
+| IDX_combos_store, IDX_combo_items_combo | combos(store_id), combo_items(combo_id) | V70 |
+| IDX_sale_items_combo, IDX_sale_item_components_item / _product | sale_items(combo_id), sale_item_components(sale_item_id), sale_item_components(product_id) | V71 |
 
 Búsquedas por `barcode`, `internal_code` e `identification` se resuelven con las restricciones `UNIQUE` por local (V9), no con índices `IDX_` aparte.
 
@@ -279,7 +288,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V62`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V72`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.

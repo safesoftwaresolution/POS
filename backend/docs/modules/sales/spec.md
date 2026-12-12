@@ -1,4 +1,4 @@
-<!-- spec-version: 1.5 | last-updated: 2026-10-29 -->
+<!-- spec-version: 1.6 | last-updated: 2026-12-12 -->
 # Módulo: Ventas (Sales)
 
 ## Dependencias
@@ -24,6 +24,7 @@
 - Una línea de **servicio** no valida existencias, no registra movimiento de inventario y exige que el servicio exista en la tienda (404 si no) y esté activo (400 si no). Ver `services/spec.md`.
 - Cada línea guarda una **copia de lo facturado**: nombre (`item_name`), precio, IVA, y para servicios también `unit_measure_code` y `unspsc_code`. Editar o desactivar el servicio después no cambia la venta emitida. Las líneas anteriores a `V29` no tienen copia de nombre y se resuelven desde el producto.
 - Una **devolución** de una línea de servicio solo reembolsa: no hay stock que reponer.
+- Desde `V71` una línea también puede ser un **combo** (`comboId`, `item_type = COMBO`): exactamente uno entre `productId`, `serviceId` y `comboId`. Es UNA línea con el nombre, el precio y el IVA propio del combo; descuenta el stock de cada componente con un movimiento `VENTA` y guarda en `sale_item_components` las unidades que movió cada producto. Se devuelven combos completos, que reponen esas unidades. Ver `combos/spec.md` (RN-COMBO-005 a 007).
 
 ### RN-SALE-005 — Un Vendedor Solo Ve sus Ventas
 - Un usuario con rol `SELLER` solo consulta las ventas que **él registró** (`sales.user_id`): `GET /sales` las filtra en la consulta, y `GET /sales/{id}`, `GET /sales/{id}/returns` y `POST /sales/{id}/returns` responden 404 si la venta es de otro vendedor. `ADMINISTRATOR` y `SUPERVISOR` ven las de todo el local.
@@ -194,9 +195,13 @@
 | tax_amount | DECIMAL(12,2) | NOT NULL, DEFAULT 0.00 (`V13`) |
 | presentation_id | BIGINT | NULLABLE (`V58`): presentación vendida; null = unidad suelta |
 | presentation_name | VARCHAR(60) | NULLABLE (`V58`): copia del nombre |
-| units | INT | NOT NULL (`V58`): unidades sueltas descontadas (`quantity` × unidades por presentación) |
+| units | INT | NOT NULL (`V58`): unidades sueltas descontadas (`quantity` × unidades por presentación); en un combo, los combos vendidos |
+| combo_id | BIGINT | FK → combos(id), NULLABLE (`V71`): combo vendido |
 
-**Constraints** (`V29`): `CK_sale_items_target`: `(item_type = 'PRODUCT' AND product_id IS NOT NULL AND service_id IS NULL) OR (item_type = 'SERVICE' AND service_id IS NOT NULL AND product_id IS NULL)`; `FK_sale_items_service`. **Índice**: `IDX_sale_items_service`.
+**Constraints** (`V29`, reescrito en `V71` con `CASE` por el bug de H2): `CK_sale_items_target`: `PRODUCT` exige solo `product_id`, `SERVICE` solo `service_id`, `COMBO` solo `combo_id`; cualquier otro `item_type` se rechaza. `FK_sale_items_service`, `FK_sale_items_combo`. **Índices**: `IDX_sale_items_service`, `IDX_sale_items_combo`.
+
+### Tabla: `sale_item_components` (`V71`)
+Copia de los productos que movió una línea de combo: `id`, `sale_item_id` (FK, NOT NULL), `product_id` (FK, NOT NULL), `presentation_id` (NULLABLE, la que usaba el combo), `units` (unidades sueltas que movió toda la línea). La usan las devoluciones y los reportes de unidades vendidas.
 
 ## Permisos
 | Operación | Admin | Supervisor | Vendedor |

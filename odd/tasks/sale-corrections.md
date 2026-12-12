@@ -25,3 +25,4 @@ Branch: `feature/sale-corrections` (from `develop`). Delivery: committed by area
 - L2: "Solo caja abierta"
 - L3: merged secundario/develop (combos) under this work; migration renumbered V70 -> V72; voiding a combo restocks its products.
 - L4: "a bueno entonces has el commit y sube los cambios"
+- L5: "Sí, corrige y sube" (independent review findings: approval/sale deadlock, payment method not validated, seller lost the credit account, invoice race, unmarked voided ticket).

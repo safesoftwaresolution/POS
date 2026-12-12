@@ -1,9 +1,18 @@
-<!-- spec-version: 1.1 | last-updated: 2026-11-24 -->
+<!-- spec-version: 1.2 | last-updated: 2026-12-12 -->
 # Dictado de ventas y asistente de caja
 
 El dictado prepara una propuesta editable, no una factura emitida. Solo la confirmación explícita en el flujo normal de ventas registra el cobro, mueve stock y, si se solicita, inicia la emisión electrónica.
 
 El POS usa el **asistente de caja** (sección siguiente): conversa por voz o texto y arma el ticket en el propio panel. El borrador de una sola vez (`/preview`) sigue disponible en el backend como contrato independiente, pero el POS ya no lo usa.
+
+## Activación por local
+
+El interruptor del servidor (`VOICE_SALES_ENABLED`, `VOICE_SALES_AGENT_ENABLED`) no basta: el `SUPER_ADMIN` activa el asistente local por local (botón del micrófono en la lista de locales). Todos empiezan **desactivados**.
+
+- `GET`/`PUT /api/v1/backoffice/stores/{storeId}/voice-assistant` (`SUPER_ADMIN`): `{"enabled": true}`; la respuesta añade `serverEnabled`. Se puede preparar un local aunque el servidor esté apagado.
+- `GET /api/v1/voice-sales/availability` (`ADMINISTRATOR`, `SUPERVISOR`, `SELLER`): `{"enabled": true}` solo si el servidor está encendido y el local activado. El POS no muestra el panel si no.
+- Un local no activado recibe **403** en `/preview`, `/agent/transcribe` y `/agent/turn`, antes de leer el audio o llamar al proveedor.
+- Tabla `voice_assistant_stores` (`V73`): `store_id` (PK), `enabled`.
 
 ## Asistente de caja (agente conversacional)
 
@@ -105,7 +114,7 @@ Para servicios, enviar `serviceId` en lugar de `productId`. Ventas valida catál
 
 - Transcripción → extracción de menciones → consultas a las fachadas públicas de productos, servicios, clientes y parámetros. Solo opciones activas; catálogo comercial y clientes del local autenticado. Los métodos de pago activos pertenecen al catálogo global `PAYMENT_METHODS`.
 - Roles: `ADMINISTRATOR`, `SUPERVISOR` y `SELLER` con tienda. No se permite `SUPER_ADMIN`. El endpoint usa las protecciones de sesión del POS.
-- Sin tablas, borradores persistidos, auditorías con contenido ni grabaciones en disco. No se devuelve la transcripción. El proveedor de transcripción recibe el audio; el de extracción, el texto. Ninguno recibe precios, opciones de clientes ni el catálogo. No habilitar trazas de cuerpos HTTP en servidores, proxies ni clientes.
+- Sin borradores persistidos, auditorías con contenido ni grabaciones en disco. No se devuelve la transcripción. El proveedor de transcripción recibe el audio; el de extracción, el texto. Ninguno recibe precios, opciones de clientes ni el catálogo. No habilitar trazas de cuerpos HTTP en servidores, proxies ni clientes.
 - Contrato de salida de cualquier proveedor: el servicio valida, sin importar el adaptador, un máximo de 30 artículos, cantidades de 1 a 1000, menciones de hasta 200 caracteres (medio de pago, 100) y un efectivo de 0 a 999 999 999 999,99 con a lo sumo dos decimales. Una salida fuera de contrato responde 503, igual que una respuesta inválida.
 - Registro: los fallos del proveedor o inesperados se registran únicamente con el nombre de la clase de la excepción; nunca con mensajes, transcripciones, menciones ni audio.
 - Errores: 401/403 para acceso no autorizado; 413 para tamaño excesivo, 415 para tipo no admitido, 429 para cuota local y 503 para indisponibilidad del proveedor o salida inválida. La venta manual sigue disponible. No reenviar automáticamente datos personales a otro proveedor.

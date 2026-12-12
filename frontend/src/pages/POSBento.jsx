@@ -105,7 +105,7 @@ export default function POSBento() {
   );
   const user = useAuth()?.user;
   const role = user?.role;
-  const { categories: categoriesList, paymentMethods, showImages, sellerMaxDiscount, promotions = [] } = catalog;
+  const { categories: categoriesList, paymentMethods, showImages, sellerMaxDiscount, promotions } = catalog;
   const maxDiscountPercent = permissionsFor(role).isStoreManager ? 100 : sellerMaxDiscount ?? 0;
   // Si no se puede saber, se asume que el local no factura: mejor no ofrecer una factura que no saldría.
   const { data: billing } = useLoad(

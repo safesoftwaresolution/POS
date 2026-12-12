@@ -61,6 +61,11 @@ class VoiceCheckoutFlowTest {
         SecurityContextHolder.clearContext();
         TenantContext.clear();
         mvc =MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        // The platform administrator activated both stores used here.
+        for (long store : new long[] {41L, 42L}) {
+            db.sql("insert into voice_assistant_stores (store_id, enabled) select ?, true where not exists "
+                    + "(select 1 from voice_assistant_stores where store_id = ?)").params(store, store).update();
+        }
     }
 
     @Test

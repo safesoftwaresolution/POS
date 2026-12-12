@@ -85,12 +85,12 @@ export default function DashboardBento() {
     ]);
     let previousTotal = previous.previousTotal;
     if (previousReport) previousTotal = Number(previousReport.totalSold);
-    else if (previousPage) previousTotal = sumSales(previousPage.content || []);
+    else if (previousPage) previousTotal = sumSales((previousPage.content || []).filter((s) => !s.voided));
     // Un bloque que falló conserva lo que ya se veía en vez de quedar en blanco.
     return {
       products: Array.isArray(prods) ? prods : previous.products,
-      sales: salesPage ? salesPage.content || [] : previous.sales,
-      previousSales: previousPage ? previousPage.content || [] : previous.previousSales,
+      sales: salesPage ? (salesPage.content || []).filter((s) => !s.voided) : previous.sales,
+      previousSales: previousPage ? (previousPage.content || []).filter((s) => !s.voided) : previous.previousSales,
       heatmap: Array.isArray(heat) ? heat : previous.heatmap,
       hasProducts: Array.isArray(prods) ? prods.length > 0 : previous.hasProducts,
       hasAnySale: anySale ? (anySale.totalElements ?? (anySale.content || []).length) > 0 : previous.hasAnySale,

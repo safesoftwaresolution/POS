@@ -41,6 +41,24 @@ export async function createSaleReturnApi(saleId, reason, items) {
   });
 }
 
+export async function requestSaleCorrectionApi(saleId, request) {
+  return await fetchApi(`/sales/${saleId}/corrections`, { method: 'POST', body: JSON.stringify(request) });
+}
+
+export async function getSaleCorrectionsApi({ status, page = 0, size = 20 } = {}) {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status) params.set('status', status);
+  return await fetchApi(`/sales/corrections?${params.toString()}`);
+}
+
+export async function approveSaleCorrectionApi(id, review) {
+  return await fetchApi(`/sales/corrections/${id}/approve`, { method: 'POST', body: JSON.stringify(review) });
+}
+
+export async function rejectSaleCorrectionApi(id, review) {
+  return await fetchApi(`/sales/corrections/${id}/reject`, { method: 'POST', body: JSON.stringify(review) });
+}
+
 export async function createSaleApi(saleCommand, idempotencyKey) {
   // La Idempotency-Key evita ventas duplicadas si el request se reintenta (doble clic,
   // reintento de red o renovación 401). El mismo valor se reenvía en cada reintento.

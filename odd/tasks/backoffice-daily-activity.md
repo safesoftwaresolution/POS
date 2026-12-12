@@ -24,3 +24,4 @@ finance movements with their time. Read only. Product and price edits have no hi
 - L1: "revisa el sistema que cambios hay nuevos que hay que subir que esta solucionado y me gustaria que desde el superadmin se pueda ver cualquier dia que elija quien vendio y quien hizo que me entiendes" + "caunto vendio cada local en especifico"
 - L2: "Sí, constrúyela así"
 - L3: not run against PostgreSQL (Docker daemon off).
+- L4: independent review found finance movements missing (the app saves only the username). Fixed in 4c7cfea; 9 tests, full backend suite.

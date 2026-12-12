@@ -120,6 +120,7 @@ public class StorePurgeDao {
         // Combos point at products and presentations: they go first.
         delete("DELETE FROM combo_items WHERE combo_id IN (SELECT id FROM combos WHERE store_id = :storeId)", storeId);
         delete("DELETE FROM combos WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM promotions WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_presentations WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
         delete("DELETE FROM products WHERE store_id = :storeId", storeId);

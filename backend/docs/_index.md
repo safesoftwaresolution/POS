@@ -9,6 +9,7 @@
 | users | modules/users/spec.md | users | /api/v1/users |
 | products | modules/products/spec.md | products | /api/v1/products |
 | combos | modules/combos/spec.md | combos, combo_items | /api/v1/combos |
+| promotions | modules/promotions/spec.md | promotions (+ settings.promotions_enabled) | /api/v1/promotions |
 | categories | modules/categories/spec.md | categories, product_subcategories | /api/v1/categories, /api/v1/subcategories |
 | inventory | modules/inventory/spec.md | inventory_movements | /api/v1/inventory |
 | purchases | modules/purchases/spec.md | purchases, purchase_items | /api/v1/purchases |

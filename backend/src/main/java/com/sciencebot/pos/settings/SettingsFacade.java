@@ -11,6 +11,10 @@ public interface SettingsFacade {
     /** Point-of-sale preferences of the current store; the defaults when it has none saved. */
     PosSettingsDto getPosSettings();
     PosSettingsDto updatePosSettings(PosSettingsDto command);
+    /** Whether the current store has its promotions turned on; false when it has no settings saved. */
+    boolean promotionsEnabled();
+    /** Turns the current store's promotions on or off, creating its settings with the defaults if missing. */
+    void setPromotionsEnabled(boolean enabled);
     void seedSettings(SettingsDto defaultSettings);
     /**
      * Igual que {@link #seedSettings(SettingsDto)} pero para un local explícito, sin depender del local de la petición

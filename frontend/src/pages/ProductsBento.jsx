@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Plus, Search, Package, Layers, FileSpreadsheet, Barcode } from 'lucide-react';
+import { Plus, Search, Package, Layers, FileSpreadsheet, Barcode, Tag } from 'lucide-react';
 import { getAllProductsApi, createProductApi, updateProductApi, deleteProductApi, changeProductStatusApi, deleteStorageFileApi, generateMissingBarcodesApi } from '../services/productsApi';
 import { getCategoriesApi } from '../services/categoriesApi';
 import {
@@ -18,6 +18,7 @@ import ProductFormModal from '../components/products/ProductFormModal';
 import ProductImportModal from '../components/products/ProductImportModal';
 import SubcategoriesPanel from '../components/products/SubcategoriesPanel';
 import SubcategoryModal from '../components/products/SubcategoryModal';
+import PromotionsPanel from '../components/products/PromotionsPanel';
 import { Button, Card, PageHeader } from '../components/ui';
 import useLoad from '../hooks/useLoad';
 import asList from '../utils/asList';
@@ -48,6 +49,8 @@ const EMPTY_SUBCATEGORY = { id: null, categoryId: '', name: '', description: '' 
 const TABS = [
   { id: 'catalog', label: 'Catálogo', icon: Package },
   { id: 'subcategories', label: 'Subcategorías', icon: Layers },
+  // Promociones de monto fijo: solo el administrador (igual que el backend).
+  { id: 'promotions', label: 'Promociones', icon: Tag, adminOnly: true },
 ];
 
 export default function ProductsBento() {
@@ -330,7 +333,7 @@ export default function ProductsBento() {
     <div className="space-y-6 select-none">
       <PageHeader
         title="Productos"
-        subtitle="Catálogo y subcategorías de tu tienda en PosBento"
+        subtitle={isAdmin ? 'Catálogo, subcategorías y promociones de tu tienda en PosBento' : 'Catálogo y subcategorías de tu tienda en PosBento'}
         actions={
           activeTab === 'catalog' && canManageProducts ? (
             <>
@@ -351,7 +354,7 @@ export default function ProductsBento() {
       />
 
       <div className="flex bg-gray-100 dark:bg-line rounded-full p-1 border border-line w-fit">
-        {TABS.map(tab => {
+        {TABS.filter((tab) => !tab.adminOnly || isAdmin).map(tab => {
           const Icon = tab.icon;
           return (
             <button
@@ -423,6 +426,8 @@ export default function ProductsBento() {
           onDelete={handleDeleteSubcategory}
         />
       )}
+
+      {activeTab === 'promotions' && isAdmin && <PromotionsPanel />}
 
       {showSubModal && (
         <SubcategoryModal

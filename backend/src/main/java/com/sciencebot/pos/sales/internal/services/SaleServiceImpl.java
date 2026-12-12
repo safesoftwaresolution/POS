@@ -17,6 +17,7 @@ import com.sciencebot.pos.cashregister.CashRegisterFacade;
 import com.sciencebot.pos.combos.ComboComponentDto;
 import com.sciencebot.pos.combos.ComboDto;
 import com.sciencebot.pos.combos.ComboFacade;
+import com.sciencebot.pos.promotions.PromotionFacade;
 import com.sciencebot.pos.sales.internal.entities.SaleItemComponent;
 import com.sciencebot.pos.credit.CreditFacade;
 import com.sciencebot.pos.customers.CreateCustomerCommand;
@@ -68,6 +69,7 @@ public class SaleServiceImpl implements SaleFacade {
 
     private final SettingsFacade settingsFacade;
     private final ComboFacade comboFacade;
+    private final PromotionFacade promotionFacade;
 
     public SaleServiceImpl(
             SaleRepository saleRepository,
@@ -84,9 +86,11 @@ public class SaleServiceImpl implements SaleFacade {
             @Lazy CashRegisterFacade cashRegisterFacade,
             org.springframework.context.ApplicationEventPublisher eventPublisher,
             @Lazy SettingsFacade settingsFacade,
-            @Lazy ComboFacade comboFacade
+            @Lazy ComboFacade comboFacade,
+            @Lazy PromotionFacade promotionFacade
     ) {
         this.comboFacade = comboFacade;
+        this.promotionFacade = promotionFacade;
         this.saleRepository = saleRepository;
         this.saleItemRepository = saleItemRepository;
         this.saleReturnRepository = saleReturnRepository;
@@ -122,7 +126,7 @@ public class SaleServiceImpl implements SaleFacade {
             Optional<Sale> existing = saleRepository.findByIdempotencyKey(key)
                     .filter(s -> s.getStoreId().equals(storeId));
             if (existing.isPresent()) {
-                if (!sameTicket(existing.get(), command)) {
+                if (!sameTicket(existing.get(), command, requestedDiscount(command))) {
                     throw new SaleAlreadyRegisteredException(existing.get().getInvoiceNumber());
                 }
                 return saleMapper.toDto(existing.get());
@@ -215,7 +219,10 @@ public class SaleServiceImpl implements SaleFacade {
             items.add(saleItem);
         }
 
-        BigDecimal discount = discountFor(command, total);
+        BigDecimal discount = discountFor(command, total).add(promotionFor(command));
+        if (discount.signum() > 0 && discount.compareTo(total) >= 0) {
+            throw new IllegalArgumentException("El descuento total debe ser menor que el total de la venta");
+        }
         if (discount.signum() > 0) {
             spreadDiscount(items, total, discount);
             total = total.subtract(discount);
@@ -460,6 +467,25 @@ public class SaleServiceImpl implements SaleFacade {
         return discount;
     }
 
+    /** Amount of the store promotion the ticket asks for (zero without one); the POS never sends the amount. */
+    private BigDecimal promotionFor(CreateSaleCommand command) {
+        return command.promotionId() == null ? BigDecimal.ZERO
+                : promotionFacade.amountForSale(command.promotionId()).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Whole discount a resent ticket asks for: the manual part plus its promotion's amount today. Null when the
+     * promotion can no longer be applied, so the resend counts as another ticket.
+     */
+    private BigDecimal requestedDiscount(CreateSaleCommand command) {
+        BigDecimal manual = command.discountAmount() == null ? BigDecimal.ZERO : command.discountAmount();
+        try {
+            return manual.add(promotionFor(command));
+        } catch (IllegalArgumentException | EntityNotFoundException e) {
+            return null;
+        }
+    }
+
     /** Shares the ticket discount among the lines by their value; the running total keeps the cents exact. */
     private static void spreadDiscount(List<SaleItem> items, BigDecimal gross, BigDecimal discount) {
         BigDecimal seen = BigDecimal.ZERO;
@@ -481,10 +507,9 @@ public class SaleServiceImpl implements SaleFacade {
     }
 
     /** Whether the request is the same ticket as the recorded sale: lines, payment method and the chosen customer. */
-    private static boolean sameTicket(Sale sale, CreateSaleCommand command) {
+    private static boolean sameTicket(Sale sale, CreateSaleCommand command, BigDecimal discount) {
         boolean split = command.payments() != null && !command.payments().isEmpty();
-        BigDecimal discount = command.discountAmount() == null ? BigDecimal.ZERO : command.discountAmount();
-        if (command.items() == null
+        if (command.items() == null || discount == null
                 || sale.getDiscountAmount().compareTo(discount) != 0
                 || !sale.getPaymentMethod().equals(split ? MIXED_PAYMENT_METHOD : normalizePaymentMethod(command.paymentMethod()))
                 || (split && !sameParts(sale, command.payments()))

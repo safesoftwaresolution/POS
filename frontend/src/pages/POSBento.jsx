@@ -9,6 +9,7 @@ import { getCashAccessApi, getCurrentCashSessionApi } from '../services/cashRegi
 import OpenCashModal from '../components/cash/OpenCashModal';
 import { getBillingSummaryApi, getSaleInvoiceApi } from '../services/billingApi';
 import { getPosSettingsApi } from '../services/settingsApi';
+import { getPosPromotionsApi } from '../services/promotionsApi';
 import CheckoutModal, { SaleResultModal } from '../components/pos/CheckoutModal';
 import ScanToasts from '../components/pos/ScanToasts';
 import ProductCatalog from '../components/pos/ProductCatalog';
@@ -37,6 +38,7 @@ import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLi
 import { defaultCreditDueDate, isGeneralCustomer } from '../utils/credit';
 import { repriceCart, ticketTotal } from '../utils/cartPricing';
 import { checkoutAmounts } from '../utils/checkout';
+import { appliedPromotion } from '../utils/promotions';
 import { permissionsFor } from '../hooks/usePermissions';
 import { comboShortage, stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
 import { COMBOS_CATEGORY, catalogEntries, comboCatalogItem, findByCode, withComboStock } from '../utils/posCatalog';
@@ -88,19 +90,22 @@ export default function POSBento() {
   const { data: catalog, loading: catalogLoading } = useLoad(
     async () => {
       // La preferencia de imágenes llega antes de dibujar la grilla: con ellas apagadas no se pide ninguna foto.
-      const [cats, methods, posSettings] = await Promise.all([
+      const [cats, methods, posSettings, posPromotions] = await Promise.all([
         asList(getCategoriesApi()).catch(() => []),
         asList(getParameterValuesApi('PAYMENT_METHODS')).catch(() => []),
         getPosSettingsApi().catch(() => null),
+        // Promotions are optional: if they cannot be read, the ticket simply offers none.
+        getPosPromotionsApi().catch(() => null),
       ]);
-      return { categories: ['Todos', ...cats.map((c) => c.name)], paymentMethods: methods.filter((m) => m.active), showImages: posSettings?.showProductImages !== false, sellerMaxDiscount: Number(posSettings?.maxSellerDiscountPercent) || 0 };
+      return { categories: ['Todos', ...cats.map((c) => c.name)], paymentMethods: methods.filter((m) => m.active), showImages: posSettings?.showProductImages !== false, sellerMaxDiscount: Number(posSettings?.maxSellerDiscountPercent) || 0, promotions: posPromotions?.enabled ? posPromotions.promotions ?? [] : [] };
     },
     [],
-    { initial: { categories: ['Todos'], paymentMethods: [], showImages: false } },
+    // Other terminals can switch promotions off while this ticket stays open; keep its offers current.
+    { initial: { categories: ['Todos'], paymentMethods: [], showImages: false, promotions: [] }, autoRefresh: 30000 },
   );
   const user = useAuth()?.user;
   const role = user?.role;
-  const { categories: categoriesList, paymentMethods, showImages, sellerMaxDiscount } = catalog;
+  const { categories: categoriesList, paymentMethods, showImages, sellerMaxDiscount, promotions = [] } = catalog;
   const maxDiscountPercent = permissionsFor(role).isStoreManager ? 100 : sellerMaxDiscount ?? 0;
   // Si no se puede saber, se asume que el local no factura: mejor no ofrecer una factura que no saldría.
   const { data: billing } = useLoad(
@@ -135,6 +140,8 @@ export default function POSBento() {
   const [issueDian, setIssueDian] = useState(false);
   const [creditDueDate, setCreditDueDate] = useState(defaultCreditDueDate);
   const [discountPercent, setDiscountPercent] = useState('');
+  // Store promotion chosen on the ticket (one at a time); tapping it again removes it.
+  const [promotionId, setPromotionId] = useState(null);
   const [split, setSplit] = useState(null);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   // Cobro detenido porque no hay caja abierta: { electronic, required }. `cashBarKey` refresca la franja al abrirla.
@@ -345,6 +352,7 @@ export default function POSBento() {
   const clearCart = () => {
     setCart([]);
     setDiscountPercent('');
+    setPromotionId(null);
     setSplit(null);
   };
 
@@ -359,6 +367,7 @@ export default function POSBento() {
     setHeldTickets((held) => [...held, ticket]);
     setCart([]);
     setDiscountPercent('');
+    setPromotionId(null);
     setSplit(null);
     setSelectedCustomer(null);
     focusBarcodeInput();
@@ -404,8 +413,11 @@ export default function POSBento() {
   const { data: voice } = useLoad(getVoiceAvailabilityApi, [], { initial: null });
 
   const subtotal = ticketTotal(cart);
-  const amounts = checkoutAmounts({ subtotal, discountPercent, maxDiscountPercent, method: selectedPaymentMethod, split });
-  const { total, discount, payments, splitValid, cashDue } = amounts;
+  const promotion = appliedPromotion(promotions, promotionId, subtotal);
+  const amounts = checkoutAmounts({
+    subtotal, discountPercent, maxDiscountPercent, promotionAmount: promotion?.amount ?? 0, method: selectedPaymentMethod, split,
+  });
+  const { total, discount, manualDiscount, promotionDiscount, payments, splitValid, cashDue } = amounts;
 
   const cashNumber = parseFloat(cashTendered) || 0;
   const change = cashNumber - cashDue;
@@ -438,7 +450,9 @@ export default function POSBento() {
       customerId: selectedCustomer?.id || null,
       items: cart.map(toSaleLine),
       cashReceived: paymentIsCredit ? 0 : cashDue > 0 ? cashNumber : payments ? 0 : total,
-      ...(discount > 0 && { discountAmount: discount }),
+      // The server adds the promotion's own amount: only the manual part travels as discountAmount.
+      ...(manualDiscount > 0 && { discountAmount: manualDiscount }),
+      ...(promotion && { promotionId: promotion.id }),
       ...(payments && { payments }),
       totalAmount: total,
       sendElectronicInvoice: electronic,
@@ -513,6 +527,7 @@ export default function POSBento() {
     setCreditDueDate(defaultCreditDueDate());
     setIssueDian(false);
     setDiscountPercent('');
+    setPromotionId(null);
     setSplit(null);
     setSelectedCustomer(null);
     reloadProducts();
@@ -589,6 +604,10 @@ export default function POSBento() {
           onNewCustomer={() => setNewCustomerOpen(true)}
           subtotal={subtotal}
           total={total}
+          promotions={promotions}
+          selectedPromotionId={promotion?.id ?? null}
+          promotionDiscount={promotionDiscount}
+          onPromotion={(id) => setPromotionId((current) => (current === id ? null : id))}
           mobileOpen={showMobileCart}
           scanner={showScanner && (
             <BarcodeScanner
@@ -672,7 +691,8 @@ export default function POSBento() {
           onConfirm={handleCompleteSale}
           onClose={() => setShowCheckoutModal(false)}
           subtotal={subtotal}
-          discount={discount}
+          discount={manualDiscount}
+          promotion={promotion}
           discountPercent={discountPercent}
           maxDiscountPercent={maxDiscountPercent}
           onDiscountPercentChange={setDiscountPercent}

@@ -85,6 +85,7 @@ export default function CheckoutModal({
   onClose,
   subtotal = total,
   discount = 0,
+  promotion = null,
   discountPercent = '',
   maxDiscountPercent = 0,
   onDiscountPercentChange,
@@ -139,6 +140,11 @@ export default function CheckoutModal({
                 {money(total)} <span className="text-xs font-bold text-gray-400">COP</span>
               </span>
             </div>
+            {promotion && (
+              <p className="-mt-3 px-1 text-[11px] font-semibold text-brand">
+                Incluye la promoción {promotion.name}: −{money(promotion.amount)}
+              </p>
+            )}
 
             <DiscountField subtotal={subtotal} discount={discount} value={discountPercent} max={maxDiscountPercent}
               onChange={onDiscountPercentChange} />

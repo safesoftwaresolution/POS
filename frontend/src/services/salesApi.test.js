@@ -104,3 +104,32 @@ it('sends the total on screen, the discount and the two payments', async () => {
 
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ totalAmount: 9000, discountAmount: 1000, payments });
 });
+
+describe('createSaleApi with promotions', () => {
+  it('sends the promotion id and only the manual part as discountAmount', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(201, { id: 5 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createSaleApi({
+      customerId: null,
+      items: [{ productId: 21, presentationId: null, serviceId: null, quantity: 1, unitPrice: 10000 }],
+      cashReceived: 7000, paymentMethod: 'CASH', totalAmount: 7000, discountAmount: 1000, promotionId: 3,
+    }, 'key-5');
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ promotionId: 3, discountAmount: 1000, totalAmount: 7000 });
+  });
+
+  it('sends no promotion id when the ticket has none', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(201, { id: 6 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createSaleApi({
+      customerId: null,
+      items: [{ productId: 21, presentationId: null, serviceId: null, quantity: 1, unitPrice: 10000 }],
+      cashReceived: 10000, paymentMethod: 'CASH', totalAmount: 10000,
+    }, 'key-6');
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty('promotionId');
+  });
+});

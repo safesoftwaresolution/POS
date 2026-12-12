@@ -86,6 +86,8 @@ export async function createSaleApi(saleCommand, idempotencyKey) {
       // What the cashier saw: the server refuses the sale if today's prices give another total.
       ...(saleCommand.totalAmount != null && { totalAmount: saleCommand.totalAmount }),
       ...(saleCommand.discountAmount && { discountAmount: saleCommand.discountAmount }),
+      // A store promotion travels as its id only: the server takes its amount and adds it to the discount.
+      ...(saleCommand.promotionId != null && { promotionId: saleCommand.promotionId }),
       ...(saleCommand.payments && { payments: saleCommand.payments })
     }),
   });

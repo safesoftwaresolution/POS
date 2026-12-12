@@ -88,6 +88,16 @@
 - Repone stock del/los producto(s) devuelto(s) (movimiento de inventario) y calcula `total_refund`. Las líneas de servicio solo reembolsan, sin tocar inventario (RN-SALE-004).
 - La venta original no se modifica; la devolución queda como registro propio (`sale_returns` / `sale_return_items`) con motivo (`reason`) opcional.
 
+### RF-SALE-006 — Revisión de ventas (correcciones)
+- Quien vende **reporta** una venta: cambiar el método de pago, cambiar el cliente o eliminarla, con un motivo. La venta no cambia hasta que se aprueba.
+- Solo el `ADMINISTRATOR` ve las solicitudes (pestaña *Revisión* de Ventas), puede ajustar el valor pedido y **aprobar** o **rechazar**.
+- Solo se corrige una venta si: su turno de caja **sigue abierto** (una venta sin turno no se puede corregir), no tiene devoluciones y no tiene factura electrónica en ningún estado. Se comprueba al solicitar y al aprobar.
+- Una sola solicitud pendiente por venta.
+- **Eliminar anula** (`sales.voided_at`): la venta se conserva, repone el stock (también el de los productos de un combo) y deja de sumar en caja, reportes, finanzas y paneles. Una venta anulada no admite devoluciones ni factura.
+- Fiado: al anular, cambiar de cliente o dejar de ser fiado se revierte el cargo; si el cliente ya abonó parte y la deuda no alcanza, se rechaza.
+- No se puede pasar una venta a pago mixto: se anula y se registra de nuevo.
+- Cada corrección aprobada queda en la auditoría (`Sale`).
+
 ## Requerimientos No Funcionales
 
 ### RNF-SALE-001 — Rendimiento POS
@@ -134,7 +144,21 @@
 ### GET /api/v1/sales/{id}/returns
 - **Permisos**: Admin, Supervisor, Vendedor. Lista las devoluciones de la venta.
 
+### POST /api/v1/sales/{id}/corrections
+- **Permisos**: Admin, Supervisor, Vendedor (el vendedor solo sobre sus ventas).
+- **Request**: `{ type: PAYMENT_METHOD | CUSTOMER | VOID, paymentMethod?, customerId?, reason }`.
+
+### GET /api/v1/sales/corrections?status=&page=&size=
+- **Permisos**: Admin. Solicitudes del local, más recientes primero.
+
+### POST /api/v1/sales/corrections/{id}/approve · /reject
+- **Permisos**: Admin. **Request**: `{ paymentMethod?, customerId?, note? }`; al aprobar, el valor enviado reemplaza al pedido.
+- **Errores**: 400 (no se cumplen las condiciones de RF-SALE-006 o ya fue revisada), 404.
+
 ## Modelo de Datos
+
+### Tabla: `sale_correction_requests` (`V72`)
+`store_id`, `sale_id`, `pending_sale_id` (único mientras está pendiente), `type`, `requested_payment_method`, `requested_customer_id`, `reason`, `status` (`PENDING`, `APPROVED`, `REJECTED`), quién y cuándo la pidió y la revisó, `review_note`. `sales` gana `voided_at` y `voided_by`.
 
 ### Tabla: `sales`
 | Campo | Tipo | Restricciones |
@@ -208,8 +232,8 @@ Copia de los productos que movió una línea de combo: `id`, `sale_item_id` (FK,
 |---|---|---|---|
 | Crear | ✓ | ✓ | ✓ |
 | Leer | ✓ | ✓ | ✓ |
-| Editar | - | - | - |
-| Eliminar | - | - | - |
+| Solicitar corrección | ✓ | ✓ | ✓ |
+| Aprobar o rechazar (cambia pago/cliente o anula) | ✓ | - | - |
 
 ## Guardas del ticket
 - `totalAmount` (opcional): el total que vio el cajero. Si no coincide con el de los precios actuales responde `409 PriceChanged` y no se registra nada.

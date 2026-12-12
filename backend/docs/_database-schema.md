@@ -74,6 +74,7 @@ erDiagram
 | purchases | `purchases`, `purchase_items` | V1, V5 (`idempotency_key`), V9 | Única (`supplier_id`, `invoice_number`) |
 | sales | `sales`, `sale_items` | V1, V5, V8 (`payment_method`), V9, V13 (`tax_rate`, `tax_amount`), V29 (`item_type`, `service_id` y copia facturada; `product_id` opcional), V71 (`combo_id`; `CK_sale_items_target` admite `COMBO`) | `idempotency_key` único (global) |
 | sales | `sale_returns`, `sale_return_items` | V10, V29 (`service_id`; `product_id` opcional) | Cada ítem apunta al `sale_item` exacto |
+| sales | `sale_correction_requests` | V72 (también `sales.voided_at`, `voided_by`) | Solicitudes de revisión; `pending_sale_id` único; las lecturas de ventas filtran `voided_at IS NULL` |
 | sales | `sale_item_components` | V71 | Copia de los productos que movió una línea de combo (`units` sueltas por línea); la usan devoluciones y reportes |
 | combos | `combos`, `combo_items` | V70 | Combos de precio fijo por local (`sale_price`, `tax_rate` propio, `active`); cada ítem es un producto y, opcional, una presentación con su cantidad |
 | settings | `settings` | V1, V3, V16 (se quitan columnas Factus) | PK = id del local |
@@ -288,7 +289,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V72`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V73`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.

@@ -1,4 +1,4 @@
-<!-- spec-version: 1.0 | last-updated: 2026-12-12 -->
+<!-- spec-version: 1.1 | last-updated: 2026-12-12 -->
 # Módulo: Combos
 
 Un combo es un **paquete de precio fijo** armado por el administrador con productos del local (su unidad suelta o una de sus presentaciones), cada uno con su cantidad. Ejemplo: "Combo Desayuno" = 2 cafés + 1 paquete x6 de galletas, por $8.000.
@@ -77,7 +77,7 @@ Un combo es un **paquete de precio fijo** armado por el administrador con produc
 - Todo se filtra por `TenantContext.getStoreId()`; un combo de otro local responde 404.
 
 ## Frontend
-- **Combos** (`/combos`, solo `ADMINISTRATOR`, enlace en el menú lateral): lista con precio, precio por separado, IVA y estado (`Activo`, `Inactivo` o `No disponible` cuando algún producto o paquete está inactivo). El formulario busca en el catálogo activo del POS productos y paquetes, suma la cantidad si se agrega el mismo dos veces, muestra el precio por separado y el ahorro, y ofrece IVA `Automático` (el más alto de sus productos), 0, 5 o 19 %. Las reglas se reflejan en `utils/combos.js` para avisar antes de guardar; el servidor las valida igual.
+- **Combos** (`/combos`, solo `ADMINISTRATOR`, enlace en el menú lateral): lista con valor del combo, valor sugerido, IVA y estado (`Activo`, `Inactivo` o `No disponible` cuando algún producto o paquete está inactivo). El formulario va en este orden: nombre, productos y valores. Busca en el catálogo activo del POS productos y paquetes y suma la cantidad si se agrega el mismo dos veces. Con al menos un producto muestra el **valor sugerido** (la suma de sus productos y paquetes a su precio de hoy por su cantidad, en pesos enteros) y la casilla **valor del combo**, que es el precio que se cobra: arranca vacía en un combo nuevo, el administrador la escribe o la llena con el botón "Usar valor sugerido", y al editar muestra el valor guardado. También muestra el ahorro frente al sugerido y ofrece IVA `Automático` (el más alto de sus productos), 0, 5 o 19 %. Las reglas se reflejan en `utils/combos.js` para avisar antes de guardar; el servidor las valida igual.
 - **POS**: los combos vendibles salen en la grilla con su propio chip "Combos" y la etiqueta "Combo"; la tarjeta muestra cuántos se pueden armar con el stock de sus productos y queda "Agotado" en 0. El stock de un producto lo comparten sus unidades sueltas, sus paquetes y los combos del ticket (`utils/stockCheck.js`). La venta manda solo `comboId` y cantidad (`toSaleLine`, `createSaleApi`).
 - Ventas y devoluciones muestran la etiqueta "Combo" en la línea.
 

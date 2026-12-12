@@ -114,8 +114,8 @@ export default function CombosBento() {
               <thead>
                 <tr className="border-b border-line bg-gray-50/50 dark:bg-page text-ink-muted uppercase text-[10px] tracking-wider font-extrabold">
                   <th className="py-3 px-6">Combo</th>
-                  <th className="py-3 px-3 text-right">Precio</th>
-                  <th className="py-3 px-3 text-right">Por separado</th>
+                  <th className="py-3 px-3 text-right">Valor del combo</th>
+                  <th className="py-3 px-3 text-right">Valor sugerido</th>
                   <th className="py-3 px-3">IVA</th>
                   <th className="py-3 px-3">Estado</th>
                   <th className="py-3 px-6 text-right">Acciones</th>
@@ -132,8 +132,8 @@ export default function CombosBento() {
                       <span className="font-bold text-sm text-ink block truncate group-hover:text-brand transition-colors">{combo.name}</span>
                       <span className="text-[11px] text-ink-soft block truncate">{describeComponents(combo)}</span>
                     </td>
-                    <td data-label="Precio" className="py-3 px-3 text-right font-black text-sm text-ink tabular-nums">{money(combo.salePrice)}</td>
-                    <td data-label="Por separado" className="py-3 px-3 text-right text-ink-soft tabular-nums">{money(combo.regularPrice)}</td>
+                    <td data-label="Valor del combo" className="py-3 px-3 text-right font-black text-sm text-ink tabular-nums">{money(combo.salePrice)}</td>
+                    <td data-label="Valor sugerido" className="py-3 px-3 text-right text-ink-soft tabular-nums">{money(combo.regularPrice)}</td>
                     <td data-label="IVA" className="py-3 px-3 text-ink-soft tabular-nums">{Number(combo.taxRate || 0)}%</td>
                     <td data-label="Estado" className="py-3 px-3"><StatusBadge combo={combo} /></td>
                     <td data-label="Acciones" className="py-3 px-6 text-right" onClick={(e) => e.stopPropagation()}>

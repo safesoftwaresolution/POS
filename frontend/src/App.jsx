@@ -20,6 +20,7 @@ import Header from './components/layout/Header';
 import SubscriptionBanner from './components/layout/SubscriptionBanner';
 import BackofficeSidebar from './components/backoffice/Sidebar';
 import BackofficeHeader from './components/backoffice/Header';
+import PageErrorBoundary from './components/PageErrorBoundary';
 
 import LoginBento from './pages/LoginBento';
 import RegisterBento from './pages/RegisterBento';
@@ -224,6 +225,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
         <SubscriptionBanner />
 
         <main className={`p-4 sm:p-6 lg:p-8 flex-1 ${fitsViewport ? 'lg:relative lg:min-h-0' : ''}`}>
+          <PageErrorBoundary>
           <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<HideForRole path="/"><DashboardBento /></HideForRole>} />
@@ -252,6 +254,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
     </div>
@@ -299,6 +302,7 @@ function BackofficeProtectedLayout() {
         />
 
         <main className="p-4 sm:p-6 lg:p-8 flex-1">
+          <PageErrorBoundary>
           <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<StoresBento />} />
@@ -321,6 +325,7 @@ function BackofficeProtectedLayout() {
             <Route path="*" element={<Navigate to="/backoffice" replace />} />
           </Routes>
           </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
     </div>
@@ -333,6 +338,7 @@ export default function App() {
       <ThemeProvider>
         <ModalProvider>
           <AuthProvider>
+            <PageErrorBoundary>
             <Suspense fallback={<PageFallback />}>
             <Routes>
               <Route path="/login" element={<LoginBento />} />
@@ -348,6 +354,7 @@ export default function App() {
               <Route path="/*" element={<ProtectedLayout />} />
             </Routes>
             </Suspense>
+            </PageErrorBoundary>
           </AuthProvider>
         </ModalProvider>
       </ThemeProvider>

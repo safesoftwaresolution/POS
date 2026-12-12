@@ -6,7 +6,7 @@ import { getPosCatalogApi } from '../services/productsApi';
 import { getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
 import { getBillingSummaryApi } from '../services/billingApi';
-import { agentTurnApi } from '../services/voiceSalesApi';
+import { agentTurnApi, getVoiceAvailabilityApi } from '../services/voiceSalesApi';
 
 vi.mock('../services/productsApi', () => ({ getPosCatalogApi: vi.fn() }));
 vi.mock('../services/servicesApi', () => ({ getServicesApi: vi.fn(async () => []) }));
@@ -26,7 +26,7 @@ vi.mock('../services/cashRegisterApi', () => ({
 vi.mock('../components/pos/CashSessionBar', () => ({ default: () => null }));
 vi.mock('../services/salesApi', () => ({ createSaleApi: vi.fn() }));
 vi.mock('../services/voiceSalesApi', () => ({
-  agentTurnApi: vi.fn(), transcribeVoiceApi: vi.fn(), isVoiceSalesDisabled: vi.fn(() => false),
+  agentTurnApi: vi.fn(), transcribeVoiceApi: vi.fn(), isVoiceSalesDisabled: vi.fn(() => false), getVoiceAvailabilityApi: vi.fn(),
 }));
 vi.mock('../hooks/useModal', () => ({ default: () => ({ notify: vi.fn(), confirm: vi.fn() }) }));
 
@@ -52,6 +52,7 @@ beforeEach(() => {
   vi.mocked(getBillingSummaryApi).mockResolvedValue({ active: true }); // la tienda SÍ factura electrónicamente
   vi.mocked(createSaleApi).mockResolvedValue({ id: 99, invoiceNumber: 'V-99' });
   vi.mocked(agentTurnApi).mockResolvedValue(turn());
+  vi.mocked(getVoiceAvailabilityApi).mockResolvedValue({ enabled: true });
 });
 afterEach(() => {
   sessionStorage.clear();
@@ -65,12 +66,21 @@ const confirmation = () => screen.queryByRole('group', { name: /confirmar venta/
 async function dictate(text = 'dos cafés grandes, paga con nequi y cobra') {
   render(<POSBento />);
   await screen.findAllByText('Café grande'); // el catálogo ya cargó
-  fireEvent.change(assistantInput(), { target: { value: text } });
+  fireEvent.change(await screen.findByLabelText(/escríbele al asistente/i), { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: /enviar al asistente/i }));
   await screen.findByRole('group', { name: /confirmar venta/i });
 }
 
 describe('POS with the voice assistant', () => {
+  it('does not offer the assistant to a store that was not activated', async () => {
+    vi.mocked(getVoiceAvailabilityApi).mockResolvedValue({ enabled: false });
+    render(<POSBento />);
+    await screen.findAllByText('Café grande');
+
+    expect(getVoiceAvailabilityApi).toHaveBeenCalled();
+    expect(screen.queryByLabelText(/escríbele al asistente/i)).toBeNull();
+  });
+
   it('fills the ticket panel in place and asks for confirmation inline, without registering anything', async () => {
     await dictate();
 

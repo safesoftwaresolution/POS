@@ -116,6 +116,17 @@ export async function setStoreInvoiceReadingApi(storeId, enabled) {
   });
 }
 
+export async function getStoreVoiceAssistantApi(storeId) {
+  return await fetchApi(`/backoffice/stores/${storeId}/voice-assistant`);
+}
+
+export async function setStoreVoiceAssistantApi(storeId, enabled) {
+  return await fetchApi(`/backoffice/stores/${storeId}/voice-assistant`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
+}
+
 export async function getBackofficeStoreCategoriesApi() {
   return await fetchApi('/backoffice/store-categories');
 }

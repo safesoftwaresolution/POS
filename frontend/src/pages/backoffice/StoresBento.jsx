@@ -17,6 +17,7 @@ import {
   CreditCard,
   Trash2,
   ScanLine,
+  Mic,
   Wallet,
   ChevronDown,
   ChevronRight
@@ -26,6 +27,7 @@ import { groupStores } from '../../utils/storeGroups';
 import { storeUpdatePayload } from '../../utils/storePayload';
 import TemplateChips from '../../components/backoffice/TemplateChips';
 import InvoiceReadingModal from '../../components/backoffice/InvoiceReadingModal';
+import VoiceAssistantModal from '../../components/backoffice/VoiceAssistantModal';
 import CashRegisterModal from '../../components/backoffice/CashRegisterModal';
 import StoreSubscriptionModal from '../../components/backoffice/StoreSubscriptionModal';
 import {
@@ -130,6 +132,7 @@ export default function StoresBento() {
   const [subscriptionStore, setSubscriptionStore] = useState(null);
   const [docsStore, setDocsStore] = useState(null);
   const [readingStore, setReadingStore] = useState(null);
+  const [voiceStore, setVoiceStore] = useState(null);
   const [cashStore, setCashStore] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [docsLoading, setDocsLoading] = useState(false);
@@ -523,6 +526,14 @@ export default function StoresBento() {
                           <ScanLine className="w-4 h-4" />
                         </button>
                         <button
+                          onClick={() => setVoiceStore(s)}
+                          title="Asistente de caja"
+                          aria-label={`Asistente de caja de ${s.name}`}
+                          className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <Mic className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => setCashStore(s)}
                           title="Caja obligatoria"
                           aria-label={`Caja obligatoria de ${s.name}`}
@@ -722,6 +733,7 @@ export default function StoresBento() {
 
       {/* Documents Modal */}
       {readingStore && <InvoiceReadingModal store={readingStore} onClose={() => setReadingStore(null)} />}
+      {voiceStore && <VoiceAssistantModal store={voiceStore} onClose={() => setVoiceStore(null)} />}
       {cashStore && <CashRegisterModal store={cashStore} onClose={() => setCashStore(null)} />}
 
       {docsStore && (

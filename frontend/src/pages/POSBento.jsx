@@ -43,6 +43,7 @@ import { COMBOS_CATEGORY, catalogEntries, comboCatalogItem, findByCode, withComb
 import reuseUnchanged from '../utils/reuseUnchanged';
 import applyStockEvent from '../utils/applyStockEvent';
 import useStockStream from '../hooks/useStockStream';
+import { getVoiceAvailabilityApi } from '../services/voiceSalesApi';
 
 export default function POSBento() {
   const { notify } = useModal();
@@ -399,6 +400,8 @@ export default function POSBento() {
       : null);
   }, [productsList, customersList, selectedPaymentMethod, selectedCustomer, cart, setCart]);
   const agent = useVoiceAgent({ ticketState, onTurn: handleAgentTurn });
+  // Solo se ofrece a los locales que la plataforma activó; si no se puede consultar, se vende sin asistente.
+  const { data: voice } = useLoad(getVoiceAvailabilityApi, [], { initial: null });
 
   const subtotal = ticketTotal(cart);
   const amounts = checkoutAmounts({ subtotal, discountPercent, maxDiscountPercent, method: selectedPaymentMethod, split });
@@ -594,7 +597,7 @@ export default function POSBento() {
               onClose={() => { setShowScanner(false); focusBarcodeInput(); }}
             />
           )}
-          assistant={<VoiceAssistantBar agent={agent} />}
+          assistant={voice?.enabled ? <VoiceAssistantBar agent={agent} /> : null}
           confirmation={agentConfirmationActive ? (
             <AgentConfirmation
               summary={agentSummary}

@@ -2,6 +2,7 @@ import React from 'react';
 import { Package, Barcode, Edit3, Trash2, Power, PowerOff } from 'lucide-react';
 import { Button, EmptyState } from '../ui';
 import ExpiryBadge from './ExpiryBadge';
+import { isLowStock } from '../../utils/stockCheck';
 
 const ICON_BTN = 'p-1.5 text-ink-muted rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer';
 
@@ -40,7 +41,7 @@ export default function ProductTable({
         <tbody className="divide-y divide-gray-100 dark:divide-line">
           {products.map(p => {
             const stockVal = p.quantityAvailable ?? p.stock ?? 0;
-            const isLow = stockVal <= (p.minStock || 5);
+            const isLow = isLowStock(p);
             return (
               <tr
                 key={p.id}

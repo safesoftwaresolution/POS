@@ -7,6 +7,7 @@ import com.sciencebot.pos.products.SavePresentationCommand;
 import com.sciencebot.pos.products.ProductDto;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.products.ProductLotsDto;
+import com.sciencebot.pos.products.UpdateMinStockCommand;
 import com.sciencebot.pos.products.UpdateProductCommand;
 import com.sciencebot.pos.products.internal.services.StockStreamRegistry;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -248,6 +249,32 @@ public class ProductController {
         }
         productFacade.changeStatus(id, active);
         return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/{id}/min-stock")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR')")
+    @Operation(
+            summary = "Cambiar el stock mínimo del producto",
+            description = """
+                    Cambia solo el umbral de reabastecimiento: con el stock igual o por debajo, el inventario lo marca
+                    para recompra y se avisa a administradores y supervisores. No mueve stock ni toca el kardex.
+
+                    **Cuerpo requerido:** `{ "minStock": 10 }` (entero, 0 o más)
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Stock mínimo actualizado; devuelve el producto"),
+            @ApiResponse(responseCode = "400", description = "Falta 'minStock' o es negativo", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Producto no encontrado en el local", content = @Content),
+            @ApiResponse(responseCode = "401", description = "No autenticado", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Solo ADMINISTRATOR o SUPERVISOR", content = @Content)
+    })
+    public ResponseEntity<ProductDto> updateMinStock(
+            @Parameter(description = "ID del producto", example = "1", required = true)
+            @PathVariable Long id,
+            @jakarta.validation.Valid @RequestBody UpdateMinStockCommand command
+    ) {
+        return ResponseEntity.ok(productFacade.updateMinStock(id, command.minStock()));
     }
 
     /**

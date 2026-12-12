@@ -99,6 +99,10 @@ describe('printSaleTicket', () => {
     }
   });
 
+  it('escapes the seller name', () => {
+    expect(print({ ...SALE, seller: 'María <Pérez>' }, null)).toContain('María &lt;Pérez&gt;');
+  });
+
   it('omits the lines it has no data for', () => {
     const html = print({ ...SALE, createdAt: undefined }, null);
     expect(html).not.toContain('NIT');

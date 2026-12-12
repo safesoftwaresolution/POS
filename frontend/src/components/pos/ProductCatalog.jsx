@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useRef } from 'react';
 import { Search, Package, Plus, ScanLine, Sparkles } from 'lucide-react';
 import { isService } from '../../utils/cartItem';
+import { isLowStock } from '../../utils/stockCheck';
 
 // A card is an item of the catalog or, with `presentation`, one of its packs ("Caja x12"): a pack has its own card and
 // price but sells from the product's stock, so only the product shows the stock, in loose units; a pack is sold out
@@ -10,7 +11,7 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
   const stockVal = product.quantityAvailable ?? product.stock ?? 0;
   const factor = presentation?.unitsPerPresentation ?? 1;
   const available = service ? Infinity : Math.floor(stockVal / factor);
-  const isLowStock = !service && !presentation && stockVal <= (product.minStock || 5);
+  const lowStock = !presentation && isLowStock(product);
   const isOut = !service && available <= 0;
   const priceVal = presentation ? presentation.salePrice : (product.salePrice || product.price || 0);
   const label = presentation ? `${product.name} — ${presentation.name}` : product.name;
@@ -19,7 +20,7 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-brand text-white shadow-sm">Servicio</span>
   ) : isOut ? (
     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-rose-500 text-white shadow-sm">Agotado</span>
-  ) : isLowStock ? (
+  ) : lowStock ? (
     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-500 text-white shadow-sm">Stock: {stockVal}</span>
   ) : presentation ? null : (
     // A pack has no stock of its own (it sells from the product's): only "Agotado" when it does not fill one.

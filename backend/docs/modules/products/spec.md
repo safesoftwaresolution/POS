@@ -74,6 +74,14 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
   - Filtro por: categoryId, active.
   - Paginación: `page` (default 0), `size` (default 20).
 
+### RF-PROD-006 — Cambiar el Stock Mínimo desde Inventario
+- **Prioridad**: Media
+- **Criterios de Aceptación**:
+  - Administrator y Supervisor cambian solo `minStock` de un producto de su local, sin el formulario completo (`PATCH /products/{id}/min-stock`). En la pestaña Stock de Inventario se edita desde el lápiz de la columna "Stock Mínimo".
+  - Entero de 0 o más: sin valor → 400 "El stock mínimo es obligatorio"; negativo → 400 "El stock mínimo no puede ser negativo". Producto de otro local → 404.
+  - No mueve stock ni escribe en el kardex. `Product` es `@DynamicUpdate`: solo se escriben `min_stock` y `updated_at`.
+  - El nuevo mínimo es el umbral de RN-INV-003 para los movimientos siguientes; cambiarlo no envía la alerta por sí solo.
+
 ### RF-PROD-004 — Activar/Desactivar Producto
 - **Prioridad**: Alta
 - Producto inactivo no aparece en el POS de ventas.
@@ -126,6 +134,10 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
 
 ### PATCH /api/v1/products/{id}/status
 - **Permisos**: Administrator, Supervisor
+
+### PATCH /api/v1/products/{id}/min-stock
+- **Permisos**: Administrator, Supervisor
+- **Request**: `{ "minStock": 10 }` (entero, 0 o más). **Response 200**: el producto actualizado (RF-PROD-006).
 
 ### DELETE /api/v1/products/{id}
 - **Permisos**: Administrator
@@ -183,4 +195,5 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
 | Lotes: crear, corregir, quitar | ✓ | - | - |
 | Leer | ✓ | ✓ | ✓ |
 | Editar | ✓ | ✓ | - |
+| Cambiar stock mínimo | ✓ | ✓ | - |
 | Eliminar | ✓ | - | - |

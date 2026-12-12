@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useRef } from 'react';
-import { Search, Package, Plus, ScanLine, Sparkles } from 'lucide-react';
-import { isService } from '../../utils/cartItem';
+import { Gift, Search, Package, Plus, ScanLine, Sparkles } from 'lucide-react';
+import { isCombo, isService } from '../../utils/cartItem';
 import { isLowStock } from '../../utils/stockCheck';
 
 // A card is an item of the catalog or, with `presentation`, one of its packs ("Caja x12"): a pack has its own card and
@@ -8,6 +8,7 @@ import { isLowStock } from '../../utils/stockCheck';
 // when that stock does not fill one.
 const ProductCard = memo(function ProductCard({ product, presentation = null, onAdd, showImage }) {
   const service = isService(product);
+  const combo = isCombo(product);
   const stockVal = product.quantityAvailable ?? product.stock ?? 0;
   const factor = presentation?.unitsPerPresentation ?? 1;
   const available = service ? Infinity : Math.floor(stockVal / factor);
@@ -28,10 +29,12 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
       Stock: {stockVal}
     </span>
   );
-  const packBadge = presentation && (
-    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-brand text-white shadow-sm">Paquete</span>
+  // A combo shows how many its products' stock fills (`withComboStock`); it has no stock of its own.
+  const packBadge = (presentation || combo) && (
+    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-brand text-white shadow-sm">{combo ? 'Combo' : 'Paquete'}</span>
   );
-  const categoryBadge = product.categoryName && (
+  // A combo's chip ("Combos") would repeat its "Combo" badge.
+  const categoryBadge = !combo && product.categoryName && (
     <span className="block max-w-full truncate text-[10px] font-medium px-1.5 py-0.5 rounded-lg bg-[#0A0A0A]/80 text-white">
       {product.categoryName}
     </span>
@@ -62,9 +65,9 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center">
-              {service
-                ? <Sparkles className="w-8 h-8 text-gray-300 dark:text-gray-600" />
-                : <Package className="w-8 h-8 text-gray-300 dark:text-gray-600" />}
+              {combo ? <Gift className="w-8 h-8 text-gray-300 dark:text-gray-600" />
+                : service ? <Sparkles className="w-8 h-8 text-gray-300 dark:text-gray-600" />
+                  : <Package className="w-8 h-8 text-gray-300 dark:text-gray-600" />}
             </div>
           )}
           <div className="absolute top-1.5 right-1.5">{stockBadge}</div>
@@ -86,6 +89,10 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
           {presentation ? (
             <span className="block text-[11px] font-bold text-brand truncate">
               {product.name} · {factor} uds
+            </span>
+          ) : combo ? (
+            <span className="block text-[11px] font-semibold text-ink-muted line-clamp-2">
+              {product.components.map((c) => `${c.quantity}× ${c.presentationName ?? c.productName}`).join(' · ')}
             </span>
           ) : (
             <span className="text-[11px] font-mono text-ink-muted">

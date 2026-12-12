@@ -101,6 +101,8 @@ public class StorePurgeDao {
         delete("DELETE FROM sale_return_items WHERE sale_return_id IN (SELECT id FROM sale_returns WHERE store_id = :storeId)", storeId);
         delete("DELETE FROM sale_returns WHERE store_id = :storeId", storeId);
         delete("DELETE FROM electronic_invoices WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM sale_item_components WHERE sale_item_id IN (SELECT si.id FROM sale_items si "
+                + "JOIN sales s ON s.id = si.sale_id WHERE s.store_id = :storeId)", storeId);
         delete("DELETE FROM sale_items WHERE sale_id IN (SELECT id FROM sales WHERE store_id = :storeId)", storeId);
         // Citas antes que clientes y servicios (FK); los servicios, después de los renglones de venta que los referencian.
         delete("DELETE FROM appointments WHERE store_id = :storeId", storeId);
@@ -114,6 +116,9 @@ public class StorePurgeDao {
         delete("DELETE FROM purchases WHERE store_id = :storeId", storeId);
         // Antes que productos y proveedores, a los que apuntan las equivalencias.
         delete("DELETE FROM purchase_line_aliases WHERE store_id = :storeId", storeId);
+        // Combos point at products and presentations: they go first.
+        delete("DELETE FROM combo_items WHERE combo_id IN (SELECT id FROM combos WHERE store_id = :storeId)", storeId);
+        delete("DELETE FROM combos WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_presentations WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
         delete("DELETE FROM products WHERE store_id = :storeId", storeId);

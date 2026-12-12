@@ -31,9 +31,19 @@ public record SaleItemDto(
         String unspscCode,
         @Schema(description = "ID de la presentación vendida (null = unidad suelta)", example = "3", nullable = true)
         Long presentationId,
-        @Schema(description = "Unidades sueltas que descontó la línea (cantidad × unidades por presentación)", example = "40")
-        int units
+        @Schema(description = "Unidades sueltas que descontó la línea (cantidad × unidades por presentación); en un combo, los combos vendidos", example = "40")
+        int units,
+        @Schema(description = "ID del combo vendido (null si la línea no es un combo)", example = "4", nullable = true)
+        Long comboId
 ) {
+    /** Línea de producto o servicio (forma anterior a los combos). */
+    public SaleItemDto(Long id, Long productId, String productName, int quantity, BigDecimal unitPrice,
+                       BigDecimal subtotal, BigDecimal taxRate, BigDecimal taxAmount, SaleItemType itemType,
+                       Long serviceId, String unitMeasureCode, String unspscCode, Long presentationId, int units) {
+        this(id, productId, productName, quantity, unitPrice, subtotal, taxRate, taxAmount, itemType, serviceId,
+                unitMeasureCode, unspscCode, presentationId, units, null);
+    }
+
     public SaleItemDto(Long id, Long productId, String productName, int quantity, BigDecimal unitPrice,
                        BigDecimal subtotal, BigDecimal taxRate, BigDecimal taxAmount, SaleItemType itemType,
                        Long serviceId, String unitMeasureCode, String unspscCode) {

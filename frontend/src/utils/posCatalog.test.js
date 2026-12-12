@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ITEM_PRODUCT, ITEM_SERVICE } from './cartItem';
-import { catalogEntries } from './posCatalog';
+import { ITEM_COMBO, ITEM_PRODUCT, ITEM_SERVICE } from './cartItem';
+import { COMBOS_CATEGORY, catalogEntries, comboCatalogItem, withComboStock } from './posCatalog';
 
 const box = { id: 7, name: 'Caja x12', unitsPerPresentation: 12, salePrice: 30000, barcode: null };
 const pack = { id: 8, name: 'Six pack', unitsPerPresentation: 6, salePrice: 16000, barcode: 'SIX-1' };
@@ -53,5 +53,25 @@ describe('catalogEntries', () => {
   it('applies the category to the presentations too', () => {
     expect(shape(catalogEntries([soda, bread], { category: 'Panadería' }))).toEqual([['Pan', null]]);
     expect(catalogEntries([soda, bread], { category: 'Bebidas' })).toHaveLength(3);
+  });
+});
+
+describe('combos in the POS catalog', () => {
+  const coffee = { id: 1, itemType: ITEM_PRODUCT, name: 'Café', quantityAvailable: 9, categoryName: 'Bebidas' };
+  const breakfast = comboCatalogItem({
+    id: 1, name: 'Desayuno', salePrice: 10000,
+    components: [{ productId: 1, productName: 'Café', quantity: 2, unitsPerPresentation: 1 }],
+  });
+
+  it('un combo va con su propia clave y en su propio chip de categoría', () => {
+    expect(breakfast.itemType).toBe(ITEM_COMBO);
+    expect(catalogEntries([coffee, breakfast], { category: COMBOS_CATEGORY }).map((e) => e.key)).toEqual(['COMBO-1']);
+    expect(catalogEntries([coffee, breakfast], { query: 'desay' }).map((e) => e.key)).toEqual(['COMBO-1']);
+  });
+
+  it('muestra cuántos combos se pueden armar con el stock de sus productos', () => {
+    const items = withComboStock([coffee, breakfast]);
+    expect(items[0]).toBe(coffee);
+    expect(items[1].quantityAvailable).toBe(4);
   });
 });

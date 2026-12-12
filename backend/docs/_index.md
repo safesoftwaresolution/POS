@@ -1,4 +1,4 @@
-<!-- doc-version: 1.8 | last-updated: 2026-11-23 -->
+<!-- doc-version: 1.9 | last-updated: 2026-12-12 -->
 # Índice del Proyecto POS
 
 ## Resolución Rápida por Módulo
@@ -8,6 +8,7 @@
 | auth | modules/auth/spec.md | refresh_tokens, email_verification_tokens | /api/v1/auth |
 | users | modules/users/spec.md | users | /api/v1/users |
 | products | modules/products/spec.md | products | /api/v1/products |
+| combos | modules/combos/spec.md | combos, combo_items | /api/v1/combos |
 | categories | modules/categories/spec.md | categories, product_subcategories | /api/v1/categories, /api/v1/subcategories |
 | inventory | modules/inventory/spec.md | inventory_movements | /api/v1/inventory |
 | purchases | modules/purchases/spec.md | purchases, purchase_items | /api/v1/purchases |
@@ -15,7 +16,7 @@
 | brochures | modules/brochures/spec.md | store_brochure_links, store_brochure_files | /api/v1/brochures, /api/v1/public/brochures |
 | services | modules/services/spec.md | services | /api/v1/services |
 | appointments | modules/appointments/spec.md | appointments | /api/v1/appointments |
-| sales | modules/sales/spec.md | sales, sale_items, sale_returns, sale_return_items | /api/v1/sales |
+| sales | modules/sales/spec.md | sales, sale_items, sale_item_components, sale_returns, sale_return_items | /api/v1/sales |
 | customers | modules/customers/spec.md | customers | /api/v1/customers |
 | credit | modules/credit/spec.md | credit_accounts, credit_movements | /api/v1/credit |
 | audit | modules/audit/spec.md | audit_log | /api/v1/audit |

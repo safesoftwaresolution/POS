@@ -83,7 +83,8 @@ public class SaleMapper {
                 item.getUnitMeasureCode(),
                 item.getUnspscCode(),
                 item.getPresentationId(),
-                item.getUnits()
+                item.getUnits(),
+                item.getComboId()
         );
     }
 

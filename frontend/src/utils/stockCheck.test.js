@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLowStock, parseMinStock, stockShortages, unitsInCart } from './stockCheck';
+import { comboShortage, combosAvailable, isLowStock, parseMinStock, stockShortages, unitsInCart } from './stockCheck';
 import { cartKey, presentationLine } from './cartItem';
 
 const product = (id, quantityAvailable) => ({ id, itemType: 'PRODUCT', quantityAvailable });
@@ -88,5 +88,44 @@ describe('parseMinStock', () => {
     expect(parseMinStock(undefined)).toBe(5);
     expect(parseMinStock('abc')).toBe(5);
     expect(parseMinStock(-2)).toBe(5);
+  });
+});
+
+describe('combos and stock', () => {
+  // One breakfast combo takes 2 coffees and one six pack of cookies (6 loose units).
+  const combo = (id, quantity) => ({
+    id, itemType: 'COMBO', name: 'Desayuno', quantity,
+    components: [
+      { productId: 1, productName: 'Café', quantity: 2, unitsPerPresentation: 1 },
+      { productId: 2, productName: 'Galletas', quantity: 1, unitsPerPresentation: 6 },
+    ],
+  });
+
+  it('cuenta las unidades de cada producto que se lleva un combo', () => {
+    const cart = [combo(5, 2), line(1, 1)];
+    expect(unitsInCart(cart, 'PRODUCT-1')).toBe(5);
+    expect(unitsInCart(cart, 'PRODUCT-2')).toBe(12);
+  });
+
+  it('un combo y el producto suelto comparten el stock: se marcan ambas líneas', () => {
+    expect(stockShortages([combo(5, 2)], [product(1, 4), product(2, 50)])).toEqual({});
+    // 2 combos take 4 coffees; one more loose coffee does not fit in 4. The combo line says how many combos still fit.
+    expect(stockShortages([combo(5, 2), line(1, 1)], [product(1, 4), product(2, 50)])).toEqual({
+      'COMBO-5': { available: 1, requested: 2 },
+      'PRODUCT-1': { available: 4, requested: 5 },
+    });
+  });
+
+  it('cuántos combos se pueden armar con el stock que queda', () => {
+    expect(combosAvailable(combo(5, 1), [product(1, 9), product(2, 13)])).toBe(2);
+    expect(combosAvailable(combo(5, 1), [product(1, 9), product(2, 13)], [line(2, 2)])).toBe(1);
+    // A product that left the catalog has no stock.
+    expect(combosAvailable(combo(5, 1), [product(1, 9)])).toBe(0);
+  });
+
+  it('dice qué producto no alcanza para un combo más', () => {
+    expect(comboShortage(combo(5, 1), [product(1, 9), product(2, 13)], [])).toBeNull();
+    expect(comboShortage(combo(5, 1), [product(1, 1), product(2, 13)], [])).toEqual({ name: 'Café', left: 1 });
+    expect(comboShortage(combo(5, 1), [product(1, 9), product(2, 13)], [combo(5, 2)])).toEqual({ name: 'Galletas', left: 1 });
   });
 });

@@ -3,7 +3,9 @@ package com.sciencebot.pos.sales.internal.mappers;
 import com.sciencebot.pos.sales.SaleReturnDto;
 import com.sciencebot.pos.sales.SaleReturnItemDto;
 import com.sciencebot.pos.sales.internal.entities.SaleReturn;
+import com.sciencebot.pos.sales.internal.entities.SaleItem;
 import com.sciencebot.pos.sales.internal.entities.SaleReturnItem;
+import com.sciencebot.pos.sales.internal.repositories.SaleItemRepository;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.services.ServiceFacade;
 import com.sciencebot.pos.users.UserFacade;
@@ -18,9 +20,11 @@ public class SaleReturnMapper {
     private final ProductFacade productFacade;
     private final ServiceFacade serviceFacade;
     private final UserFacade userFacade;
+    private final SaleItemRepository saleItemRepository;
 
     public SaleReturnMapper(@Lazy ProductFacade productFacade, @Lazy ServiceFacade serviceFacade,
-                            @Lazy UserFacade userFacade) {
+                            @Lazy UserFacade userFacade, SaleItemRepository saleItemRepository) {
+        this.saleItemRepository = saleItemRepository;
         this.productFacade = productFacade;
         this.serviceFacade = serviceFacade;
         this.userFacade = userFacade;
@@ -50,9 +54,16 @@ public class SaleReturnMapper {
     }
 
     private SaleReturnItemDto toDto(SaleReturnItem item) {
-        String productName = item.getServiceId() != null
-                ? serviceFacade.getById(item.getServiceId()).map(sv -> sv.name()).orElse("Servicio Desconocido")
-                : productFacade.getById(item.getProductId()).map(p -> p.name()).orElse("Producto Desconocido");
+        String productName;
+        if (item.getServiceId() != null) {
+            productName = serviceFacade.getById(item.getServiceId()).map(sv -> sv.name()).orElse("Servicio Desconocido");
+        } else if (item.getProductId() != null) {
+            productName = productFacade.getById(item.getProductId()).map(p -> p.name()).orElse("Producto Desconocido");
+        } else {
+            // A combo line: neither product nor service; its name is the copy kept on the sale line.
+            productName = saleItemRepository.findById(item.getSaleItemId())
+                    .map(SaleItem::getItemName).orElse("Combo Desconocido");
+        }
 
         return new SaleReturnItemDto(
                 item.getSaleItemId(),

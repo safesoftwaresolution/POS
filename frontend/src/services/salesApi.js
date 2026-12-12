@@ -55,6 +55,8 @@ export async function createSaleApi(saleCommand, idempotencyKey) {
         // Without it the server sells one loose unit at the unit price instead of the pack.
         presentationId: item.presentationId ?? null,
         serviceId: item.serviceId ?? null,
+        // A combo line carries only its id (the server reads its products, price and VAT); other lines stay as they were.
+        ...(item.comboId != null && { comboId: item.comboId }),
         quantity: item.quantity,
         unitPrice: item.unitPrice
       })),

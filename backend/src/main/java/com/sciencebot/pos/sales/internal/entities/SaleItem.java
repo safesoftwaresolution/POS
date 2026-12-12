@@ -74,4 +74,12 @@ public class SaleItem {
     @Column(nullable = false)
     @org.hibernate.annotations.ColumnDefault("1")
     private int units = 1;
+
+    /** Combo vendido (item_type = COMBO); null en las demás líneas. Para un combo, `units` son combos. */
+    @Column(name = "combo_id")
+    private Long comboId;
+
+    /** Productos que movió la línea de combo (copia al vender); vacío en las demás líneas. */
+    @OneToMany(mappedBy = "saleItem", cascade = CascadeType.ALL, orphanRemoval = true)
+    private java.util.List<SaleItemComponent> components = new java.util.ArrayList<>();
 }

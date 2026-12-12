@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspens
 import { ShoppingCart } from 'lucide-react';
 import { getPosCatalogApi } from '../services/productsApi';
 import { getServicesApi } from '../services/servicesApi';
+import { getPosCombosApi } from '../services/combosApi';
 import { getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
 import { getCashAccessApi, getCurrentCashSessionApi } from '../services/cashRegisterApi';
@@ -32,13 +33,13 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import useSessionState from '../hooks/useSessionState';
 import asList from '../utils/asList';
 import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
-import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isService, presentationLine, productKey, toSaleLine, unitsPerLine } from '../utils/cartItem';
+import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLine, productKey, toSaleLine, unitsPerLine } from '../utils/cartItem';
 import { defaultCreditDueDate, isGeneralCustomer } from '../utils/credit';
 import { repriceCart, ticketTotal } from '../utils/cartPricing';
 import { checkoutAmounts } from '../utils/checkout';
 import { permissionsFor } from '../hooks/usePermissions';
-import { stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
-import { catalogEntries, findByCode } from '../utils/posCatalog';
+import { comboShortage, stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
+import { COMBOS_CATEGORY, catalogEntries, comboCatalogItem, findByCode, withComboStock } from '../utils/posCatalog';
 import reuseUnchanged from '../utils/reuseUnchanged';
 import applyStockEvent from '../utils/applyStockEvent';
 import useStockStream from '../hooks/useStockStream';
@@ -46,17 +47,20 @@ import useStockStream from '../hooks/useStockStream';
 export default function POSBento() {
   const { notify } = useModal();
   // Stock y precios se refrescan solos sin tocar el carrito ni el cliente elegido.
-  // El catálogo del POS junta productos y servicios activos; un fallo al listar servicios no frena la venta de productos.
+  // El catálogo del POS junta productos, servicios y combos vendibles; un fallo al listar servicios o combos no frena la
+  // venta de productos.
   const { data: productsList, loading: productsLoading, reload: reloadProducts, setData: setProductsList } = useLoad(
     async (previous) => {
-      const [products, services] = await Promise.all([
+      const [products, services, combos] = await Promise.all([
         asList(getPosCatalogApi()),
         asList(getServicesApi()).catch(() => []),
+        asList(getPosCombosApi()).catch(() => []),
       ]);
       // Los ítems que no cambiaron conservan su objeto, así sus tarjetas no se vuelven a dibujar en cada refresco.
       return reuseUnchanged(previous, [
         ...products.map((p) => ({ ...p, itemType: ITEM_PRODUCT })),
         ...services.map((s) => ({ ...s, itemType: ITEM_SERVICE })),
+        ...combos.map(comboCatalogItem),
       ], cartKey);
     },
     [],
@@ -209,14 +213,20 @@ export default function POSBento() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [canOpenCheckout]);
 
-  // Cada paquete de un producto sale como un ítem más de la grilla (se vende tocándolo, tenga o no código propio).
+  // Cada paquete de un producto sale como un ítem más de la grilla (se vende tocándolo, tenga o no código propio). Un
+  // combo muestra cuántos se pueden armar con el stock de sus productos.
   const gridEntries = useMemo(
-    () => catalogEntries(productsList, { query: searchQuery, category: selectedCategory }),
+    () => catalogEntries(withComboStock(productsList), { query: searchQuery, category: selectedCategory }),
     [productsList, searchQuery, selectedCategory],
+  );
+  const categories = useMemo(
+    () => (productsList.some(isCombo) ? [...categoriesList, COMBOS_CATEGORY] : categoriesList),
+    [productsList, categoriesList],
   );
 
   // Un servicio no tiene existencias: no se limita su cantidad ni se bloquea por stock. Con `presentation` se agrega el
-  // paquete: es otra línea del ticket, pero descuenta del mismo stock del producto (en unidades sueltas).
+  // paquete: es otra línea del ticket, pero descuenta del mismo stock del producto (en unidades sueltas). Un combo
+  // descuenta del stock de cada producto que trae, compartido con sus unidades sueltas y paquetes del ticket.
   const addToCart = useCallback((product, presentation = null) => {
     const service = isService(product);
     const stockVal = service ? Infinity : stockOf(product);
@@ -225,10 +235,18 @@ export default function POSBento() {
       pushScanToast('error', `${product.name}: sin stock disponible`);
       return;
     }
-    const heldUnits = service ? 0 : unitsInCart(cart, productKey(product));
-    if (heldUnits + factor > stockVal) {
-      pushScanToast('error', `${product.name}${presentation ? ` — ${presentation.name}` : ''}: solo quedan ${Math.max(stockVal - heldUnits, 0)} unidades`);
-      return;
+    if (isCombo(product)) {
+      const short = comboShortage(product, productsList, cart);
+      if (short) {
+        pushScanToast('error', `${product.name}: no alcanza ${short.name} (quedan ${short.left} unidades)`);
+        return;
+      }
+    } else {
+      const heldUnits = service ? 0 : unitsInCart(cart, productKey(product));
+      if (heldUnits + factor > stockVal) {
+        pushScanToast('error', `${product.name}${presentation ? ` — ${presentation.name}` : ''}: solo quedan ${Math.max(stockVal - heldUnits, 0)} unidades`);
+        return;
+      }
     }
 
     const line = presentation ? presentationLine(product, presentation) : product;
@@ -241,7 +259,7 @@ export default function POSBento() {
       const priceVal = line.salePrice || line.price || 0;
       return [...prev, { ...line, price: presentation ? presentation.salePrice : priceVal, stock: stockVal, quantity: 1 }];
     });
-  }, [cart, pushScanToast, setCart]);
+  }, [cart, productsList, pushScanToast, setCart]);
 
   // Escaneo dinámico: el lector envía el código y un Enter muy rápido. Si hace match exacto
   // contra un producto cargado, se agrega directo al carrito sin que el usuario tenga que
@@ -299,7 +317,15 @@ export default function POSBento() {
     if (delta > 0) {
       const line = cart.find(item => cartKey(item) === key);
       const live = line && productsList.find(p => productKey(p) === productKey(line));
-      const limit = line && (isService(line) ? Infinity : stockOf(live ?? { quantityAvailable: 0 }));
+      if (isCombo(line)) {
+        // One more combo needs one more of each of its products (as the combo is today, or as it was added).
+        const short = comboShortage(live ?? line, productsList, cart);
+        if (short) {
+          pushScanToast('error', `${line.name}: no alcanza ${short.name} (quedan ${short.left} unidades)`);
+          return;
+        }
+      }
+      const limit = line && (isService(line) || isCombo(line) ? Infinity : stockOf(live ?? { quantityAvailable: 0 }));
       // El tope es del producto entero: sus paquetes y sus unidades sueltas salen del mismo stock.
       if (line && unitsInCart(cart, productKey(line)) + delta * unitsPerLine(line) > limit) {
         pushScanToast('error', `${line.name}: solo hay ${limit} unidades en stock`);
@@ -357,7 +383,7 @@ export default function POSBento() {
   );
   const handleAgentTurn = useCallback(({ ticket }) => {
     const applied = applyAgentTicket({
-      ticket, productsList, customersList, currentPaymentMethod: selectedPaymentMethod,
+      ticket, productsList, customersList, currentPaymentMethod: selectedPaymentMethod, keptLines: cart.filter(isCombo),
     });
     // El asistente puede nombrar un cliente que no está en la página cargada: se toma el que dijo el servidor.
     const named = applied.customer
@@ -371,7 +397,7 @@ export default function POSBento() {
     setAgentConfirmSignature(applied.confirmationRequested && applied.cart.length > 0
       ? ticketSignature({ cart: applied.cart, customer, paymentMethod: applied.paymentMethod, cashTendered: applied.cashTendered })
       : null);
-  }, [productsList, customersList, selectedPaymentMethod, selectedCustomer, setCart]);
+  }, [productsList, customersList, selectedPaymentMethod, selectedCustomer, cart, setCart]);
   const agent = useVoiceAgent({ ticketState, onTurn: handleAgentTurn });
 
   const subtotal = ticketTotal(cart);
@@ -536,7 +562,7 @@ export default function POSBento() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onSearchKeyDown={handleBarcodeInputKeyDown}
-          categories={categoriesList}
+          categories={categories}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           entries={gridEntries}

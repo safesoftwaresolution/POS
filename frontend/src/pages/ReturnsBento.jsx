@@ -213,6 +213,9 @@ export default function ReturnsBento() {
                             {item.itemType === 'SERVICE' && (
                               <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Servicio</span>
                             )}
+                            {item.itemType === 'COMBO' && (
+                              <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Combo</span>
+                            )}
                           </td>
                           <td data-label="Vendido" className="py-2.5 px-2 text-center tabular-nums">{item.quantity}</td>
                           <td data-label="Disponible" className="py-2.5 px-2 text-center tabular-nums text-ink-soft">{returnable}</td>

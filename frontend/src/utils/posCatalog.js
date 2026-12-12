@@ -2,7 +2,8 @@
 // presentation is not a product of its own: it points to its product, sells from the same stock (in loose units) and
 // gets the same key its cart line will have, so it can be sold without a barcode of its own by tapping it.
 
-import { cartKey, isService } from './cartItem';
+import { ITEM_COMBO, cartKey, isCombo, isService } from './cartItem';
+import { combosAvailable } from './stockCheck';
 
 const includes = (text, query) => Boolean(text) && text.toLowerCase().includes(query);
 
@@ -47,4 +48,18 @@ export function catalogEntries(items, { query = '', category = 'Todos' } = {}) {
     }
   }
   return entries;
+}
+
+/** Chip of the POS grid where the store's combos are listed. */
+export const COMBOS_CATEGORY = 'Combos';
+
+/** A combo of `GET /combos/pos` as a POS catalog item: its own kind (its id may repeat a product's) and chip. */
+export const comboCatalogItem = (combo) => ({ ...combo, itemType: ITEM_COMBO, categoryName: COMBOS_CATEGORY });
+
+/**
+ * The catalog with each combo's `quantityAvailable` set to how many combos the live stock of its products fills, so its
+ * card shows "Agotado" like a product. Products and services keep their own object.
+ */
+export function withComboStock(items) {
+  return items.map((item) => (isCombo(item) ? { ...item, quantityAvailable: combosAvailable(item, items) } : item));
 }

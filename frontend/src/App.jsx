@@ -34,6 +34,7 @@ const POSBento = lazy(() => import('./pages/POSBento'));
 const InventoryBento = lazy(() => import('./pages/InventoryBento'));
 const ProductsBento = lazy(() => import('./pages/ProductsBento'));
 const ServicesBento = lazy(() => import('./pages/ServicesBento'));
+const CombosBento = lazy(() => import('./pages/CombosBento'));
 const AppointmentsBento = lazy(() => import('./pages/AppointmentsBento'));
 const CustomersBento = lazy(() => import('./pages/CustomersBento'));
 const CreditBento = lazy(() => import('./pages/CreditBento'));
@@ -232,6 +233,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
             <Route path="/products" element={<HideForRole path="/products"><ProductsBento /></HideForRole>} />
             {/* El catálogo (GET /services) lo ven los roles de encargado; el vendedor cobra servicios desde el POS. */}
             <Route path="/services" element={<HideForRole path="/services"><ServicesBento /></HideForRole>} />
+            <Route path="/combos" element={<RequireRole roles={['ADMINISTRATOR']}><CombosBento /></RequireRole>} />
             <Route path="/appointments" element={<RequireFeature feature="appointments"><AppointmentsBento /></RequireFeature>} />
             <Route path="/customers" element={<CustomersBento />} />
             <Route path="/credit" element={<CreditBento />} />

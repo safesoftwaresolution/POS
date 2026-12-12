@@ -25,7 +25,8 @@ import {
   CalendarDays,
   Network,
   Boxes,
-  BadgeCheck
+  BadgeCheck,
+  Gift
 } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
 import usePermissions from '../../hooks/usePermissions';
@@ -86,6 +87,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
         ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/finance', label: 'Finanzas', icon: PiggyBank }] : []),
         { path: '/products', label: 'Productos', icon: Tag },
         { path: '/services', label: 'Servicios', icon: Sparkles },
+        ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/combos', label: 'Combos', icon: Gift }] : []),
         { path: '/inventory', label: 'Inventario', icon: Package, badge: lowStockCount > 0 ? lowStockCount : undefined },
       ],
     },

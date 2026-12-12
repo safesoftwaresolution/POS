@@ -30,7 +30,7 @@ public class BackofficeActivityDao {
             SELECT s.store_id, s.user_id, s.created_at AS happened_at, CAST('SALE' AS VARCHAR(20)) AS event_type, s.id AS ref_id,
                    s.invoice_number AS ref, CAST(NULL AS VARCHAR(500)) AS detail, s.total_amount AS amount,
                    CAST(NULL AS DECIMAL(12,2)) AS difference, s.payment_method AS payment_method
-            FROM sales s WHERE s.created_at >= :from AND s.created_at < :to
+            FROM sales s WHERE s.voided_at IS NULL AND s.created_at >= :from AND s.created_at < :to
             UNION ALL
             SELECT r.store_id, r.user_id, r.created_at, 'RETURN', r.id, s.invoice_number, r.reason, r.total_refund,
                    NULL, NULL

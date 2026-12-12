@@ -36,7 +36,7 @@ public class FinanceReadDao {
                 COALESCE(p.amount, s.total_amount) AS amount
             FROM sales s
             LEFT JOIN sale_payments p ON p.sale_id = s.id
-            WHERE s.store_id = :storeId AND s.payment_method <> 'CREDIT'
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.payment_method <> 'CREDIT'
                 AND s.created_at >= :from AND s.created_at < :to
             UNION ALL
             SELECT COALESCE(m.payment_method, 'CASH'), CAST(m.created_at AS DATE), m.amount

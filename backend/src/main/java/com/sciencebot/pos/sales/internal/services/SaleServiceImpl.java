@@ -536,10 +536,12 @@ public class SaleServiceImpl implements SaleFacade {
     @Transactional
     public SaleReturnDto registerReturn(Long saleId, CreateSaleReturnCommand command) {
         Long storeId = requireCurrentStoreId();
-        Sale sale = saleRepository.findById(saleId)
-                .filter(s -> s.getStoreId().equals(storeId))
+        Sale sale = saleRepository.findForUpdate(saleId, storeId)
                 .filter(this::isVisibleToCurrentUser)
                 .orElseThrow(() -> new EntityNotFoundException("Venta no encontrada con ID: " + saleId));
+        if (sale.getVoidedAt() != null) {
+            throw new IllegalArgumentException("No se puede devolver una venta anulada");
+        }
 
         if (command.items() == null || command.items().isEmpty()) {
             throw new IllegalArgumentException("La devolución debe contener al menos un ítem");

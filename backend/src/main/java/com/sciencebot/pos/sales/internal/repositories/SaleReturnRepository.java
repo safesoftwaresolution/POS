@@ -16,4 +16,6 @@ public interface SaleReturnRepository extends JpaRepository<SaleReturn, Long> {
 
     @Query("SELECT COALESCE(SUM(r.cashRefund), 0) FROM SaleReturn r WHERE r.saleId = :saleId AND r.storeId = :storeId")
     java.math.BigDecimal sumCashRefundBySaleId(@Param("saleId") Long saleId, @Param("storeId") Long storeId);
+
+    boolean existsByStoreIdAndSaleId(Long storeId, Long saleId);
 }

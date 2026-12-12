@@ -87,6 +87,9 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (sale.id() == null) {
             throw new IllegalArgumentException("El ID de la venta es obligatorio para facturar");
         }
+        if (sale.voided()) {
+            throw new IllegalArgumentException("No se puede facturar la venta " + sale.id() + ": está anulada");
+        }
         // Sin local no se factura: antes se asumía el local 1 y se podía emitir con el equivocado.
         Long effectiveStoreId = sale.storeId() != null ? sale.storeId() : TenantContext.getStoreId();
         if (effectiveStoreId == null) {

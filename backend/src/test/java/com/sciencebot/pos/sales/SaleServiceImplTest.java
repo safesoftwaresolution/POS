@@ -278,7 +278,7 @@ class SaleServiceImplTest {
     }
 
     private void stubOneReturnableLine(Sale sale) {
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         SaleItem line = new SaleItem();
         line.setId(5L);
         line.setSale(sale);
@@ -395,7 +395,7 @@ class SaleServiceImplTest {
         saleItem.setUnitPrice(BigDecimal.valueOf(119000.00));
         saleItem.setSubtotal(BigDecimal.valueOf(238000.00));
 
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         when(saleItemRepository.findById(5L)).thenReturn(Optional.of(saleItem));
         when(saleReturnRepository.sumReturnedQuantityBySaleItemId(5L)).thenReturn(0);
         when(saleReturnRepository.save(any(SaleReturn.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -437,7 +437,7 @@ class SaleServiceImplTest {
         Sale sale = saleOfStore(100L, STORE_ID);
         SaleItem saleItem = saleItemOf(1L, sale, 3, BigDecimal.valueOf(8.00));
 
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         when(saleItemRepository.findById(1L)).thenReturn(Optional.of(saleItem));
         when(saleReturnRepository.sumReturnedQuantityBySaleItemId(1L)).thenReturn(0);
         when(saleReturnRepository.save(any(SaleReturn.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -461,7 +461,7 @@ class SaleServiceImplTest {
         Sale sale = saleOfStore(100L, STORE_ID);
         SaleItem saleItem = saleItemOf(1L, sale, 3, BigDecimal.valueOf(8.00));
 
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         when(saleItemRepository.findById(1L)).thenReturn(Optional.of(saleItem));
         // Ya se devolvieron 2 de las 3 unidades: solo queda 1 disponible para devolver.
         when(saleReturnRepository.sumReturnedQuantityBySaleItemId(1L)).thenReturn(2);
@@ -481,7 +481,7 @@ class SaleServiceImplTest {
         Sale otherSale = saleOfStore(999L, STORE_ID);
         SaleItem saleItem = saleItemOf(1L, otherSale, 3, BigDecimal.valueOf(8.00));
 
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         when(saleItemRepository.findById(1L)).thenReturn(Optional.of(saleItem));
 
         CreateSaleReturnCommand command = new CreateSaleReturnCommand(null,
@@ -584,7 +584,7 @@ class SaleServiceImplTest {
         try {
             Sale other = saleOfStore(100L, STORE_ID);
             other.setUserId(8L);
-            when(saleRepository.findById(100L)).thenReturn(Optional.of(other));
+            when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(other));
             CreateSaleReturnCommand command = new CreateSaleReturnCommand(null,
                     List.of(new CreateSaleReturnItemCommand(1L, 1)));
 

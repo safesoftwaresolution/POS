@@ -138,7 +138,7 @@ export default function ComboFormModal({ form, setForm, catalog, saved = [], err
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <MoneyInput label="Valor del combo (IVA incluido)" value={form.salePrice} onChange={(salePrice) => set({ salePrice })} placeholder="Escribe el valor o usa el sugerido" required />
+                <MoneyInput label="Valor del combo" value={form.salePrice} onChange={(salePrice) => set({ salePrice })} placeholder="Escribe el valor o usa el sugerido" required />
               </div>
               <Select label="IVA" value={form.taxRate} onChange={(e) => set({ taxRate: e.target.value })}>
                 <option value="">Automático</option>

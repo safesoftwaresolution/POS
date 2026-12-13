@@ -75,6 +75,13 @@ export async function deleteBackofficeStoreApi(id, confirmName) {
   });
 }
 
+export async function resetBackofficeStoreSalesApi(id, confirmName) {
+  return await fetchApi(`/backoffice/stores/${id}/reset-sales`, {
+    method: 'POST',
+    body: JSON.stringify({ confirmName }),
+  });
+}
+
 export async function verifyBackofficeStoreEmailApi(id) {
   return await fetchApi(`/backoffice/stores/${id}/verify-email`, {
     method: 'PATCH',

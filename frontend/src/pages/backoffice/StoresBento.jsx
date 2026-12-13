@@ -16,6 +16,7 @@ import {
   Users,
   CreditCard,
   Trash2,
+  RotateCcw,
   ScanLine,
   Mic,
   Wallet,
@@ -30,6 +31,7 @@ import InvoiceReadingModal from '../../components/backoffice/InvoiceReadingModal
 import VoiceAssistantModal from '../../components/backoffice/VoiceAssistantModal';
 import CashRegisterModal from '../../components/backoffice/CashRegisterModal';
 import StoreSubscriptionModal from '../../components/backoffice/StoreSubscriptionModal';
+import ResetSalesModal from '../../components/backoffice/ResetSalesModal';
 import {
   getBackofficeMetricsApi,
   getBackofficeStoresApi,
@@ -140,6 +142,7 @@ export default function StoresBento() {
   const [rejectionReason, setRejectionReason] = useState('');
 
   const [deletingStore, setDeletingStore] = useState(null);
+  const [resettingStore, setResettingStore] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -159,6 +162,12 @@ export default function StoresBento() {
     } catch (err) {
       setErrorMsg(err.message || 'No se pudo cambiar el plan.');
     }
+  };
+
+  const handleSalesReset = () => {
+    notify(`Las ventas de "${resettingStore.name}" quedaron en cero.`, { title: 'Ventas reiniciadas', danger: false });
+    setResettingStore(null);
+    refreshAll();
   };
 
   const openDeleteStore = (store) => {
@@ -549,6 +558,14 @@ export default function StoresBento() {
                           <Edit3 className="w-4 h-4" />
                         </button>
                         <button
+                          onClick={() => setResettingStore(s)}
+                          title="Reiniciar ventas"
+                          aria-label={`Reiniciar ventas de ${s.name}`}
+                          className="p-1.5 text-ink-muted hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => openDeleteStore(s)}
                           title="Eliminar local definitivamente"
                           className="p-1.5 text-ink-muted hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer"
@@ -567,6 +584,10 @@ export default function StoresBento() {
       </div>
 
       {subscriptionStore && (<StoreSubscriptionModal store={subscriptionStore} onClose={() => setSubscriptionStore(null)} />)}
+
+      {resettingStore && (
+        <ResetSalesModal store={resettingStore} onClose={() => setResettingStore(null)} onDone={handleSalesReset} />
+      )}
 
       {/* Create/Edit Store Modal */}
       {deletingStore && (

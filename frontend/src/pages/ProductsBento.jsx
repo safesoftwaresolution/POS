@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Package, Layers, FileSpreadsheet, Barcode, Tag } from 'lucide-react';
 import { getAllProductsApi, createProductApi, updateProductApi, deleteProductApi, changeProductStatusApi, deleteStorageFileApi, generateMissingBarcodesApi } from '../services/productsApi';
 import { getCategoriesApi } from '../services/categoriesApi';
@@ -9,6 +10,8 @@ import {
   deleteSubcategoryApi
 } from '../services/subcategoriesApi';
 import { createInventoryMovementApi } from '../services/inventoryApi';
+import { getSuppliersApi } from '../services/suppliersApi';
+import StockMovementModal from '../components/inventory/StockMovementModal';
 import useModal from '../hooks/useModal';
 import usePermissions from '../hooks/usePermissions';
 import { uploadFileApi } from '../services/http';
@@ -60,6 +63,9 @@ export default function ProductsBento() {
   // solo consulta el catálogo y los códigos de barras.
   const { isStoreManager: canManageProducts, canModifyStock, isAdmin } = usePermissions();
   const canManageSubcategories = canManageProducts;
+  const navigate = useNavigate();
+  // Producto cuyo stock se está moviendo desde su fila (solo administrador, igual que en Inventario).
+  const [movingProduct, setMovingProduct] = useState(null);
   const [activeTab, setActiveTab] = useState('catalog');
   const [showImportModal, setShowImportModal] = useState(false);
   const [search, setSearch] = useState('');
@@ -89,6 +95,8 @@ export default function ProductsBento() {
     [],
     { initial: [], autoRefresh: true },
   );
+
+  const { data: suppliers } = useLoad(() => asList(getSuppliersApi()), [], { initial: [], enabled: canModifyStock });
 
   const subcategoriesForSelectedCategory = subcategories.filter(
     sub => String(sub.categoryId) === String(newProduct.categoryId)
@@ -409,6 +417,7 @@ export default function ProductsBento() {
             onBarcode={setBarcodeProduct}
             onToggleStatus={handleToggleStatus}
             onDelete={handleDelete}
+            onMoveStock={canModifyStock ? setMovingProduct : null}
           />
         </Card>
       )}
@@ -467,6 +476,16 @@ export default function ProductsBento() {
         <ProductImportModal
           onClose={() => setShowImportModal(false)}
           onImported={() => { reloadProducts(); reloadSubcategories(); }}
+        />
+      )}
+
+      {movingProduct && (
+        <StockMovementModal
+          product={movingProduct}
+          suppliers={suppliers}
+          onClose={() => setMovingProduct(null)}
+          onDone={() => reloadProducts()}
+          onGoToSuppliers={() => navigate('/inventory?tab=suppliers')}
         />
       )}
 

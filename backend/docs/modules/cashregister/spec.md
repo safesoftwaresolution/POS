@@ -43,6 +43,7 @@ Cada usuario que vende abre su propio turno (con fondo inicial), vende contra é
 ### RN-CAJ-006 — Turno Olvidado
 - Un turno `OPEN` más antiguo que `cash-register.max-open-hours` (por defecto 24) aparece marcado como `stale` en los listados. El `ADMINISTRATOR` puede cerrarlo con `POST /cash-sessions/{id}/force-close`, indicando el efectivo contado y una nota obligatoria; queda `closed_by` distinto de `user_id` y se audita.
 - Un turno `stale` sigue abierto y el dueño puede cerrarlo; mientras no lo cierre, abrir otro responde 409 con el aviso de que debe cerrarlo (ya hay uno abierto, RN-CAJ-001).
+- **Aviso en el POS (solo frontend)**: si el turno del usuario se abrió un día anterior y hace 12 horas o más, el POS lo recuerda con un diálogo ("Cerrar caja" o "Seguir vendiendo") y la franja de caja queda en alerta hasta cerrarlo. No bloquea la venta. El umbral evita avisar a un turno nocturno que cruzó la medianoche y es independiente de `stale`.
 
 ### RN-CAJ-007 — Consolidado del Local
 - `GET /cash-sessions/summary` suma, para un rango, los turnos del local: total vendido por método, efectivo esperado, efectivo contado, diferencia neta y desglose por vendedor y por turno. Los turnos aún abiertos se incluyen con su `expectedCash` parcial, marcados `open`.

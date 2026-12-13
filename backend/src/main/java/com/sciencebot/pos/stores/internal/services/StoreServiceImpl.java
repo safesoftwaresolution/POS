@@ -526,6 +526,25 @@ public class StoreServiceImpl implements StoreFacade {
         runAfterCommit(() -> deleteDocumentFiles(id, documentFiles));
     }
 
+    @Override
+    @Transactional
+    public void resetSales(Long id, String confirmName) {
+        StoreEntity store = storeRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + id));
+        String storeName = store.getName() == null ? "" : store.getName().trim();
+        if (confirmName == null || !confirmName.trim().equalsIgnoreCase(storeName)) {
+            throw new IllegalArgumentException("Para reiniciar las ventas escribe el nombre exacto del local: "
+                    + store.getName());
+        }
+        if (storePurgeDao.countProductionDocuments(id) > 0) {
+            throw new IllegalArgumentException("El local tiene documentos electrónicos emitidos ante la DIAN en "
+                    + "producción, que deben conservarse. No se pueden reiniciar sus ventas.");
+        }
+        long sales = storePurgeDao.countSales(id);
+        recordStatusChange(store, store.getStatus(), "SALES_RESET", "Ventas reiniciadas: " + sales + " eliminadas");
+        storePurgeDao.resetSales(id);
+    }
+
     private void deleteDocumentFiles(Long storeId, List<StorePurgeDao.DocumentFiles> files) {
         for (StorePurgeDao.DocumentFiles file : files) {
             if (file.key() != null) {

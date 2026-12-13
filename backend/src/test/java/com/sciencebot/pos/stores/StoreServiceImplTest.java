@@ -1234,4 +1234,48 @@ class StoreServiceImplTest {
 
         assertEquals("main@test.com", branch.getEmail());
     }
+
+    private StoreEntity storeToReset() {
+        StoreEntity store = new StoreEntity();
+        store.setId(1L);
+        store.setName("Tienda 1");
+        store.setStatus("ACTIVE");
+        when(storeRepository.findById(1L)).thenReturn(java.util.Optional.of(store));
+        return store;
+    }
+
+    @Test
+    void resetSales_requiresTheExactStoreName() {
+        storeToReset();
+
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetSales(1L, "Otra"));
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetSales(1L, null));
+
+        verify(storePurgeDao, never()).resetSales(anyLong());
+    }
+
+    @Test
+    void resetSales_isRefusedWithProductionDocuments() {
+        storeToReset();
+        when(storePurgeDao.countProductionDocuments(1L)).thenReturn(1L);
+
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetSales(1L, "Tienda 1"));
+
+        verify(storePurgeDao, never()).resetSales(anyLong());
+    }
+
+    @Test
+    void resetSales_deletesAndLeavesAnAuditEntry() {
+        storeToReset();
+        when(storePurgeDao.countSales(1L)).thenReturn(3L);
+
+        storeService.resetSales(1L, " tienda 1 ");
+
+        verify(storePurgeDao).resetSales(1L);
+        var captor = org.mockito.ArgumentCaptor.forClass(
+                com.sciencebot.pos.stores.internal.entities.StoreStatusAuditEntity.class);
+        verify(statusAuditRepository).save(captor.capture());
+        assertEquals("SALES_RESET", captor.getValue().getNewStatus());
+        assertEquals("Ventas reiniciadas: 3 eliminadas", captor.getValue().getReason());
+    }
 }

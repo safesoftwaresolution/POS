@@ -46,6 +46,13 @@ public interface StoreFacade {
      * del local en {@code confirmName}.
      */
     void deleteStore(Long id, String confirmName);
+
+    /**
+     * Borra las ventas del local y todo lo que cuelga de ellas (devoluciones, correcciones, caja, fiado y documentos
+     * de prueba), conservando catálogo, stock y clientes. Exige el nombre exacto del local y lo rechaza si tiene
+     * documentos electrónicos en producción.
+     */
+    void resetSales(Long id, String confirmName);
     /** Asigna un ADMINISTRATOR sin local a un local sin administrador activo (solo SUPER_ADMIN; auditado). */
     StoreDto assignOwner(Long storeId, Long userId);
     /** Historial de solo lectura de las asignaciones de usuarios a locales, de la más reciente a la más antigua. */

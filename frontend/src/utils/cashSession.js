@@ -15,3 +15,15 @@ export function closeNeedsNote(difference, note) {
   const diff = Number(difference);
   return Number.isFinite(diff) && diff !== 0 && !String(note ?? '').trim();
 }
+
+const FORGOTTEN_AFTER_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Caja que quedó abierta de un día anterior. Las 12 horas evitan avisar a un turno nocturno que apenas cruzó la
+ * medianoche.
+ */
+export function isForgottenSession(session, now = new Date()) {
+  if (!session?.openedAt) return false;
+  const openedAt = new Date(session.openedAt);
+  return openedAt.toDateString() !== now.toDateString() && now - openedAt >= FORGOTTEN_AFTER_MS;
+}

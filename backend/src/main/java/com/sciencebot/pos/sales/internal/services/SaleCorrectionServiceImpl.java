@@ -1,5 +1,6 @@
 package com.sciencebot.pos.sales.internal.services;
 
+import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.audit.AuditAction;
 import com.sciencebot.pos.audit.AuditFacade;
 import com.sciencebot.pos.audit.FieldChange;
@@ -55,13 +56,16 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
     private final AuditFacade auditFacade;
     private final List<SaleCorrectionGuard> guards;
     private final SettingsFacade settingsFacade;
+    private final ProductFacade productFacade;
 
     public SaleCorrectionServiceImpl(SaleRepository saleRepository, SaleReturnRepository saleReturnRepository,
                                      SaleCorrectionRequestRepository requests, SaleCorrectionMapper mapper,
                                      @Lazy CustomerFacade customerFacade, @Lazy CreditFacade creditFacade,
                                      @Lazy InventoryFacade inventoryFacade, @Lazy CashRegisterFacade cashRegisterFacade,
                                      @Lazy UserFacade userFacade, @Lazy AuditFacade auditFacade,
-                                     List<SaleCorrectionGuard> guards, @Lazy SettingsFacade settingsFacade) {
+                                     List<SaleCorrectionGuard> guards, @Lazy SettingsFacade settingsFacade,
+                                     @Lazy ProductFacade productFacade) {
+        this.productFacade = productFacade;
         this.saleRepository = saleRepository;
         this.saleReturnRepository = saleReturnRepository;
         this.requests = requests;
@@ -159,6 +163,11 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
     }
 
     private void voidSale(Sale sale, Actor actor) {
+        // Products before the customer's debt, as a sale does: see ProductFacade.lockStock.
+        productFacade.lockStock(sale.getItems().stream()
+                .flatMap(item -> java.util.stream.Stream.concat(java.util.stream.Stream.ofNullable(item.getProductId()),
+                        item.getComponents().stream().map(component -> component.getProductId())))
+                .toList());
         if (CREDIT.equals(sale.getPaymentMethod())) {
             reverseCharge(sale);
         }
@@ -199,6 +208,8 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
         Long previous = sale.getCustomerId();
         if (CREDIT.equals(sale.getPaymentMethod())) {
             LocalDate due = creditFacade.findChargeDueDate(sale.getStoreId(), sale.getId()).orElse(null);
+            // Both accounts in one order, so two opposite changes wait for each other: see CreditFacade.lockAccounts.
+            creditFacade.lockAccounts(List.of(previous, customer.id()));
             reverseCharge(sale);
             chargeAsSeller(sale, customer.id(), due);
         }

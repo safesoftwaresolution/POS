@@ -16,4 +16,10 @@ public interface CustomerFacade {
     CustomerDto updateCustomer(Long id, UpdateCustomerCommand command);
     void deleteCustomer(Long id);
     Page<CustomerDto> searchCustomers(String search, Pageable pageable);
+
+    /**
+     * Locks this customer's row until the current transaction ends, so that records created lazily per customer
+     * are created once. Unknown ids and other stores' customers are ignored.
+     */
+    void lock(Long customerId);
 }

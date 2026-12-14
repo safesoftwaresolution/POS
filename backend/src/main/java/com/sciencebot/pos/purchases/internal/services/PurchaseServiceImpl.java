@@ -108,6 +108,9 @@ public class PurchaseServiceImpl implements PurchaseFacade {
         BigDecimal total = BigDecimal.ZERO;
         List<PurchaseItem> items = new ArrayList<>();
 
+        // Before the first price or stock write: see ProductFacade.lockStock.
+        productFacade.lockStock(command.items().stream().map(CreatePurchaseItemCommand::productId).toList());
+
         for (CreatePurchaseItemCommand itemCommand : command.items()) {
             if (itemCommand.productId() == null) {
                 throw new IllegalArgumentException("El ID del producto es obligatorio en los ítems");

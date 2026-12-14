@@ -137,6 +137,14 @@ public class CreditServiceImpl implements CreditFacade {
         return charge(customerId, saleId, amount, dueDate, userId, username);
     }
 
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockAccounts(java.util.Collection<Long> customerIds) {
+        Long storeId = requireStoreId();
+        customerIds.stream().distinct().sorted().forEach(customerId ->
+                accountRepository.lockRow(findOrCreateAccount(storeId, customerId).getId(), storeId));
+    }
+
     private CreditMovementDto charge(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate,
                                      Long userId, String username) {
         BigDecimal value = requirePositive(amount, "El monto a fiar debe ser mayor a cero");
@@ -273,10 +281,14 @@ public class CreditServiceImpl implements CreditFacade {
 
     private CreditAccount findOrCreateAccount(Long storeId, Long customerId) {
         return accountRepository.findByStoreIdAndCustomerId(storeId, customerId).orElseGet(() -> {
-            CreditAccount created = new CreditAccount();
-            created.setStoreId(storeId);
-            created.setCustomerId(customerId);
-            return accountRepository.saveAndFlush(created);
+            // The customer row is what two first charges have in common: the second waits here and finds the account.
+            customerFacade.lock(customerId);
+            return accountRepository.findByStoreIdAndCustomerId(storeId, customerId).orElseGet(() -> {
+                CreditAccount created = new CreditAccount();
+                created.setStoreId(storeId);
+                created.setCustomerId(customerId);
+                return accountRepository.saveAndFlush(created);
+            });
         });
     }
 

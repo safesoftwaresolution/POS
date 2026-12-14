@@ -116,6 +116,11 @@ public class ProductImportServiceImpl implements ProductImportFacade {
         int unchanged = 0;
         int movements = 0;
         int lowStock = 0;
+        // The rows come in spreadsheet order: lock the products they write in one order first.
+        productFacade.lockStock(analysis.plans.stream()
+                .filter(plan -> ACTION_UPDATE.equals(plan.action))
+                .map(plan -> plan.existing.id())
+                .toList());
         for (RowPlan plan : analysis.plans) {
             try {
                 Long subcategoryId = plan.newSubcategory != null

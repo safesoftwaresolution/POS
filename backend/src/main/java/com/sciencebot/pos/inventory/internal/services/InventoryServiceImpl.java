@@ -124,6 +124,8 @@ public class InventoryServiceImpl implements InventoryFacade {
         if (delta > 0) {
             // Antes de subir el stock se fija en los lotes lo que ya se vendió: si no, un lote agotado hace tiempo
             // volvería a mostrar unidades en cuanto el stock subiera (una entrada sin fecha, un conteo, una devolución).
+            // The product before its lots, as a sale return does: see ProductFacade.lockStock.
+            productFacade.lockStock(java.util.List.of(productId));
             productFacade.consolidateLots(productId);
         }
 

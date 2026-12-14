@@ -144,8 +144,8 @@ public class AlegraInvoiceMapper {
      */
     private static Map<String, Object> mapCompany(AlegraCompany company) {
         String identificationType = company.identificationType() != null ? company.identificationType() : "31";
-        Integer organizationType = company.organizationType() != null
-                ? company.organizationType() : ("31".equals(identificationType) ? 1 : 2);
+        int defaultOrganizationType = "31".equals(identificationType) ? 1 : 2;
+        Integer organizationType = company.organizationType() != null ? company.organizationType() : defaultOrganizationType;
         Map<String, Object> block = new LinkedHashMap<>();
         block.put("id", company.id());
         block.put("organizationType", organizationType);

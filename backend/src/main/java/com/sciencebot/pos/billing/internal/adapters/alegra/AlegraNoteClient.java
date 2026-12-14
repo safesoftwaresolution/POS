@@ -49,6 +49,8 @@ public class AlegraNoteClient {
 
     private static final Logger log = LoggerFactory.getLogger(AlegraNoteClient.class);
 
+    private static final String CREDIT_NOTES_ENDPOINT = "/credit-notes";
+    private static final String DEBIT_NOTES_ENDPOINT = "/debit-notes";
     private static final Pattern LEGAL_NUMBER = Pattern.compile("^([A-Za-z]{1,4})(\\d+)$");
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -57,6 +59,10 @@ public class AlegraNoteClient {
             return creditNote != null ? creditNote : debitNote;
         }
     }
+
+    private record ItemIdentity(String code, String name, String unitCode, String standardCode) {}
+
+    private record ItemPricing(String quantity, String price, String discountRate, String taxCode, String taxRate) {}
 
     /** Lo común de una nota crédito y una débito, ya independiente del formato de cada solicitud. */
     private record Draft(String referenceCode, String billNumber, String conceptCode, String observation,
@@ -105,7 +111,7 @@ public class AlegraNoteClient {
         } catch (RuntimeException invalid) {
             return CreditNoteResult.error("La nota crédito no se puede enviar: " + invalid.getMessage());
         }
-        InvoiceResult result = emit("91", "/credit-notes", draft, storeId, context);
+        InvoiceResult result = emit("91", CREDIT_NOTES_ENDPOINT, draft, storeId, context);
         return withId(new CreditNoteResult(result.isSuccess(), result.legalInvoiceNumber(), result.cufe(), result.qrCode(),
                 result.pdfUrl(), result.status(), result.errorMessage(), result.validatedAt()), result.providerDocumentId());
     }
@@ -122,7 +128,7 @@ public class AlegraNoteClient {
         } catch (RuntimeException invalid) {
             return DebitNoteResult.error("La nota débito no se puede enviar: " + invalid.getMessage());
         }
-        InvoiceResult result = emit("92", "/debit-notes", draft, storeId, context);
+        InvoiceResult result = emit("92", DEBIT_NOTES_ENDPOINT, draft, storeId, context);
         return withId(new DebitNoteResult(result.isSuccess(), result.legalInvoiceNumber(), result.cufe(), result.qrCode(),
                 result.pdfUrl(), result.status(), result.validatedAt(), result.errorMessage()), result.providerDocumentId());
     }
@@ -224,19 +230,19 @@ public class AlegraNoteClient {
     }
 
     public CreditNoteResult retryCreditNote(String reference, BillingDocumentContext context) {
-        return creditResult(retry("91", "/credit-notes", reference, context));
+        return creditResult(retry("91", CREDIT_NOTES_ENDPOINT, reference, context));
     }
 
     public DebitNoteResult retryDebitNote(String reference, BillingDocumentContext context) {
-        return debitResult(retry("92", "/debit-notes", reference, context));
+        return debitResult(retry("92", DEBIT_NOTES_ENDPOINT, reference, context));
     }
 
     public CreditNoteResult queryCreditNote(String id, BillingDocumentContext context) {
-        return creditResult(query("/credit-notes", id, accessResolver.resolveDocument(context)));
+        return creditResult(query(CREDIT_NOTES_ENDPOINT, id, accessResolver.resolveDocument(context)));
     }
 
     public DebitNoteResult queryDebitNote(String id, BillingDocumentContext context) {
-        return debitResult(query("/debit-notes", id, accessResolver.resolveDocument(context)));
+        return debitResult(query(DEBIT_NOTES_ENDPOINT, id, accessResolver.resolveDocument(context)));
     }
 
     public byte[] download(String endpoint, String id, BillingDocumentContext context, boolean pdf) {
@@ -310,59 +316,91 @@ public class AlegraNoteClient {
     }
 
     private static Draft draftOf(CreateCreditNoteRequest request) {
-        var payment = request.paymentDetails() != null && !request.paymentDetails().isEmpty() ? request.paymentDetails().get(0) : null;
-        CreateCreditNoteRequest.CustomerCreditNoteRequest c = request.customer();
-        CustomerBillingData customer = c == null ? null : new CustomerBillingData(c.identificationDocumentCode(),
-                c.identification(), c.dv(), c.legalOrganizationCode(), c.tributeCode(), c.responsibilities(), c.names(),
-                c.company(), c.tradeName(), c.email(), c.phone(), c.address(), c.countryCode(), c.municipalityCode());
-        List<InvoiceItemData> items = new java.util.ArrayList<>();
-        if (request.items() == null || request.items().isEmpty()) {
-            throw new IllegalArgumentException("no tiene ítems");
-        }
-        for (var item : request.items()) {
-            var tax = item.taxes() != null && !item.taxes().isEmpty() ? item.taxes().get(0) : null;
-            items.add(item(item.codeReference(), item.name(), item.quantity(), item.price(), item.discountRate(),
-                    item.unitMeasureCode(), item.standardCode(), tax == null ? null : tax.code(), tax == null ? null : tax.rate()));
-        }
+        var payment = firstOrNull(request.paymentDetails());
+        CustomerBillingData customer = mapCreditCustomer(request.customer());
+        List<InvoiceItemData> items = mapCreditItems(request.items());
         return new Draft(request.referenceCode(), request.billNumber(), request.correctionConceptCode(), request.observation(),
                 payment == null ? "1" : payment.paymentForm(), payment == null ? "10" : payment.paymentMethodCode(), null,
                 customer, items);
     }
 
     private static Draft draftOf(CreateDebitNoteRequest request) {
-        var payment = request.paymentDetails() != null && !request.paymentDetails().isEmpty() ? request.paymentDetails().get(0) : null;
-        CreateDebitNoteRequest.CustomerDebitNoteRequest c = request.customer();
-        CustomerBillingData customer = c == null ? null : new CustomerBillingData(c.identificationDocumentCode(),
-                c.identification(), c.dv(), c.legalOrganizationCode(), c.tributeCode(), c.responsibilities(), c.names(),
-                c.company(), c.tradeName(), c.email(), c.phone(), c.address(), c.countryCode(), c.municipalityCode());
-        List<InvoiceItemData> items = new java.util.ArrayList<>();
-        if (request.items() == null || request.items().isEmpty()) {
-            throw new IllegalArgumentException("no tiene ítems");
-        }
-        for (var item : request.items()) {
-            var tax = item.taxes() != null && !item.taxes().isEmpty() ? item.taxes().get(0) : null;
-            items.add(item(item.codeReference(), item.name(), item.quantity(), item.price(), item.discountRate(),
-                    item.unitMeasureCode(), item.standardCode(), tax == null ? null : tax.code(), tax == null ? null : tax.rate()));
-        }
-        LocalDate due = payment != null && payment.dueDate() != null && !payment.dueDate().isBlank()
-                ? LocalDate.parse(payment.dueDate().trim()) : null;
+        var payment = firstOrNull(request.paymentDetails());
+        CustomerBillingData customer = mapDebitCustomer(request.customer());
+        List<InvoiceItemData> items = mapDebitItems(request.items());
+        LocalDate due = payment != null ? parseDueDate(payment.dueDate()) : null;
         return new Draft(request.referenceCode(), request.billNumber(), request.correctionConceptCode(), request.observation(),
                 payment == null ? "1" : payment.paymentForm(), payment == null ? "10" : payment.paymentMethodCode(), due,
                 customer, items);
     }
 
-    private static InvoiceItemData item(String code, String name, String quantity, String price, String discountRate,
-                                        String unitCode, String standardCode, String taxCode, String taxRate) {
-        if (quantity == null || price == null) {
+    private static <T> T firstOrNull(List<T> list) {
+        return list != null && !list.isEmpty() ? list.get(0) : null;
+    }
+
+    private static LocalDate parseDueDate(String rawDate) {
+        return rawDate != null && !rawDate.isBlank() ? LocalDate.parse(rawDate.trim()) : null;
+    }
+
+    private static CustomerBillingData mapCreditCustomer(CreateCreditNoteRequest.CustomerCreditNoteRequest c) {
+        if (c == null) {
+            return null;
+        }
+        return new CustomerBillingData(c.identificationDocumentCode(), c.identification(), c.dv(),
+                c.legalOrganizationCode(), c.tributeCode(), c.responsibilities(), c.names(), c.company(),
+                c.tradeName(), c.email(), c.phone(), c.address(), c.countryCode(), c.municipalityCode());
+    }
+
+    private static CustomerBillingData mapDebitCustomer(CreateDebitNoteRequest.CustomerDebitNoteRequest c) {
+        if (c == null) {
+            return null;
+        }
+        return new CustomerBillingData(c.identificationDocumentCode(), c.identification(), c.dv(),
+                c.legalOrganizationCode(), c.tributeCode(), c.responsibilities(), c.names(), c.company(),
+                c.tradeName(), c.email(), c.phone(), c.address(), c.countryCode(), c.municipalityCode());
+    }
+
+    private static List<InvoiceItemData> mapCreditItems(List<CreateCreditNoteRequest.ItemCreditNoteRequest> rawItems) {
+        if (rawItems == null || rawItems.isEmpty()) {
+            throw new IllegalArgumentException("no tiene ítems");
+        }
+        List<InvoiceItemData> items = new java.util.ArrayList<>(rawItems.size());
+        for (var raw : rawItems) {
+            var tax = firstOrNull(raw.taxes());
+            items.add(item(
+                    new ItemIdentity(raw.codeReference(), raw.name(), raw.unitMeasureCode(), raw.standardCode()),
+                    new ItemPricing(raw.quantity(), raw.price(), raw.discountRate(),
+                            tax == null ? null : tax.code(), tax == null ? null : tax.rate())));
+        }
+        return items;
+    }
+
+    private static List<InvoiceItemData> mapDebitItems(List<CreateDebitNoteRequest.ItemDebitNoteRequest> rawItems) {
+        if (rawItems == null || rawItems.isEmpty()) {
+            throw new IllegalArgumentException("no tiene ítems");
+        }
+        List<InvoiceItemData> items = new java.util.ArrayList<>(rawItems.size());
+        for (var raw : rawItems) {
+            var tax = firstOrNull(raw.taxes());
+            items.add(item(
+                    new ItemIdentity(raw.codeReference(), raw.name(), raw.unitMeasureCode(), raw.standardCode()),
+                    new ItemPricing(raw.quantity(), raw.price(), raw.discountRate(),
+                            tax == null ? null : tax.code(), tax == null ? null : tax.rate())));
+        }
+        return items;
+    }
+
+    private static InvoiceItemData item(ItemIdentity identity, ItemPricing pricing) {
+        if (pricing.quantity() == null || pricing.price() == null) {
             throw new IllegalArgumentException("un ítem no tiene cantidad o precio");
         }
-        BigDecimal qty = new BigDecimal(quantity.trim());
-        BigDecimal unitPrice = new BigDecimal(price.trim());
-        BigDecimal rate = taxRate == null || taxRate.isBlank() ? BigDecimal.ZERO : new BigDecimal(taxRate.trim());
-        BigDecimal discount = discountRate == null || discountRate.isBlank() ? BigDecimal.ZERO : new BigDecimal(discountRate.trim());
-        return new InvoiceItemData(code, name, qty, unitPrice, rate, qty.multiply(unitPrice),
-                unitCode == null || unitCode.isBlank() ? "94" : unitCode.trim(),
-                standardCode == null || standardCode.isBlank() ? "999" : standardCode.trim(),
-                taxCode == null || taxCode.isBlank() ? "01" : taxCode.trim(), discount, rate.signum() == 0);
+        BigDecimal qty = new BigDecimal(pricing.quantity().trim());
+        BigDecimal unitPrice = new BigDecimal(pricing.price().trim());
+        BigDecimal rate = pricing.taxRate() == null || pricing.taxRate().isBlank() ? BigDecimal.ZERO : new BigDecimal(pricing.taxRate().trim());
+        BigDecimal discount = pricing.discountRate() == null || pricing.discountRate().isBlank() ? BigDecimal.ZERO : new BigDecimal(pricing.discountRate().trim());
+        return new InvoiceItemData(identity.code(), identity.name(), qty, unitPrice, rate, qty.multiply(unitPrice),
+                identity.unitCode() == null || identity.unitCode().isBlank() ? "94" : identity.unitCode().trim(),
+                identity.standardCode() == null || identity.standardCode().isBlank() ? "999" : identity.standardCode().trim(),
+                pricing.taxCode() == null || pricing.taxCode().isBlank() ? "01" : pricing.taxCode().trim(), discount, rate.signum() == 0);
     }
 }

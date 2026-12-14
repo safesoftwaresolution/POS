@@ -73,7 +73,8 @@ public class PurchaseMapper {
                 item.getSubtotal(),
                 item.getPresentationId(),
                 item.getPresentationName(),
-                item.getUnits()
+                item.getUnits(),
+                item.isSoldByWeight()
         );
     }
 }

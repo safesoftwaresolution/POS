@@ -338,6 +338,8 @@ El mensaje del proveedor se propaga al cliente (truncado a 500 caracteres) para 
 
 ---
 
+**Ventas con productos por peso** (`../products/weighed-products.md`, decisión 5): hasta validar cantidades decimales y la unidad `KGM` en el sandbox de Alegra (fase P2), `processElectronicInvoice` rechaza la venta con `BillingNotEnabledException` "Las ventas con productos por peso todavía no se facturan electrónicamente: quedan como tiquete" **antes de reservar**: no crea documento, no toma consecutivo ni cupo. Vale para el envío automático y para el reintento manual.
+
 ## API Endpoints
 
 ### 1. Facturas Electrónicas de Ventas (`BillingInvoiceController`)

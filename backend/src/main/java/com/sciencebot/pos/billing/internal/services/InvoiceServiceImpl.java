@@ -14,6 +14,7 @@ import com.sciencebot.pos.billing.internal.repositories.ElectronicInvoiceReposit
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.sales.SaleDto;
 import com.sciencebot.pos.sales.SaleFacade;
+import com.sciencebot.pos.sales.SaleItemDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -94,6 +95,12 @@ public class InvoiceServiceImpl implements InvoiceService {
         Long effectiveStoreId = sale.storeId() != null ? sale.storeId() : TenantContext.getStoreId();
         if (effectiveStoreId == null) {
             throw new IllegalStateException("No se puede facturar la venta " + sale.id() + " sin un local asociado");
+        }
+        // A weighed line is invoiced in kilos (KGM), not yet validated with the provider: until then the sale stays a
+        // ticket. Refused before reserving, so it takes no number, quota or invoice row (weighed-products.md, decision 5).
+        if (sale.items() != null && sale.items().stream().anyMatch(SaleItemDto::soldByWeight)) {
+            throw new BillingNotEnabledException(
+                    "Las ventas con productos por peso todavía no se facturan electrónicamente: quedan como tiquete");
         }
 
         // Paso A: reservar.

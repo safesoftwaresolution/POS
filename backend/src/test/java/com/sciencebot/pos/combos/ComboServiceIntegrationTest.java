@@ -139,6 +139,33 @@ class ComboServiceIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> comboFacade.create(breakfast(null, coffee(1))));
     }
 
+    /** weighed-products.md, RN-PESO-010: a combo has a fixed price, a weighing does not. */
+    @Test
+    void aWeighedProductCannotGoInACombo() {
+        Long categoryId = productFacade.getById(coffeeId).orElseThrow().categoryId();
+        Long meatId = productFacade.createProduct(new CreateProductCommand("CARNE-C", null, "Carne molida", categoryId,
+                null, new BigDecimal("18000"), new BigDecimal("28500"), 0, 0, null, null, BigDecimal.ZERO, null, null,
+                null, true, null)).id();
+
+        assertEquals("El producto Carne molida se vende por peso y no puede ir en un combo",
+                assertThrows(IllegalArgumentException.class, () -> comboFacade.create(breakfast(null,
+                        new SaveComboComponentCommand(meatId, null, 1)))).getMessage());
+    }
+
+    /** Otherwise selling the combo would move grams at a fixed price. */
+    @Test
+    void aProductInAComboCannotBecomeWeighed() {
+        comboFacade.create(breakfast(null, coffee(1)));
+        var coffee = productFacade.getById(coffeeId).orElseThrow();
+
+        assertEquals("El producto " + coffee.name() + " está en un combo: quítalo del combo antes de venderlo por peso",
+                assertThrows(IllegalArgumentException.class, () -> productFacade.updateProduct(coffeeId,
+                        new com.sciencebot.pos.products.UpdateProductCommand(coffee.name(), null, coffee.categoryId(),
+                                null, coffee.purchasePrice(), coffee.salePrice(), null, coffee.minStock(), null,
+                                coffee.taxRate(), null, true, null))).getMessage());
+        assertFalse(productFacade.getById(coffeeId).orElseThrow().soldByWeight());
+    }
+
     @Test
     void editingReplacesNamePriceTaxAndComponents() {
         ComboDto combo = comboFacade.create(breakfast(null, coffee(2), sixPack(1)));

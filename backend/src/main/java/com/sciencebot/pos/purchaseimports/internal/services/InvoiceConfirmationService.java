@@ -350,8 +350,14 @@ class InvoiceConfirmationService {
             if (productId == null) {
                 continue;
             }
+            ProductDto current = products.getById(productId).orElse(null);
+            // A photo line reads units, a weighed product counts grams (weighed-products.md).
+            if (current != null && current.soldByWeight()) {
+                throw new IllegalArgumentException(label(items, line.item()) + current.name()
+                        + " se vende por peso: regístralo en Compras");
+            }
             BigDecimal salePrice = typed.containsKey(productId) ? typed.get(productId)
-                    : products.getById(productId).map(ProductDto::salePrice).orElse(null);
+                    : current == null ? null : current.salePrice();
             if (salePrice != null && salePrice.compareTo(line.unitCost()) < 0) {
                 throw new IllegalArgumentException(label(items, line.item()) + "el precio de venta ("
                         + salePrice.toPlainString() + ") queda por debajo del costo ("

@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 
 public interface InventoryMovementRepository extends JpaRepository<InventoryMovement, Long> {
+
+    boolean existsByStoreIdAndProductId(Long storeId, Long productId);
     
     @Query("SELECT m FROM InventoryMovement m WHERE m.storeId = :storeId AND " +
            "(:productId IS NULL OR m.productId = :productId) AND " +

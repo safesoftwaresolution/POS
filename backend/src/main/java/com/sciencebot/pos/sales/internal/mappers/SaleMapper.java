@@ -90,7 +90,8 @@ public class SaleMapper {
                 item.getUnspscCode(),
                 item.getPresentationId(),
                 item.getUnits(),
-                item.getComboId()
+                item.getComboId(),
+                item.isSoldByWeight()
         );
     }
 

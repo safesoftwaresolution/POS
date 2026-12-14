@@ -60,7 +60,9 @@ public class ProductMapper {
                 product.getUnspscCode(),
                 product.getCategoryId(),
                 product.getDescription(),
-                nextExpiration
+                nextExpiration,
+                product.isSoldByWeight(),
+                product.getScalePlu()
         );
     }
 
@@ -77,7 +79,9 @@ public class ProductMapper {
                 product.getQuantityAvailable(),
                 product.getMinStock(),
                 product.getImageUrl(),
-                presentations
+                presentations,
+                product.isSoldByWeight(),
+                product.getScalePlu()
         );
     }
 }

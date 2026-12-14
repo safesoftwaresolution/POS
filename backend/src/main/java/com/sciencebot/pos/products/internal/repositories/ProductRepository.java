@@ -56,6 +56,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
 
     boolean existsByStoreIdAndInternalCode(Long storeId, String internalCode);
     boolean existsByStoreIdAndBarcode(Long storeId, String barcode);
+    boolean existsByStoreIdAndScalePlu(Long storeId, String scalePlu);
     boolean existsByStoreIdAndImageUrl(Long storeId, String imageUrl);
 
     /** URLs de foto en uso por cualquier producto (activo o no) de cualquier local. */

@@ -19,9 +19,9 @@ Source of truth: `backend/docs/modules/products/weighed-products.md` (v0.2, appr
 |---|---|---|---|---|
 | T1 | S1, S2 | inline | done | cc74115 |
 | T2 | S3, S4, S5, S9 | inline | done | 362f024 |
-| T3 | S6, S9 | inline | in progress | |
-| T4 | S7, S8, S9 | inline | pending | |
-| T5 | all | inline + independent verifier (Risk item 1: migration) | pending | |
+| T3 | S6, S9 | inline | done | c18b356 |
+| T4 | S7, S8, S9 | inline | done | 3a0b719, docs 26766c7 |
+| T5 | all | inline + independent verifier (Risk item 1: migration) | done | verifier fixes, see L10 |
 
 ## Log
 - L1 (2026-12-14, user): "Puedes revisar si el tema de manejar productos que se ven con refrencia a peso ya estan optimos en el sistema? Por ejemplo para una carniceria."
@@ -31,4 +31,6 @@ Source of truth: `backend/docs/modules/products/weighed-products.md` (v0.2, appr
 - L5 (T1): RED→GREEN on WeighedProductTest, WeighedProductFlagTest, WeightPricingTest, V76MigrationSqlTest; presentation check moved before save so a refused create leaves nothing. "Has movements" comes from new `InventoryFacade.hasMovements`; initial stock is set without a movement, so the flag change also needs stock 0.
 - L6 (T2): RED observed (1350 g charged 38.475.000; billing NPE) → GREEN in WeighedSalesIntegrationTest and InvoiceServiceImplTest; PresentationSales, SaleServiceImpl, ComboSales and SaleCorrection tests still pass. S5: billing refuses before `reserve()` with `BillingNotEnabledException` "Las ventas con productos por peso todavía no se facturan electrónicamente: quedan como tiquete" (no invoice row, number or quota). Telling the cashier on screen is P3.
 - L7 (T3): RED observed (flag false, no weight range, total ×1000). Weighed purchase refuses a presentation ("Un producto por peso no se compra por presentación").
-- L8 (T4): report SQL fixed before its test was written (no RED observed for reports; by inspection the old SQL gave 1000× the margin). Voice `TicketRestorer` drops a weighed line with a warning; the POS must keep weighed lines out of the assistant ticket (P3). Invoice-photo import creates unit products only; a photo line matched to an existing weighed product is a P3/P4 concern.
+- L8 (T4): report SQL fixed before its test was written (no RED observed for reports; by inspection the old SQL gave 1000× the margin). Voice `TicketRestorer` drops a weighed line with a warning; the POS must keep weighed lines out of the assistant ticket (P3). Invoice-photo import creates unit products only; a line matched to an existing weighed product is refused ("… se vende por peso: regístralo en Compras"), RED observed.
+- L9 (T5): full suite on 26766c7: 2056 tests, 0 failures, 0 errors, 1 skipped. Known test-order hazard (pre-existing): `InvoiceConfirmationFlowTest` mocks `CategoryFacade`, so `CategorySeeder` seeds nothing in its context and `create-drop` wipes the shared H2 categories; tests needing "Alimentos y Abarrotes" fail if run right after it in a hand-picked `-Dtest` list. The full suite is unaffected.
+- L10 (T5 verifier, sonnet, static; full suite after the fixes: 2058 tests, 0 failures, 1 skipped): S1, S3–S6 pass; three blockers, each reproduced RED before the fix: B1 profitability SQL divided unit products by 1 and widened their scale (`14175.0000000000000000000000` even on H2) → only the weighed branch divides, `ROUND(…, 2)`; B2 a unit product in a combo could become weighed → `products.WeightChangeValidator`, implemented by combos ("El producto X está en un combo: quítalo del combo antes de venderlo por peso"); B3 `POST /voice-sales/preview` offered weighed products → filtered out of `VoiceSaleResolver` and `LooseMatcher` (the agent now answers "not found" instead of the weight message; the `addProduct` guard stays as a backstop). Non-blocking, left as is: refunds prorate to cents per RN-PESO-005 (`chargedFor`); a 1 g line of a cheap product can charge $0; back-office activity prints "1350 x Carne"; `TopProductDto` lost its 3-arg form (only internal callers).

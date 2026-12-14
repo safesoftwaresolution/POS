@@ -66,7 +66,7 @@ El ciclo modelo-herramientas se escribe a mano en `SpringAiAgentModel` sobre `Ch
 - **Arnés determinista (siempre corre):** `AgentHarnessScriptedTest` reproduce 10 dictados reales en español (factura con productos y pago, cobro con efectivo, artículo ambiguo, sin stock, quitar, cambiar cantidad, cliente nombrado con servicio, cliente homónimo, vaciar, pedir factura electrónica) con un `ChatModel` guionado, a través del servicio, las herramientas y el ciclo reales. `AgentOpenAiProtocolTest` ejecuta el cliente real de Spring AI contra un servidor local con el protocolo de OpenAI, sin clave ni internet.
 - **Evaluación en vivo (opcional):** `AgentHarnessLiveEval` repite los mismos casos con el modelo real. Requiere `VOICE_SALES_LIVE_EVAL=true` y una `GROQ_API_KEY` de prueba; exige una tasa de aciertos mínima (`VOICE_SALES_LIVE_MIN_PASS_RATE`, 0,8 por defecto) porque los modelos no son deterministas. Usa datos ficticios del propio arnés.
 
-**Productos por peso** (`../products/weighed-products.md`, RN-PESO-010): el asistente no pesa. `agregarArticulo` responde "X se vende por peso: pésala en la caja. No la agregué al ticket." y al restaurar el ticket del POS se descarta una línea por peso con aviso.
+**Productos por peso** (`../products/weighed-products.md`, RN-PESO-010): el asistente no pesa. Los productos por peso no son candidatos ni en la vista previa (`POST /voice-sales/preview`) ni en el agente (`VoiceSaleResolver`, `LooseMatcher`), así que no se agregan al ticket; si llegan por id, `addProduct` los rechaza ("X se vende por peso: pésala en la caja. No la agregué al ticket.") y al restaurar el ticket del POS se descarta la línea con aviso.
 
 ## Contrato y ejemplo
 

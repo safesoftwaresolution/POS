@@ -152,6 +152,20 @@ class ComboServiceIntegrationTest {
                         new SaveComboComponentCommand(meatId, null, 1)))).getMessage());
     }
 
+    /** Otherwise selling the combo would move grams at a fixed price. */
+    @Test
+    void aProductInAComboCannotBecomeWeighed() {
+        comboFacade.create(breakfast(null, coffee(1)));
+        var coffee = productFacade.getById(coffeeId).orElseThrow();
+
+        assertEquals("El producto " + coffee.name() + " está en un combo: quítalo del combo antes de venderlo por peso",
+                assertThrows(IllegalArgumentException.class, () -> productFacade.updateProduct(coffeeId,
+                        new com.sciencebot.pos.products.UpdateProductCommand(coffee.name(), null, coffee.categoryId(),
+                                null, coffee.purchasePrice(), coffee.salePrice(), null, coffee.minStock(), null,
+                                coffee.taxRate(), null, true, null))).getMessage());
+        assertFalse(productFacade.getById(coffeeId).orElseThrow().soldByWeight());
+    }
+
     @Test
     void editingReplacesNamePriceTaxAndComponents() {
         ComboDto combo = comboFacade.create(breakfast(null, coffee(2), sixPack(1)));

@@ -195,15 +195,19 @@ public class ReportDaoJdbc implements ReportDao {
                 .list();
     }
 
-    /** A weighed product sold grams at prices per kilo, so its margin is divided by 1000 (weighed-products.md). */
+    /**
+     * A weighed product sold grams at prices per kilo, so its margin is divided by 1000 (weighed-products.md). Only
+     * that branch divides: on PostgreSQL a numeric division widens the scale, and unit products keep their 2 decimals.
+     */
     @Override
     public List<ProfitabilityReportDto> findProfitabilityReport(Long storeId, LocalDateTime from, LocalDateTime to) {
         String sql = """
             SELECT
                 p.id AS productId,
                 p.name AS productName,
-                COALESCE(SUM((p.sale_price - p.purchase_price) * sold.units
-                             / CASE WHEN p.sold_by_weight THEN 1000 ELSE 1 END), 0) AS profitAmount
+                COALESCE(SUM(CASE WHEN p.sold_by_weight
+                                  THEN ROUND((p.sale_price - p.purchase_price) * sold.units / 1000, 2)
+                                  ELSE (p.sale_price - p.purchase_price) * sold.units END), 0) AS profitAmount
             FROM (%s) sold
             JOIN products p ON p.id = sold.product_id
             GROUP BY p.id, p.name, p.sale_price, p.purchase_price, p.sold_by_weight

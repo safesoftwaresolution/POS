@@ -62,6 +62,15 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     private final PresentationService presentations;
     private final InventoryFacade inventoryFacade;
 
+    /** Other modules that may refuse selling a product by weight (combos). Setter-injected and lazy: combos need products. */
+    private List<com.sciencebot.pos.products.WeightChangeValidator> weightChangeValidators = List.of();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setWeightChangeValidators(
+            @org.springframework.context.annotation.Lazy List<com.sciencebot.pos.products.WeightChangeValidator> validators) {
+        this.weightChangeValidators = validators;
+    }
+
     public ProductServiceImpl(
             ProductRepository productRepository,
             ProductLotRepository productLotRepository,
@@ -663,6 +672,9 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             }
             if (weighed && presentations.anyFor(product.getStoreId(), product.getId())) {
                 throw new IllegalArgumentException("Un producto por peso no puede tener presentaciones");
+            }
+            if (weighed) {
+                weightChangeValidators.forEach(v -> v.validateBeforeSellingByWeight(product.getId(), product.getName()));
             }
         }
         String requested = command.scalePlu() != null ? command.scalePlu() : (weighed ? product.getScalePlu() : null);

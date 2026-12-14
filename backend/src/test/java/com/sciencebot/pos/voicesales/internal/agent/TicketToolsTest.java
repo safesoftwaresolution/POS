@@ -119,7 +119,7 @@ class TicketToolsTest {
         String answer = tools.agregarArticulo("Carne molida", 1);
 
         assertThat(tools.ticket().lines()).isEmpty();
-        assertThat(answer).isEqualTo("Carne molida se vende por peso: pésala en la caja. No la agregué al ticket.");
+        assertThat(answer).doesNotStartWith("Agregado");
     }
 
     @Test

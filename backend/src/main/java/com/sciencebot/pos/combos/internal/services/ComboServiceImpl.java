@@ -26,7 +26,7 @@ import java.util.Set;
 /** Combos of the current store (see {@code backend/docs/modules/combos/spec.md}). */
 @Service
 @Transactional(readOnly = true)
-public class ComboServiceImpl implements ComboFacade {
+public class ComboServiceImpl implements ComboFacade, com.sciencebot.pos.products.WeightChangeValidator {
 
     static final int MAX_NAME_LENGTH = 100;
     static final int MAX_COMPONENTS = 20;
@@ -164,6 +164,15 @@ public class ComboServiceImpl implements ComboFacade {
     private Combo requireCombo(Long id) {
         return comboRepository.findByIdAndStoreId(id, requireStoreId())
                 .orElseThrow(() -> new EntityNotFoundException("Combo no encontrado con ID: " + id));
+    }
+
+    /** A combo has a fixed price, so a product in any combo (active or not) cannot start selling by weight. */
+    @Override
+    public void validateBeforeSellingByWeight(Long productId, String productName) {
+        if (comboRepository.existsByStoreIdAndItems_ProductId(requireStoreId(), productId)) {
+            throw new IllegalArgumentException("El producto " + productName
+                    + " está en un combo: quítalo del combo antes de venderlo por peso");
+        }
     }
 
     private static Long requireStoreId() {

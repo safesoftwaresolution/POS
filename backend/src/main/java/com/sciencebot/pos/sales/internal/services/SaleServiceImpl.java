@@ -196,6 +196,8 @@ public class SaleServiceImpl implements SaleFacade {
         BigDecimal total = BigDecimal.ZERO;
         List<SaleItem> items = new ArrayList<>();
 
+        lockTicketStock(command.items());
+
         for (CreateSaleItemCommand itemCommand : command.items()) {
             int targets = (itemCommand.productId() != null ? 1 : 0) + (itemCommand.serviceId() != null ? 1 : 0)
                     + (itemCommand.comboId() != null ? 1 : 0);
@@ -262,6 +264,10 @@ public class SaleServiceImpl implements SaleFacade {
                 ? BigDecimal.ZERO : command.cashReceived().subtract(dueInCash));
         sale.setItems(items);
         sale.setIdempotencyKey(key);
+        if (onCredit) {
+            // The debt before the drawer, as payments, returns and corrections do: see CreditFacade.lockAccounts.
+            creditFacade.lockAccounts(List.of(resolvedCustomerId));
+        }
         // Links the sale to the seller's open cash session (409 if the store requires one and there is none). It takes
         // the session's row lock until this transaction ends, so a concurrent close cannot miss this sale.
         cashRegisterFacade.attachToOpenSession(userId).ifPresent(sale::setCashSessionId);
@@ -347,6 +353,20 @@ public class SaleServiceImpl implements SaleFacade {
             saleItem.setUnitMeasureCode(presentation.unitMeasureCode());
         }
         return saleItem;
+    }
+
+    /** Every product the ticket moves, combo components included, locked in one order before the first one moves. */
+    private void lockTicketStock(List<CreateSaleItemCommand> items) {
+        List<Long> productIds = new ArrayList<>();
+        for (CreateSaleItemCommand item : items) {
+            if (item.productId() != null) {
+                productIds.add(item.productId());
+            } else if (item.comboId() != null) {
+                comboFacade.getById(item.comboId())
+                        .ifPresent(combo -> combo.components().forEach(c -> productIds.add(c.productId())));
+            }
+        }
+        productFacade.lockStock(productIds);
     }
 
     /** Línea de servicio: no tiene stock, así que no valida existencias ni mueve inventario. */
@@ -577,6 +597,11 @@ public class SaleServiceImpl implements SaleFacade {
         Long userId = userFacade.findByUsername(username)
                 .map(u -> u.id())
                 .orElseThrow(() -> new IllegalStateException("No se pudo identificar al usuario autenticado"));
+
+        productFacade.lockStock(sale.getItems().stream()
+                .flatMap(item -> java.util.stream.Stream.concat(java.util.stream.Stream.ofNullable(item.getProductId()),
+                        item.getComponents().stream().map(SaleItemComponent::getProductId)))
+                .toList());
 
         SaleReturn saleReturn = new SaleReturn();
         saleReturn.setSaleId(saleId);

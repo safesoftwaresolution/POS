@@ -144,6 +144,8 @@ class InvoiceConfirmationService {
             throw new IllegalStateException("La clave de idempotencia ya se usó en otra compra");
         }
         Long supplierId = command.supplierId() != null ? command.supplierId() : createSupplier(command.newSupplier());
+        // The reprices below write products in map order: lock them all first (see ProductFacade.lockStock).
+        products.lockStock(priced.stream().map(line -> line.item().productId()).toList());
         // The typed sale prices go first: the purchase rejects a cost above the sale price.
         repriced.forEach((productId, price) ->
                 products.updatePrices(productId, price.unitCost(), price.salePrice()));

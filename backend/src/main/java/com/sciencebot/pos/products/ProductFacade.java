@@ -49,6 +49,13 @@ public interface ProductFacade {
      * {@link jakarta.persistence.EntityNotFoundException} si el producto no existe en el local.
      */
     int adjustStock(Long id, int quantityDelta);
+
+    /**
+     * Locks the rows of these products until the current transaction ends, always in ascending id order. Every
+     * transaction that writes several products calls it before its first write, so two of them listing the same
+     * products in a different order wait for each other instead of deadlocking. Null and unknown ids are ignored.
+     */
+    void lockStock(java.util.Collection<Long> productIds);
     void updatePurchasePrice(Long id, java.math.BigDecimal newPrice);
 
     /** Cambia costo y precio de venta de un producto del local actual; el precio no puede ser menor que el costo. */

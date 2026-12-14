@@ -71,6 +71,8 @@ src/main/java/com/sciencebot/pos/
 
 ### Repositories (`internal/repositories`)
 - Heredan de `JpaRepository<Entity, Long>`. Un recurso compartido que se modifica con ventas concurrentes (el stock) se cambia con un `UPDATE` atómico y condicionado, no leyendo y escribiendo la entidad; para documentos electrónicos se usa una consulta con `@Lock(PESSIMISTIC_WRITE)` cuando la fila no se cargó antes en la misma transacción (Hibernate no refresca una entidad ya cargada).
+- Toda transacción que escriba varios productos (o los lotes de un producto) llama primero a `ProductFacade.lockStock` con sus ids: bloquea las filas siempre en orden de id, para que dos ventas, compras o devoluciones con los mismos productos en distinto orden se esperen en vez de acabar en deadlock. Lo cubre `StockLockOrderConcurrencyTest`.
+- Orden de bloqueo de una operación de dinero: productos (y sus lotes), después las cuentas de crédito (`CreditFacade.lockAccounts`, en orden de id de cliente, con todas las que la transacción vaya a mover) y al final la sesión de caja. La cuenta de crédito se crea bajo el bloqueo de la fila del cliente (`CustomerFacade.lock`), para que dos primeras ventas a fiado no la creen a la vez.
 
 ### Base de Datos y Migraciones
 - `ddl-auto=validate` en dev y prod; solo el perfil `test` deja a Hibernate crear el esquema.

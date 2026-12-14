@@ -279,4 +279,10 @@ public class CustomerServiceImpl implements CustomerFacade {
         }
         return storeId;
     }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lock(Long customerId) {
+        customerRepository.lockRow(customerId, TenantContext.getStoreId());
+    }
 }

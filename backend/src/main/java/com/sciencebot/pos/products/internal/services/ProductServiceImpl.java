@@ -633,6 +633,20 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     }
 
     @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockStock(java.util.Collection<Long> productIds) {
+        Long storeId = TenantContext.getStoreId();
+        // An update that changes nothing takes the same row lock as the stock update, on PostgreSQL and on H2.
+        productIds.stream().filter(java.util.Objects::nonNull).distinct().sorted().forEach(id -> {
+            if (storeId != null) {
+                productRepository.adjustStockInStore(id, storeId, 0);
+            } else {
+                productRepository.adjustStock(id, 0);
+            }
+        });
+    }
+
+    @Override
     @Transactional
     public int adjustStock(Long id, int quantityDelta) {
         Long storeId = TenantContext.getStoreId();

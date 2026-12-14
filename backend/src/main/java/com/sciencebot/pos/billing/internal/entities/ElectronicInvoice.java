@@ -83,6 +83,10 @@ public class ElectronicInvoice {
     @Column(name = "next_retry_at")
     private LocalDateTime nextRetryAt;
 
+    /** When this invoice took a unit of its plan's yearly document quota (V75); null = it has not. */
+    @Column(name = "quota_counted_at")
+    private LocalDateTime quotaCountedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -108,7 +112,29 @@ public class ElectronicInvoice {
     }
 
     /** Resultado de pedir la reserva de la emisión. */
-    public enum ReserveOutcome { RESERVED, ALREADY_VALIDATED, IN_PROGRESS }
+    public enum ReserveOutcome { RESERVED, ALREADY_VALIDATED, IN_PROGRESS, QUOTA_EXCEEDED }
+
+    /**
+     * True when emitting this invoice must take a unit of the yearly quota: a production invoice that never took one
+     * and was never sent to the provider (a document the provider already has is reconciled, never charged again).
+     */
+    public boolean needsQuota() {
+        return this.environment == BillingEnvironment.PRODUCTION && this.quotaCountedAt == null
+                && this.providerDocumentId == null;
+    }
+
+    /** The invoice takes a unit of its pool's quota now. */
+    public void countAgainstQuota(LocalDateTime now) {
+        this.quotaCountedAt = Objects.requireNonNull(now, "La fecha es obligatoria");
+    }
+
+    /** The quota is used up: the invoice is not sent and is not retried on its own (a manual retry can emit it later). */
+    public void blockByQuota(String message) {
+        markAsError(message);
+        completeAttempt(null);
+    }
+
+    public LocalDateTime getQuotaCountedAt() { return quotaCountedAt; }
 
     /**
      * Reserva la emisión: una factura validada no se vuelve a emitir y, con una reserva vigente de otro hilo,
@@ -196,6 +222,10 @@ public class ElectronicInvoice {
         if (this.status != ElectronicInvoiceStatus.PENDING) {
             // Tras un rechazo o un fallo la nueva emisión crea otro documento en el proveedor; uno en espera se concilia.
             this.providerDocumentId = null;
+        }
+        if (this.status == ElectronicInvoiceStatus.REJECTED) {
+            // A rejected invoice stopped counting against the quota: emitting it again must take a unit again.
+            this.quotaCountedAt = null;
         }
         this.status = ElectronicInvoiceStatus.PENDING;
         this.errorMessage = null;

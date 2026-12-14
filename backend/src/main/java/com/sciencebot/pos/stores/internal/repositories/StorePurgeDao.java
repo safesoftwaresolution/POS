@@ -146,6 +146,9 @@ public class StorePurgeDao {
         delete("DELETE FROM billing_document_number WHERE store_id = :storeId", storeId);
         delete("DELETE FROM billing_numbering_range WHERE store_id = :storeId", storeId);
         delete("DELETE FROM billing_company_registration WHERE store_id = :storeId", storeId);
+        // Yearly document quota of the plan (V75): its grants first, then the pool.
+        delete("DELETE FROM billing_document_quota_grants WHERE plan_store_id = :storeId", storeId);
+        delete("DELETE FROM billing_document_quota WHERE plan_store_id = :storeId", storeId);
         delete("DELETE FROM store_billing_config WHERE store_id = :storeId", storeId);
         delete("DELETE FROM billing_company_profile WHERE store_id = :storeId", storeId);
         delete("DELETE FROM settings WHERE id = :storeId", storeId);

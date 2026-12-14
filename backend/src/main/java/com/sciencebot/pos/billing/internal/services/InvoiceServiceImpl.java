@@ -107,6 +107,10 @@ public class InvoiceServiceImpl implements InvoiceService {
             log.info("La venta ID {} ya tiene una emisión en curso; no se emite de nuevo", sale.id());
             return reservation.invoice();
         }
+        if (reservation.outcome() == ElectronicInvoice.ReserveOutcome.QUOTA_EXCEEDED) {
+            log.info("La venta ID {} no se facturó: el plan agotó sus documentos del año", sale.id());
+            return reservation.invoice();
+        }
 
         // The invoice row now blocks corrections: read the sale again, it may have changed since the caller loaded it.
         sale = saleFacade.getById(sale.id()).orElse(sale);

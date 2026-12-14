@@ -141,6 +141,10 @@ public class ComboServiceImpl implements ComboFacade {
         if (!product.active()) {
             throw new IllegalArgumentException("El producto " + product.name() + " está inactivo y no puede ir en un combo");
         }
+        // A combo has a fixed price and a weighing does not (weighed-products.md, RN-PESO-010).
+        if (product.soldByWeight()) {
+            throw new IllegalArgumentException("El producto " + product.name() + " se vende por peso y no puede ir en un combo");
+        }
         if (component.presentationId() != null
                 && productFacade.findActivePresentation(component.productId(), component.presentationId()).isEmpty()) {
             throw new IllegalArgumentException("La presentación no existe o está inactiva para el producto " + product.name());

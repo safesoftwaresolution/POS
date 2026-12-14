@@ -79,6 +79,10 @@ final class TicketTools {
             return "El artículo «" + candidate.label() + "» ya no está disponible.";
         }
         var found = product.get();
+        // The assistant cannot weigh: a weighed product goes through the POS (weighed-products.md, RN-PESO-010).
+        if (found.soldByWeight()) {
+            return found.name() + " se vende por peso: pésala en la caja. No la agregué al ticket.";
+        }
         var existing = draft.line(Kind.PRODUCT.name(), found.id());
         int wanted = quantity + (existing == null ? 0 : existing.quantity());
         if (wanted > found.quantityAvailable()) {

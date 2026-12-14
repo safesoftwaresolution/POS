@@ -105,17 +105,20 @@ public class ReportDaoJdbc implements ReportDao {
                 .list();
     }
 
+    /** A weighed product sold grams and ranks by its kilos, so 50 kg does not count as 50.000 units. */
     @Override
     public List<TopProductDto> findTopSellingProducts(Long storeId, LocalDateTime from, LocalDateTime to, int limit) {
         String sql = """
             SELECT
                 p.id AS productId,
                 p.name AS productName,
-                COALESCE(SUM(sold.units), 0) AS quantitySold
+                COALESCE(SUM(sold.units), 0) AS quantitySold,
+                p.sold_by_weight AS soldByWeight
             FROM (%s) sold
             JOIN products p ON p.id = sold.product_id
-            GROUP BY p.id, p.name
-            ORDER BY quantitySold DESC
+            GROUP BY p.id, p.name, p.sold_by_weight
+            ORDER BY CASE WHEN p.sold_by_weight THEN COALESCE(SUM(sold.units), 0) / 1000.0
+                          ELSE COALESCE(SUM(sold.units), 0) END DESC
             LIMIT :limit
             """.formatted(UNITS_SOLD_PER_PRODUCT);
 
@@ -192,16 +195,18 @@ public class ReportDaoJdbc implements ReportDao {
                 .list();
     }
 
+    /** A weighed product sold grams at prices per kilo, so its margin is divided by 1000 (weighed-products.md). */
     @Override
     public List<ProfitabilityReportDto> findProfitabilityReport(Long storeId, LocalDateTime from, LocalDateTime to) {
         String sql = """
             SELECT
                 p.id AS productId,
                 p.name AS productName,
-                COALESCE(SUM((p.sale_price - p.purchase_price) * sold.units), 0) AS profitAmount
+                COALESCE(SUM((p.sale_price - p.purchase_price) * sold.units
+                             / CASE WHEN p.sold_by_weight THEN 1000 ELSE 1 END), 0) AS profitAmount
             FROM (%s) sold
             JOIN products p ON p.id = sold.product_id
-            GROUP BY p.id, p.name, p.sale_price, p.purchase_price
+            GROUP BY p.id, p.name, p.sale_price, p.purchase_price, p.sold_by_weight
             ORDER BY profitAmount DESC
             """.formatted(UNITS_SOLD_PER_PRODUCT);
 

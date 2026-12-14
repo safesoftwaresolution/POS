@@ -42,6 +42,7 @@ class WeighedSalesIntegrationTest {
     @Autowired private CategoryFacade categoryFacade;
     @Autowired private UserFacade userFacade;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private com.sciencebot.pos.reports.ReportService reportService;
 
     private Long storeId;
     private Long meatId;
@@ -159,6 +160,27 @@ class WeighedSalesIntegrationTest {
         assertEquals(0, new BigDecimal("38475").compareTo(first.totalRefund().add(rest.totalRefund())),
                 "returning everything gives back exactly what was charged");
         assertEquals(5000, stock(meatId));
+    }
+
+    @Test
+    void reportsCountTheGramsSoldAtPricesPerKilo() {
+        sell(new CreateSaleItemCommand(meatId, 1350), new CreateSaleItemCommand(riceId, 3));
+        var from = java.time.LocalDateTime.now().minusDays(1);
+        var to = java.time.LocalDateTime.now().plusDays(1);
+
+        var profit = reportService.getProfitabilityReport(from, to);
+        // (28.500 − 18.000) per kilo × 1,35 kg = 14.175; rice (3.200 − 2.500) × 3 = 2.100
+        assertEquals(0, new BigDecimal("14175").compareTo(profit.stream()
+                .filter(p -> p.productId().equals(meatId)).findFirst().orElseThrow().profitAmount()));
+        assertEquals(0, new BigDecimal("2100").compareTo(profit.stream()
+                .filter(p -> p.productId().equals(riceId)).findFirst().orElseThrow().profitAmount()));
+
+        var top = reportService.getTopProductsReport(from, to, 10);
+        var meat = top.stream().filter(t -> t.productId().equals(meatId)).findFirst().orElseThrow();
+        assertTrue(meat.soldByWeight());
+        assertEquals(1350, meat.quantitySold(), "grams");
+        assertEquals(riceId, top.get(0).productId(), "3 units rank above 1,35 kg");
+        assertFalse(top.get(0).soldByWeight());
     }
 
     @Test

@@ -1,7 +1,7 @@
-<!-- spec-version: 0.2 (aprobada, sin implementar) | last-updated: 2026-12-14 -->
+<!-- spec-version: 0.3 (aprobada, P1 implementada) | last-updated: 2026-12-14 -->
 # Módulo: Productos — Venta por peso (carnes, frutas y verduras)
 
-> **Estado: spec aprobada (2026-12-14). No hay código.** Queda abierta solo la pregunta 1 (decimales y `KGM` en Alegra), que se resuelve en sandbox en la fase P2. Complementa `spec.md` (productos) y `presentations.md`. Los cambios que toquen ventas, compras, inventario, reportes y facturación se reflejarán en sus specs al implementar. Riesgo alto en dos frentes: contrato de la línea de venta y factura DIAN (cantidad decimal y unidad `KGM` sin validar en Alegra).
+> **Estado: spec aprobada (2026-12-14); P1 (backend base) implementada en `feat/weighed-products`, sin POS (P3) ni factura (P2).** Queda abierta solo la pregunta 1 (decimales y `KGM` en Alegra), que se resuelve en sandbox en la fase P2. Complementa `spec.md` (productos) y `presentations.md`. Los cambios que toquen ventas, compras, inventario, reportes y facturación se reflejarán en sus specs al implementar. Riesgo alto en dos frentes: contrato de la línea de venta y factura DIAN (cantidad decimal y unidad `KGM` sin validar en Alegra).
 
 ## Problema
 Una carnicería, una frutería o un fruver vende por **kilo**: el cliente lleva 1,350 kg de carne molida a $28.500/kg y paga $38.475. Hoy el sistema no lo permite:
@@ -146,9 +146,10 @@ Toda cuenta **precio × cantidad** de un producto por peso lleva `÷ 1000`. Hay 
 - Compras, ajustes, conteos y devoluciones de un producto por peso piden **kilos** y envían gramos.
 - Las listas (inventario, kardex, lotes, stock bajo, inventario del negocio) muestran kilos.
 
-## API (propuesta, compatible hacia atrás)
-- `ProductDto`, `PosProductDto`, `CreateProductCommand`, `UpdateProductCommand`: campos nuevos `soldByWeight` (por defecto `false`) y `scalePlu`. Los consumidores actuales los ignoran.
-- `SaleItemDto`, `SaleReturnDto` (líneas) y `PurchaseDto` (líneas): campo nuevo `soldByWeight`, para que el frontend muestre kilos.
+## API (compatible hacia atrás)
+- `ProductDto`, `PosProductDto`, `CreateProductCommand`, `UpdateProductCommand`: campos nuevos `soldByWeight` (por defecto `false`) y `scalePlu`. Los consumidores actuales los ignoran. Implementado en P1.
+- `SaleItemDto` y `PurchaseItemDto`: campo nuevo `soldByWeight`, para que el frontend muestre kilos. Implementado en P1. La línea de devolución (`SaleReturnItemDto`) **no** lo lleva: la hereda de la línea de venta por `saleItemId` (así no hace falta columna en `sale_return_items`).
+- `TopProductDto` (más vendidos): campo nuevo `soldByWeight`; `quantitySold` son gramos en un producto por peso y el ranking ordena por kilos. Implementado en P1.
 - `CreateSaleItemCommand` y la línea de compra **no cambian de forma**. En un producto por peso, `quantity` se interpreta en gramos. *(Riesgo 2.)*
 - `GET`/`PUT /api/v1/settings` añade el bloque `scaleBarcode { enabled, prefix, pluDigits, valueType, valueDigits }`. Solo `ADMINISTRATOR` escribe; el POS lo lee.
 
@@ -158,7 +159,7 @@ Toda cuenta **precio × cantidad** de un producto por peso lleva `÷ 1000`. Hay 
   - `scale_plu VARCHAR(6) NULL`, con índice único con nombre `(store_id, scale_plu)` (los nulos no chocan).
 - `sale_items`: `sold_by_weight BOOLEAN NOT NULL DEFAULT FALSE`.
 - `purchase_items`: `sold_by_weight BOOLEAN NOT NULL DEFAULT FALSE`.
-- `settings`:
+- `settings` (**no van en `V76`**: se agregan con P4, en la siguiente migración libre, cuando haya código que las use):
   - `scale_barcode_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
   - `scale_barcode_prefix VARCHAR(2)`;
   - `scale_barcode_plu_digits INT`;
@@ -182,6 +183,8 @@ La migración es **aditiva**, con valores por defecto que dejan todo como hoy: *
   - auditoría y corrección de reportes;
   - bloqueos en voz, combos y presentaciones.
   - Tests: precio y redondeo, suma de pesadas contra stock, devolución parcial, comportamiento sin cambios para productos por unidad, concurrencia.
+  - **Hecho (2026-12-14)**, más lo que se adelantó: compras en gramos al costo por kilo (RN-PESO-006, sin presentación) y el bloqueo de factura electrónica de P2 (la facturación rechaza la venta antes de reservar número o cupo: "Las ventas con productos por peso todavía no se facturan electrónicamente: quedan como tiquete"). La lectura de facturas por foto rechaza una línea asociada a un producto por peso ("… se vende por peso: regístralo en Compras"). El asistente de voz no agrega un producto por peso ni lo restaura desde el ticket del POS. La concurrencia la sigue cubriendo `StockConcurrencyTest` (el `UPDATE` atómico no cambió).
+  - Queda para P3: avisar al cajero en pantalla que la venta queda como tiquete; mostrar kilos en el inventario por sucursal (`BusinessInventoryDao` devuelve gramos); que el POS no mande líneas por peso al asistente.
 - **P2 — Factura**:
   - prueba en sandbox de Alegra (decimales, `KGM`, redondeo);
   - mapper con kilos o la alternativa `GRM`.

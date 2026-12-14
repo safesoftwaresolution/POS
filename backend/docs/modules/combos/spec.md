@@ -45,6 +45,8 @@ Un combo es un **paquete de precio fijo** armado por el administrador con produc
 ### RN-COMBO-007 — Reportes
 - Las unidades vendidas por producto (más vendidos) y la rentabilidad incluyen las que salieron dentro de combos. La rentabilidad usa la misma fórmula que las líneas sueltas, `(precio de lista − costo) × unidades`: no refleja el precio rebajado del combo (igual que hoy no refleja el descuento del tiquete).
 
+**Productos por peso**: no van en un combo ("El producto X se vende por peso y no puede ir en un combo"): el combo tiene precio fijo y una pesada no (`../products/weighed-products.md`, RN-PESO-010).
+
 ## Requerimientos Funcionales
 
 ### RF-COMBO-001 — Gestionar Combos (`ADMINISTRATOR`)

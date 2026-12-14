@@ -17,9 +17,9 @@ Source of truth: `backend/docs/modules/products/weighed-products.md` (v0.2, appr
 ## Tasks
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1, S2 | inline | pending | |
-| T2 | S3, S4, S5, S9 | inline | pending | |
-| T3 | S6, S9 | inline | pending | |
+| T1 | S1, S2 | inline | done | cc74115 |
+| T2 | S3, S4, S5, S9 | inline | done | 362f024 |
+| T3 | S6, S9 | inline | in progress | |
 | T4 | S7, S8, S9 | inline | pending | |
 | T5 | all | inline + independent verifier (Risk item 1: migration) | pending | |
 
@@ -28,3 +28,7 @@ Source of truth: `backend/docs/modules/products/weighed-products.md` (v0.2, appr
 - L2 (2026-12-14, user): "Sí, apruebo" — spec approved with proposed answers to questions 2–5.
 - L3 (2026-12-14, user): "Sí, arranca P1".
 - L4: route — inline (units depend on the products facade, not independent); explorer delegated for the touchpoint map (Mapping trigger).
+- L5 (T1): RED→GREEN on WeighedProductTest, WeighedProductFlagTest, WeightPricingTest, V76MigrationSqlTest; presentation check moved before save so a refused create leaves nothing. "Has movements" comes from new `InventoryFacade.hasMovements`; initial stock is set without a movement, so the flag change also needs stock 0.
+- L6 (T2): RED observed (1350 g charged 38.475.000; billing NPE) → GREEN in WeighedSalesIntegrationTest and InvoiceServiceImplTest; PresentationSales, SaleServiceImpl, ComboSales and SaleCorrection tests still pass. S5: billing refuses before `reserve()` with `BillingNotEnabledException` "Las ventas con productos por peso todavía no se facturan electrónicamente: quedan como tiquete" (no invoice row, number or quota). Telling the cashier on screen is P3.
+- L7 (T3): RED observed (flag false, no weight range, total ×1000). Weighed purchase refuses a presentation ("Un producto por peso no se compra por presentación").
+- L8 (T4): report SQL fixed before its test was written (no RED observed for reports; by inspection the old SQL gave 1000× the margin). Voice `TicketRestorer` drops a weighed line with a warning; the POS must keep weighed lines out of the assistant ticket (P3). Invoice-photo import creates unit products only; a photo line matched to an existing weighed product is a P3/P4 concern.

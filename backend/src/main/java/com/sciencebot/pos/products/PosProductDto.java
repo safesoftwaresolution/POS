@@ -16,6 +16,15 @@ public record PosProductDto(
         int quantityAvailable,
         int minStock,
         String imageUrl,
-        java.util.List<PresentationDto> presentations
+        java.util.List<PresentationDto> presentations,
+        /** Sold by weight: stock counts grams and the price is per kilo. */
+        boolean soldByWeight,
+        String scalePlu
 ) {
+    public PosProductDto(Long id, String internalCode, String barcode, String name, String categoryName,
+                         BigDecimal salePrice, int quantityAvailable, int minStock, String imageUrl,
+                         java.util.List<PresentationDto> presentations) {
+        this(id, internalCode, barcode, name, categoryName, salePrice, quantityAvailable, minStock, imageUrl,
+                presentations, false, null);
+    }
 }

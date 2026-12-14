@@ -42,8 +42,21 @@ public record ProductDto(
     String description,
     @Schema(description = "Vencimiento del lote más próximo que todavía tiene unidades (derivado de los lotes; null si el producto no tiene lotes con unidades)",
             example = "2026-12-31", nullable = true)
-    LocalDate expirationDate
+    LocalDate expirationDate,
+    @Schema(description = "Se vende por peso: quantityAvailable y minStock son gramos y los precios son por kilo", example = "false")
+    boolean soldByWeight,
+    @Schema(description = "Código con que la balanza identifica el producto (solo productos por peso)", example = "12345", nullable = true)
+    String scalePlu
 ) {
+    public ProductDto(Long id, String internalCode, String barcode, String name, String categoryName,
+                      Long subcategoryId, String subcategoryName, BigDecimal purchasePrice, BigDecimal salePrice,
+                      int quantityAvailable, int minStock, boolean active, String imageUrl,
+                      BigDecimal taxRate, String unspscCode, Long categoryId, String description, LocalDate expirationDate) {
+        this(id, internalCode, barcode, name, categoryName, subcategoryId, subcategoryName, purchasePrice, salePrice,
+                quantityAvailable, minStock, active, imageUrl, taxRate, unspscCode, categoryId, description, expirationDate,
+                false, null);
+    }
+
     public ProductDto(Long id, String internalCode, String barcode, String name, String categoryName,
                       Long subcategoryId, String subcategoryName, BigDecimal purchasePrice, BigDecimal salePrice,
                       int quantityAvailable, int minStock, boolean active, String imageUrl) {

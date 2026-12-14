@@ -13,7 +13,8 @@ import java.time.LocalDateTime;
 @org.hibernate.annotations.DynamicUpdate
 @Table(name = "products", uniqueConstraints = {
         @UniqueConstraint(name = "UK_products_store_internal_code", columnNames = {"store_id", "internal_code"}),
-        @UniqueConstraint(name = "UK_products_store_barcode", columnNames = {"store_id", "barcode"})
+        @UniqueConstraint(name = "UK_products_store_barcode", columnNames = {"store_id", "barcode"}),
+        @UniqueConstraint(name = "UK_products_store_scale_plu", columnNames = {"store_id", "scale_plu"})
 })
 @Getter
 @Setter
@@ -66,6 +67,18 @@ public class Product {
 
     @Column(name = "unspsc_code", length = 50)
     private String unspscCode;
+
+    /**
+     * Sold by weight: stock and minimum stock count whole grams and both prices are per kilo. Fixed once the product has
+     * moved (weighed-products.md, RN-PESO-001).
+     */
+    @Column(name = "sold_by_weight", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean soldByWeight = false;
+
+    /** Code the store's scale prints on its labels for this product (digits only); null when it has none. */
+    @Column(name = "scale_plu", length = 6)
+    private String scalePlu;
 
     @Column(name = "image_url", length = 255)
     private String imageUrl;

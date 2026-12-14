@@ -328,6 +328,14 @@ El mensaje del proveedor se propaga al cliente (truncado a 500 caracteres) para 
 - `POST /debit-notes/sales/{saleId}` exige que la venta tenga factura electrónica `VALIDATED` **en el local actual** (404 si no existe, 409 si no está validada). El `bill_number` se toma de esa factura (si el cliente lo envía, debe coincidir; si no, 400) y la nota queda vinculada a la venta (`sale_id`).
 - A diferencia de la nota crédito, los ítems los define el cliente: la nota débito cobra un valor adicional (intereses, gastos), no replica la venta.
 
+### RN-BILL-022 — Cupo anual de documentos del plan (V75)
+- El plan del local limita las facturas electrónicas al año: `billingIncluded = false` son 0 documentos; `billingIncluded = true` con `includedDocumentsPerYear = null` es sin límite; si no, el límite es `includedDocumentsPerYear` más los documentos extra que asigne el `SUPER_ADMIN` para ese año. Cuando se agota, el local no puede emitir facturas electrónicas hasta que el cupo se renueve o reciba documentos extra.
+- **Qué cuenta**: solo facturas (no notas crédito ni débito) emitidas en `PRODUCTION`. Una factura `REJECTED` devuelve su unidad; `VALIDATED`, `PENDING` y las que fallaron después de llamar al proveedor la consumen. Una factura cuenta desde que se reserva (`quota_counted_at`), no desde que se valida, así que el cupo nunca se sobrepasa con emisiones simultáneas.
+- **El año del cupo** empieza la primera vez que la facturación del local pasa a `ACTIVE` (`billing_document_quota.period_anchor`) y se renueva cada 12 meses desde esa fecha, se pague el plan mensual o anual. `V75` fija el inicio de los locales que ya facturaban con la fecha de creación de su configuración y marca como contadas sus facturas de producción `VALIDATED`, `PENDING` y las `ERROR` que el proveedor ya tiene (`provider_document_id`), desde `COALESCE(validated_at, created_at)`.
+- **Cupo compartido**: el cupo es del local del plan (el principal de un negocio, `PlanStoreResolver`) y lo comparten todas sus sucursales; los documentos extra también se asignan a ese local.
+- **Control**: en la reserva de la emisión (`InvoiceEmissionTransactions.reserve`, `DocumentQuotaService.tryConsume`) se bloquea la fila del cupo (`SELECT … FOR UPDATE`; si no existe se crea con `INSERT … ON CONFLICT DO NOTHING` en la misma transacción), se cuentan las facturas del año y, si no queda cupo, la factura queda en `ERROR` con el motivo en `error_message` y **sin reintento automático** (`next_retry_at` nulo). Después de asignar documentos extra, el local la reintenta a mano (`POST /api/v1/billing/sales/{saleId}/retry`). Orden de bloqueos: venta → factura → cupo. La venta nunca se bloquea, porque las ventas no llaman a facturación; el POS deja de ofrecer la factura electrónica cuando `documentQuotaExhausted`.
+- Los documentos extra exigen un motivo (máximo 255 caracteres), entre 1 y 100.000 por asignación, quedan en `billing_document_quota_grants` con quién los asignó y solo valen para el año en curso. Se rechazan (`409`) si el plan no tiene límite o si la facturación del local nunca se ha activado.
+
 ---
 
 ## API Endpoints
@@ -370,7 +378,12 @@ El mensaje del proveedor se propaga al cliente (truncado a 500 caracteres) para 
 
 ### 4. Habilitación — Local (`BillingActivationController`)
 - `GET /api/v1/billing/activation/status` — estado de facturación del local autenticado (sin credenciales).
-- `GET /api/v1/billing/activation/summary` — para el POS, cualquier rol del local (también `SELLER`): `{ active, environment }`. El cobro solo ofrece la factura electrónica si `active` y marca «Modo prueba» en `SANDBOX`.
+- `GET /api/v1/billing/activation/summary` — para el POS, cualquier rol del local (también `SELLER`): `{ active, environment, documentQuotaExhausted, documentsRemaining }`. El cobro solo ofrece la factura electrónica si `active` y no `documentQuotaExhausted`, y marca «Modo prueba» en `SANDBOX`. El cupo solo se lee en `PRODUCTION` con la facturación activa; en otro caso `documentQuotaExhausted = false` y `documentsRemaining = null` (también null si el plan no tiene límite).
+
+### 4c. Cupo anual de documentos (`DocumentQuotaController`, RN-BILL-022)
+- `GET /api/v1/billing/document-quota` (`ADMINISTRATOR`, `SUPERVISOR`): cupo del local en contexto como `DocumentQuotaDto` `{ planStoreId, planCode, billingIncluded, unlimited, includedDocuments, extraDocuments, usedDocuments, remainingDocuments, periodStart, periodEnd, grants[] }`. `periodStart`/`periodEnd` son null mientras la facturación no se haya activado; `includedDocuments` y `remainingDocuments` son null sin límite. La página `/plan` lo muestra.
+- `GET /api/v1/backoffice/stores/{storeId}/billing/document-quota` (`SUPER_ADMIN`): lo mismo para cualquier local.
+- `POST /api/v1/backoffice/stores/{storeId}/billing/document-quota/grants` (`SUPER_ADMIN`): `{ documents, reason }` suma documentos al año en curso y responde el cupo actualizado; `400` si los datos no son válidos, `409` si el plan no tiene límite o la facturación nunca se activó. El detalle de `/backoffice/billing` tiene el formulario.
 - `POST /api/v1/billing/activation/request` — empezar la habilitación (ADMINISTRATOR): `NOT_REQUESTED` → `IN_SETUP`. No pide documentos; idempotente en `IN_SETUP` (RN-BILL-006).
 
 ### 4b. Asistente de habilitación (`BillingSetupController`)

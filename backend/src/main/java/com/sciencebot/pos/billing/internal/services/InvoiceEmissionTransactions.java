@@ -59,6 +59,14 @@ public class InvoiceEmissionTransactions {
         this.lease = lease;
     }
 
+    /** Yearly document quota of the plan. Always injected by Spring; unit tests that build this by hand skip it. */
+    private DocumentQuotaService documentQuota;
+
+    @Autowired
+    public void setDocumentQuota(DocumentQuotaService documentQuota) {
+        this.documentQuota = documentQuota;
+    }
+
     /** Paso A: bloquea (o crea) la factura de la venta y toma la reserva de emisión. */
     @Transactional
     public Reservation reserve(Long saleId, Long storeId) {
@@ -71,9 +79,11 @@ public class InvoiceEmissionTransactions {
         }
         // Si el proveedor ya recibió el documento, quien emite lo concilia por su id en vez de emitirlo otra vez.
         String reconcile = invoice.awaitsProviderResponse() ? invoice.getProviderDocumentId() : null;
-        ReserveOutcome outcome = invoice.reserveForEmission(LocalDateTime.now(), lease);
+        LocalDateTime now = LocalDateTime.now();
+        ReserveOutcome outcome = invoice.reserveForEmission(now, lease);
         if (outcome == ReserveOutcome.RESERVED) {
             assignStoreEnvironment(invoice);
+            outcome = takeQuota(invoice, now);
         }
         repository.save(invoice);
         BillingDocumentContext context = invoice.getProviderName() != null ? invoice.documentContext() : null;
@@ -112,6 +122,22 @@ public class InvoiceEmissionTransactions {
             invoice.prepareForRetry();
             repository.save(invoice);
         });
+    }
+
+    /**
+     * Once the environment is known, a production invoice takes a unit of its plan's yearly quota. With the quota
+     * used up it is not sent: it stays ERROR without an automatic retry, and a manual retry can emit it later.
+     */
+    private ReserveOutcome takeQuota(ElectronicInvoice invoice, LocalDateTime now) {
+        if (documentQuota == null) {
+            return ReserveOutcome.RESERVED;
+        }
+        DocumentQuotaService.Decision decision = documentQuota.tryConsume(invoice, now);
+        if (decision.allowed()) {
+            return ReserveOutcome.RESERVED;
+        }
+        invoice.blockByQuota(decision.message());
+        return ReserveOutcome.QUOTA_EXCEEDED;
     }
 
     /** La factura que se va a emitir toma el entorno actual de su local, si aún no tiene uno. */

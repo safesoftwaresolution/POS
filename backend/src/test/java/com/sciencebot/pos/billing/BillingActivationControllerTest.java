@@ -5,6 +5,8 @@ import com.sciencebot.pos.billing.dto.BillingActivationStatus;
 import com.sciencebot.pos.billing.dto.BillingActivationSummaryDto;
 import com.sciencebot.pos.billing.dto.BillingEnvironment;
 import com.sciencebot.pos.billing.internal.controllers.BillingActivationController;
+import com.sciencebot.pos.billing.dto.DocumentQuotaDto;
+import com.sciencebot.pos.billing.internal.services.DocumentQuotaService;
 import com.sciencebot.pos.billing.internal.services.StoreBillingConfigService;
 import com.sciencebot.pos.config.tenant.TenantContext;
 import org.junit.jupiter.api.AfterEach;
@@ -29,12 +31,15 @@ class BillingActivationControllerTest {
     @Mock
     private Authentication authentication;
 
+    @Mock
+    private DocumentQuotaService documentQuota;
+
     private BillingActivationController controller;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new BillingActivationController(service);
+        controller = new BillingActivationController(service, documentQuota);
     }
 
     @AfterEach
@@ -65,6 +70,55 @@ class BillingActivationControllerTest {
 
         assertTrue(summary.active());
         assertEquals(BillingEnvironment.SANDBOX, summary.environment());
+        assertFalse(summary.documentQuotaExhausted(), "sandbox invoices are not limited by the plan");
+        assertNull(summary.documentsRemaining());
+        verifyNoInteractions(documentQuota);
+    }
+
+    @Test
+    void getSummary_InProductionSaysWhenThePlanUsedUpItsDocuments() {
+        TenantContext.setStoreId(STORE);
+        when(service.get(STORE)).thenReturn(dtoIn(BillingActivationStatus.ACTIVE, BillingEnvironment.PRODUCTION));
+        when(documentQuota.status(STORE)).thenReturn(quota(300, 0));
+
+        BillingActivationSummaryDto summary = controller.getSummary().getBody();
+
+        assertTrue(summary.active());
+        assertTrue(summary.documentQuotaExhausted());
+        assertEquals(0, summary.documentsRemaining());
+    }
+
+    @Test
+    void getSummary_InProductionWithDocumentsLeftSaysHowMany() {
+        TenantContext.setStoreId(STORE);
+        when(service.get(STORE)).thenReturn(dtoIn(BillingActivationStatus.ACTIVE, BillingEnvironment.PRODUCTION));
+        when(documentQuota.status(STORE)).thenReturn(quota(300, 12));
+
+        BillingActivationSummaryDto summary = controller.getSummary().getBody();
+
+        assertFalse(summary.documentQuotaExhausted());
+        assertEquals(12, summary.documentsRemaining());
+    }
+
+    @Test
+    void getSummary_AnInactiveStoreDoesNotReadTheQuota() {
+        TenantContext.setStoreId(STORE);
+        when(service.get(STORE)).thenReturn(dtoIn(BillingActivationStatus.IN_SETUP, BillingEnvironment.PRODUCTION));
+
+        BillingActivationSummaryDto summary = controller.getSummary().getBody();
+
+        assertFalse(summary.active());
+        assertFalse(summary.documentQuotaExhausted());
+        verifyNoInteractions(documentQuota);
+    }
+
+    private static BillingActivationDto dtoIn(BillingActivationStatus status, BillingEnvironment environment) {
+        return new BillingActivationDto(STORE, status, null, environment, false, false, null, null, false, false, null);
+    }
+
+    private static DocumentQuotaDto quota(int included, int remaining) {
+        return new DocumentQuotaDto(STORE, "STANDARD", true, false, included, 0, included - remaining, remaining,
+                null, null, java.util.List.of());
     }
 
     @Test

@@ -80,4 +80,14 @@ public interface ElectronicInvoiceRepository extends JpaRepository<ElectronicInv
                                             @Param("leaseCutoff") LocalDateTime leaseCutoff,
                                             @Param("maxAttempts") int maxAttempts,
                                             Pageable pageable);
+
+    /**
+     * Production invoices of the given stores that took a unit of the yearly quota inside [from, to). A rejected
+     * invoice gives its unit back. Store ids are the selling stores, so a pool counts every store of its business.
+     */
+    @Query(value = "SELECT COUNT(*) FROM electronic_invoices e WHERE e.store_id IN (:storeIds) "
+            + "AND e.environment = 'PRODUCTION' AND e.status <> 'REJECTED' "
+            + "AND e.quota_counted_at >= :from AND e.quota_counted_at < :to", nativeQuery = true)
+    long countQuotaUsage(@Param("storeIds") java.util.Collection<Long> storeIds,
+                         @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

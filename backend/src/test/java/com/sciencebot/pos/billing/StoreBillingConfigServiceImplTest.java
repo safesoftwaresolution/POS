@@ -30,6 +30,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class StoreBillingConfigServiceImplTest {
@@ -152,6 +153,21 @@ class StoreBillingConfigServiceImplTest {
 
         BillingActivationDto reactivated = service.transition(STORE, BillingActivationStatus.ACTIVE, null, "sa");
         assertNull(reactivated.statusReason(), "el motivo se borra al salir de SUSPENDED");
+    }
+
+    @Test
+    void activatingStartsTheYearlyDocumentQuotaAndOtherTransitionsDoNot() {
+        var documentQuota = mock(com.sciencebot.pos.billing.internal.services.DocumentQuotaService.class);
+        service.setDocumentQuota(documentQuota);
+        loadCompanyId(BillingEnvironment.SANDBOX);
+        service.transition(STORE, BillingActivationStatus.IN_SETUP, null, "admin");
+        verifyNoInteractions(documentQuota);
+
+        service.transition(STORE, BillingActivationStatus.ACTIVE, null, "sa");
+        verify(documentQuota).startQuotaYear(eq(STORE), any());
+
+        service.transition(STORE, BillingActivationStatus.SUSPENDED, "Mora", "sa");
+        verifyNoMoreInteractions(documentQuota);
     }
 
     @Test

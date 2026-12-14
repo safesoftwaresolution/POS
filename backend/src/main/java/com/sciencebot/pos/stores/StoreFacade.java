@@ -63,8 +63,8 @@ public interface StoreFacade {
     StoreDto changePlan(Long storeId, String planCode);
     /**
      * Reemplaza todo el contenido editable de un plan (SUPER_ADMIN): nombre, usuarios, precios, documentos, facturación
-     * y paquetes; null limpia el precio o los documentos y una lista vacía quita los paquetes. Solo catálogo: no cuenta
-     * ni bloquea documentos electrónicos. Se registra en el log, no en auditoría.
+     * y paquetes; null limpia el precio o los documentos y una lista vacía quita los paquetes. Los documentos y la
+     * facturación fijan el cupo anual de facturas (RN-BILL-022). Se registra en el log, no en auditoría.
      */
     PlanDto updatePlan(String planCode, UpdatePlanCommand command);
     /** Catálogo de planes y plan actual del local en contexto (TenantContext). Lanza EntityNotFoundException si no hay local. */

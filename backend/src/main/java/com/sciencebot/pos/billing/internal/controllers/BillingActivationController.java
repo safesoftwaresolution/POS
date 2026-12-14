@@ -2,7 +2,10 @@ package com.sciencebot.pos.billing.internal.controllers;
 
 import com.sciencebot.pos.billing.dto.BillingActivationDto;
 import com.sciencebot.pos.billing.dto.BillingActivationSummaryDto;
+import com.sciencebot.pos.billing.dto.BillingActivationStatus;
+import com.sciencebot.pos.billing.dto.BillingEnvironment;
 import com.sciencebot.pos.billing.internal.controllers.doc.BillingActivationApiDoc;
+import com.sciencebot.pos.billing.internal.services.DocumentQuotaService;
 import com.sciencebot.pos.billing.internal.services.StoreBillingConfigService;
 import com.sciencebot.pos.config.tenant.TenantContext;
 import org.springframework.http.ResponseEntity;
@@ -20,9 +23,11 @@ import org.springframework.web.bind.annotation.*;
 public class BillingActivationController implements BillingActivationApiDoc {
 
     private final StoreBillingConfigService service;
+    private final DocumentQuotaService documentQuota;
 
-    public BillingActivationController(StoreBillingConfigService service) {
+    public BillingActivationController(StoreBillingConfigService service, DocumentQuotaService documentQuota) {
         this.service = service;
+        this.documentQuota = documentQuota;
     }
 
     @Override
@@ -36,7 +41,13 @@ public class BillingActivationController implements BillingActivationApiDoc {
     @GetMapping("/summary")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR', 'SELLER')")
     public ResponseEntity<BillingActivationSummaryDto> getSummary() {
-        return ResponseEntity.ok(BillingActivationSummaryDto.of(service.get(requireStoreId())));
+        Long storeId = requireStoreId();
+        BillingActivationDto activation = service.get(storeId);
+        // The plan's yearly quota only limits real invoices: it is read only for an active store in PRODUCTION.
+        boolean limited = activation.status() == BillingActivationStatus.ACTIVE
+                && activation.environment() == BillingEnvironment.PRODUCTION;
+        return ResponseEntity.ok(BillingActivationSummaryDto.of(activation,
+                limited ? documentQuota.status(storeId) : null));
     }
 
     @Override

@@ -32,11 +32,11 @@ public class PlanEntity {
     @Column(name = "yearly_price", precision = 12, scale = 2)
     private BigDecimal yearlyPrice;
 
-    /** Documentos electrónicos incluidos por año; null = sin cupo definido. Solo catálogo: no limita la facturación. */
+    /** Documentos electrónicos incluidos por año; null = sin límite si el plan incluye facturación (RN-BILL-022). */
     @Column(name = "included_documents_per_year")
     private Integer includedDocumentsPerYear;
 
-    /** Si el plan incluye facturación electrónica. Solo catálogo: no habilita ni bloquea la emisión. */
+    /** Si el plan incluye facturación electrónica; sin ella el cupo anual es 0 documentos (RN-BILL-022). */
     // The default mirrors V51, so the Hibernate-built test schema accepts the same raw INSERTs as the migrated one.
     @ColumnDefault("false")
     @Column(name = "billing_included", nullable = false)

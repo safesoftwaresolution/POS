@@ -84,7 +84,9 @@ erDiagram
 | legal | `legal_documents` | V3 | `slug` único |
 | support | `support_tickets` | V3 | `ticket_number` único |
 | notifications | `notifications` | V11 | Por local; `read` |
-| billing | `electronic_invoices` | V2, V5, V13 (`store_id`), V38 (`provider_document_id`), V39 (`attempts`, `processing_started_at`, `next_retry_at`), V42 (`environment`) | Una por venta; `provider_document_id` también en las notas; V39: reserva (lease) de la emisión y reintento automático; V42: entorno con el que se emitió (nullable) |
+| billing | `electronic_invoices` | V2, V5, V13 (`store_id`), V38 (`provider_document_id`), V39 (`attempts`, `processing_started_at`, `next_retry_at`), V42 (`environment`), V75 (`quota_counted_at`) | Una por venta; `provider_document_id` también en las notas; V39: reserva (lease) de la emisión y reintento automático; V42: entorno con el que se emitió (nullable); V75: cuándo la factura empezó a contar en el cupo anual del plan (null = no cuenta) |
+| billing | `billing_document_quota` | V75 | PK = `plan_store_id` (FK a `stores`, el local del plan); `period_anchor` = primera activación de la facturación, el año del cupo se renueva cada 12 meses desde ahí (RN-BILL-022) |
+| billing | `billing_document_quota_grants` | V75 | Documentos extra por año del cupo (`period_start`), con `reason` y `granted_by`; `CHECK (documents > 0)`; solo inserciones |
 | billing | `store_billing_config` | V14, V38 (`*_company_id`), V41 (se borran las credenciales Factus), V42 (sin CHECK de `status`) | PK = `store_id`; sin secretos |
 | billing | `billing_company_profile` | V42 | Datos fiscales del local (RUT) para su empresa en el proveedor; PK = `store_id` |
 | billing | `numbering_range_audit` | V15, V17 | Bitácora de rangos |
@@ -274,6 +276,7 @@ Clave del archivo en el almacenamiento privado. `document_url` pasa a ser opcion
 | IDX_sale_items_service | sale_items(service_id) | V29 |
 | IDX_combos_store, IDX_combo_items_combo | combos(store_id), combo_items(combo_id) | V70 |
 | IDX_sale_items_combo, IDX_sale_item_components_item / _product | sale_items(combo_id), sale_item_components(sale_item_id), sale_item_components(product_id) | V71 |
+| IDX_electronic_invoices_quota, IDX_billing_document_quota_grants_period | electronic_invoices(store_id, quota_counted_at), billing_document_quota_grants(plan_store_id, period_start) | V75 |
 
 Búsquedas por `barcode`, `internal_code` e `identification` se resuelven con las restricciones `UNIQUE` por local (V9), no con índices `IDX_` aparte.
 
@@ -290,7 +293,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V75`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V76`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.

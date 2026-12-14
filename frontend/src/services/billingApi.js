@@ -6,9 +6,17 @@ export async function getBillingActivationStatusApi() {
   return await fetchApi('/billing/activation/status');
 }
 
-/** Para el POS (cualquier rol): `{ active, environment }`. En SANDBOX las facturas son de prueba. */
+/**
+ * Para el POS (cualquier rol): `{ active, environment, documentQuotaExhausted, documentsRemaining }`. En SANDBOX las
+ * facturas son de prueba; el cupo del plan solo limita las de producción (`documentsRemaining` null = sin límite).
+ */
 export async function getBillingSummaryApi() {
   return await fetchApi('/billing/activation/summary');
+}
+
+/** Cupo anual de facturas electrónicas del plan (ADMINISTRATOR, SUPERVISOR): incluidos, extra, usados y restantes. */
+export async function getDocumentQuotaApi() {
+  return await fetchApi('/billing/document-quota');
 }
 
 export async function requestBillingActivationApi() {

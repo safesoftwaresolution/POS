@@ -44,6 +44,7 @@ import { comboShortage, stockOf, stockShortages, unitsInCart } from '../utils/st
 import { COMBOS_CATEGORY, catalogEntries, comboCatalogItem, findByCode, withComboStock } from '../utils/posCatalog';
 import reuseUnchanged from '../utils/reuseUnchanged';
 import applyStockEvent from '../utils/applyStockEvent';
+import { canIssueElectronicInvoice } from '../utils/documentQuota';
 import useStockStream from '../hooks/useStockStream';
 import { getVoiceAvailabilityApi } from '../services/voiceSalesApi';
 
@@ -113,7 +114,8 @@ export default function POSBento() {
     [],
     { initial: null },
   );
-  const dianAvailable = Boolean(billing?.active);
+  // Active invoicing alone is not enough: when the plan used up its yearly documents, no electronic invoice is sent.
+  const dianAvailable = canIssueElectronicInvoice(billing);
   const loading = productsLoading || customersLoading || catalogLoading;
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('CASH');

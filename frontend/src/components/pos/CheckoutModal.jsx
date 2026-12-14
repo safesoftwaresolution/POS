@@ -44,6 +44,7 @@ import { Link } from 'react-router-dom';
 import CreditPanel from './CreditPanel';
 import { getCreditAccountApi } from '../../services/creditApi';
 import { creditBlockReason, isGeneralCustomer } from '../../utils/credit';
+import { documentsRemainingLabel } from '../../utils/documentQuota';
 
 const money = (value) => `$${Number(value || 0).toLocaleString('es-CO')}`;
 
@@ -152,6 +153,8 @@ export default function CheckoutModal({
             {/* Factura electrónica DIAN: solo se ofrece si el local puede facturar ahora */}
             {!billing?.active ? (
               <DianUnavailableNote />
+            ) : billing.documentQuotaExhausted ? (
+              <DianUnavailableNote quotaExhausted />
             ) : (
             <div className={`p-4 rounded-2xl border transition-colors ${
               issueDian
@@ -177,6 +180,9 @@ export default function CheckoutModal({
                         ? 'Factura de prueba: no tiene validez ante la DIAN.'
                         : 'Se envía a la DIAN a través de Alegra, nuestro proveedor autorizado (incluye CUFE, QR y XML)'}
                     </p>
+                    {documentsRemainingLabel(billing) && (
+                      <p className="text-[11px] font-semibold text-ink-muted">{documentsRemainingLabel(billing)}</p>
+                    )}
                   </div>
                 </div>
 
@@ -394,9 +400,33 @@ export default function CheckoutModal({
   );
 }
 
-/** El local aún no factura electrónicamente: se dice por qué y, al administrador, dónde activarla. */
-function DianUnavailableNote() {
+/**
+ * The store cannot issue an electronic invoice now: either its invoicing is not active (the administrator learns where
+ * to turn it on) or its plan used up the year's documents (the administrator learns where to see the quota).
+ */
+function DianUnavailableNote({ quotaExhausted = false }) {
   const { isAdmin } = usePermissions();
+  if (quotaExhausted) {
+    return (
+      <div className="p-4 rounded-2xl border bg-gray-50 dark:bg-white/5 border-line flex items-start gap-3">
+        <div className="w-9 h-9 rounded-xl bg-solid text-ink-muted flex items-center justify-center shrink-0">
+          <FileText className="w-4 h-4" />
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <span className="text-xs font-extrabold text-ink block">Se agotaron las facturas electrónicas del plan</span>
+          <p className="text-[11px] text-ink-soft">
+            El plan ya usó sus documentos de este año. La venta se registra con su comprobante normal.
+            {isAdmin && (
+              <>
+                {' '}
+                <Link to="/plan" className="font-extrabold text-brand hover:underline">Ver mi plan</Link>
+              </>
+            )}
+          </p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="p-4 rounded-2xl border bg-gray-50 dark:bg-white/5 border-line flex items-start gap-3">
       <div className="w-9 h-9 rounded-xl bg-solid text-ink-muted flex items-center justify-center shrink-0">

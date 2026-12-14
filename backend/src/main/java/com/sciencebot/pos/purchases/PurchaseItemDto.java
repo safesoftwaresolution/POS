@@ -22,8 +22,15 @@ public record PurchaseItemDto(
         @Schema(description = "Nombre de la presentación comprada", example = "Paquete x20", nullable = true)
         String presentationName,
         @Schema(description = "Unidades sueltas que entraron al stock (quantity × unidades de la presentación)", example = "60")
-        int units
+        int units,
+        @Schema(description = "Se compró por peso: quantity y units son gramos y unitCost es el costo por kilo", example = "false")
+        boolean soldByWeight
 ) {
+    public PurchaseItemDto(Long id, Long productId, String productName, int quantity, BigDecimal unitCost, BigDecimal subtotal,
+                           Long presentationId, String presentationName, int units) {
+        this(id, productId, productName, quantity, unitCost, subtotal, presentationId, presentationName, units, false);
+    }
+
     public PurchaseItemDto(Long id, Long productId, String productName, int quantity, BigDecimal unitCost, BigDecimal subtotal) {
         this(id, productId, productName, quantity, unitCost, subtotal, null, null, quantity);
     }

@@ -231,9 +231,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleGeneralException(Exception ex) {
+        // The exception text can carry SQL and table names: it goes to the log, never to the client.
+        String errorCode = java.util.UUID.randomUUID().toString().substring(0, 8);
+        log.error("Unhandled error [{}]", errorCode, ex);
         Map<String, String> response = new HashMap<>();
         response.put("error", "Internal Server Error");
-        response.put("message", "Ocurrió un error interno en el servidor: " + ex.getMessage());
+        response.put("message", "Ocurrió un error interno en el servidor. Si persiste, reporta el código " + errorCode + ".");
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
 }

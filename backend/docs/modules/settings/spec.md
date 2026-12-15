@@ -38,6 +38,9 @@
 ### RN-SET-004 — Logo del Negocio
 - `POST /api/v1/settings/logo` (alias `/company/logo` y `/companies/logo`, solo `ADMINISTRATOR`): PNG/JPG de hasta 200 KB y 300×300 px. Se sube a `storage` (carpeta `imagenes-logos/tienda-N`) y se guarda en `settings.logo_url`. Antes también se sincronizaba con Factus; ese paso se retiró junto con el proveedor y la respuesta ya no trae `factusSynced`.
 
+### RN-SET-005 — Pie del Tiquete
+- `settings.ticket_footer` (`V76`, hasta 600 caracteres, varias líneas) es el texto que el tiquete imprime al final (p. ej. la leyenda legal). Se edita con `PUT /api/v1/settings` (`ticketFooter`, solo `ADMINISTRATOR`); vacío se guarda como `NULL`. Lo lee cualquier usuario del local en `GET /settings/branding` y el frontend (`utils/printTicket.js`) lo imprime escapado; si es nulo, imprime «¡Gracias por su compra!».
+
 ## API Endpoints
 
 ### GET /api/v1/settings
@@ -71,6 +74,7 @@
 | tax_id | VARCHAR(50) | NULLABLE |
 | email | VARCHAR(100) | NULLABLE |
 | logo_url | VARCHAR(255) | NULLABLE |
+| ticket_footer | VARCHAR(600) | NULLABLE (texto al pie del tiquete) |
 | updated_at | TIMESTAMP | NOT NULL |
 
 ## Permisos

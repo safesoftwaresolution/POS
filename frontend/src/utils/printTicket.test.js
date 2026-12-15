@@ -124,3 +124,15 @@ describe('voided sales', () => {
     expect(html).not.toContain('ANULADA');
   });
 });
+
+describe('ticket footer', () => {
+  it('prints the default thanks when the store has no footer', () => {
+    expect(buildTicketHtml(SALE, {})).toContain('¡Gracias por su compra!');
+  });
+
+  it('replaces the thanks with the store footer, escaped', () => {
+    const html = buildTicketHtml(SALE, { ticketFooter: 'Esta factura cumple <b>Ley 1231</b>\nAtendido por' });
+    expect(html).toContain('Esta factura cumple &lt;b&gt;Ley 1231&lt;/b&gt;\nAtendido por');
+    expect(html).not.toContain('¡Gracias por su compra!');
+  });
+});

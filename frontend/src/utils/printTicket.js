@@ -46,6 +46,7 @@ td{padding:1.5px 0;vertical-align:top}
 .sec{font-weight:bold;text-align:center;margin:2px 0 4px}
 .item td:first-child{font-weight:bold}
 .thanks{text-align:center;margin-top:8px}
+.legal{text-align:justify;font-size:10px;line-height:1.25;white-space:pre-wrap;margin-top:4px}
 hr{border:0;border-top:1px dashed #000;margin:6px 0}`;
 
 /** Arma el HTML del tiquete. `store` es la identidad del local ({ businessName, taxId, address, phone, logoUrl }); las líneas sin dato se omiten. */
@@ -74,13 +75,18 @@ export function buildTicketHtml(sale, store) {
     sale.seller && row('Vendedor', escapeHtml(sale.seller)),
     row('Cliente', escapeHtml(sale.customerName)),
   ].filter(Boolean).join('');
+  // Pie configurable del local (p. ej. leyenda legal); sin él, el agradecimiento de siempre.
+  const footerText = String(store?.ticketFooter ?? '').trim();
+  const footer = footerText
+    ? `<div class="legal">${escapeHtml(footerText)}</div>`
+    : '<div class="thanks">¡Gracias por su compra!</div>';
   return `<!doctype html><html><head><meta charset="utf-8"><title>Tiquete ${escapeHtml(sale.number)}</title>
 <style>${TICKET_CSS}</style></head>
 <body>${header}<hr>${sale.voided ? '<h2>*** VENTA ANULADA ***</h2>' : ''}<h2>Tiquete de venta</h2><table>${info}</table><hr>
 <div class="sec">DETALLE</div><table>${items}</table><hr>
 <table>${subtotal}${row('TOTAL', money(sale.total), 'total')}</table><hr>
 <div class="sec">FORMA DE PAGO</div><table>${payments}${received}${change}${credit}</table>
-<hr><div class="thanks">¡Gracias por su compra!</div>
+<hr>${footer}
 </body></html>`;
 }
 

@@ -18,7 +18,8 @@ public class SettingsMapper {
                 setting.getPhone(),
                 setting.getTaxId(),
                 setting.getEmail(),
-                setting.getLogoUrl()
+                setting.getLogoUrl(),
+                setting.getTicketFooter()
         );
     }
 }

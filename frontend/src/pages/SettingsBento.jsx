@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import useLoad from '../hooks/useLoad';
-import { Save, Store, Key, AlertCircle, ImagePlus, Mail, Phone, MapPin, Hash, Globe, IdCard } from 'lucide-react';
+import { Save, Store, Key, AlertCircle, ImagePlus, Mail, Phone, MapPin, Hash, Globe, IdCard, FileText } from 'lucide-react';
 import { getSettingsApi, updateSettingsApi, uploadCompanyLogoApi } from '../services/settingsApi';
 import { getOwnStoreApi, updateOwnStoreApi } from '../services/storesApi';
 import usePermissions from '../hooks/usePermissions';
@@ -10,7 +10,7 @@ import PosPreferenceCard from '../components/settings/PosPreferenceCard';
 import PosImagesCard from '../components/settings/PosImagesCard';
 import PosDiscountCard from '../components/settings/PosDiscountCard';
 
-const EMPTY_CONFIG = { businessName: '', taxId: '', address: '', phone: '', email: '', logoUrl: '' };
+const EMPTY_CONFIG = { businessName: '', taxId: '', address: '', phone: '', email: '', logoUrl: '', ticketFooter: '' };
 const EMPTY_STORE_FORM = { name: '', phone: '', website: '', address: '', taxId: '' };
 
 const STORE_STATUS_LABELS = {
@@ -72,6 +72,7 @@ export default function SettingsBento() {
         phone: loaded.settings.phone || '',
         email: loaded.settings.email || '',
         logoUrl: loaded.settings.logoUrl || '',
+        ticketFooter: loaded.settings.ticketFooter || '',
       }
     : EMPTY_CONFIG;
   const loadedStoreForm = loaded.store
@@ -378,6 +379,29 @@ export default function SettingsBento() {
                   required
                 />
               </div>
+            </div>
+
+            {/* Pie del tiquete */}
+            <div className="bento-card p-6 space-y-3">
+              <h3 className="font-extrabold text-sm text-ink flex items-center gap-2">
+                <FileText className="w-4 h-4 text-brand" /> Pie del Tiquete
+              </h3>
+              <label htmlFor="ticket-footer" className="font-bold text-gray-700 dark:text-gray-300 block text-xs">
+                Mensaje al final del tiquete:
+              </label>
+              <textarea
+                id="ticket-footer"
+                rows={6}
+                maxLength={600}
+                value={config.ticketFooter}
+                onChange={e => setConfig({ ...config, ticketFooter: e.target.value })}
+                placeholder="¡Gracias por su compra!"
+                className="w-full p-2.5 bg-page border border-line rounded-2xl font-semibold text-xs text-ink focus:outline-none focus:border-ink dark:focus:border-brand"
+              />
+              <p className="text-[10px] text-ink-muted font-semibold">
+                Aquí puedes poner la leyenda legal de tu negocio, el vendedor o tu página web. Se imprime tal cual, con sus saltos de línea ({config.ticketFooter.length}/600).
+                Si lo dejas vacío, se imprime «¡Gracias por su compra!».
+              </p>
             </div>
 
             {/* Facturación electrónica: la empresa del local en el proveedor (company.id) la carga el SUPER_ADMIN

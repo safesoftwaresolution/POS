@@ -72,7 +72,6 @@ export function buildTicketHtml(sale, store) {
   const info = [
     row('Factura', `<b>${escapeHtml(sale.number)}</b>`),
     sale.createdAt && row('Fecha', escapeHtml(formatDateTimeFull(sale.createdAt))),
-    sale.seller && row('Vendedor', escapeHtml(sale.seller)),
     row('Cliente', escapeHtml(sale.customerName)),
   ].filter(Boolean).join('');
   const served = sale.seller ? `<div class="thanks">Atendido por: ${escapeHtml(sale.seller)}</div>` : '';

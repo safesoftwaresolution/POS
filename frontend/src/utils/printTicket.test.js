@@ -93,7 +93,7 @@ describe('printSaleTicket', () => {
         items: [{ name: 'Arroz', quantity: 2, unitPrice: 5000 }], payments: [{ label: 'Efectivo', amount: 9500 }] },
       { businessName: 'Tienda', address: 'Calle 1 # 2-3', phone: '3001112233' },
     );
-    for (const text of ['Calle 1 # 2-3', 'Tel: 3001112233', 'Vendedor', 'maria', 'Arroz', 'Subtotal', 'Descuento',
+    for (const text of ['Calle 1 # 2-3', 'Tel: 3001112233', 'Atendido por: maria', 'Arroz', 'Subtotal', 'Descuento',
       'Efectivo recibido', 'Cambio', 'FORMA DE PAGO']) {
       expect(html).toContain(text);
     }
@@ -108,7 +108,7 @@ describe('printSaleTicket', () => {
     expect(html).not.toContain('NIT');
     expect(html).not.toContain('Fecha');
     expect(html).toContain('FAC-1');
-    expect(html).not.toContain('Vendedor');
+    expect(html).not.toContain('Atendido por');
     expect(html).not.toContain('Tel:');
   });
 });

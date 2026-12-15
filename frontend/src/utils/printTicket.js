@@ -75,6 +75,7 @@ export function buildTicketHtml(sale, store) {
     sale.seller && row('Vendedor', escapeHtml(sale.seller)),
     row('Cliente', escapeHtml(sale.customerName)),
   ].filter(Boolean).join('');
+  const served = sale.seller ? `<div class="thanks">Atendido por: ${escapeHtml(sale.seller)}</div>` : '';
   // Pie configurable del local (p. ej. leyenda legal); sin él, el agradecimiento de siempre.
   const footerText = String(store?.ticketFooter ?? '').trim();
   const footer = footerText
@@ -86,7 +87,7 @@ export function buildTicketHtml(sale, store) {
 <div class="sec">DETALLE</div><table>${items}</table><hr>
 <table>${subtotal}${row('TOTAL', money(sale.total), 'total')}</table><hr>
 <div class="sec">FORMA DE PAGO</div><table>${payments}${received}${change}${credit}</table>
-<hr>${footer}
+<hr>${served}${footer}
 </body></html>`;
 }
 

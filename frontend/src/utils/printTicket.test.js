@@ -136,3 +136,15 @@ describe('ticket footer', () => {
     expect(html).not.toContain('¡Gracias por su compra!');
   });
 });
+
+describe('served by line', () => {
+  it('prints "Atendido por" with the seller above the footer', () => {
+    const html = buildTicketHtml({ ...SALE, seller: 'MARTIN <T>' }, { ticketFooter: 'Legal' });
+    expect(html).toContain('Atendido por: MARTIN &lt;T&gt;');
+    expect(html.indexOf('Atendido por')).toBeLessThan(html.indexOf('Legal'));
+  });
+
+  it('omits it when the sale has no seller', () => {
+    expect(buildTicketHtml(SALE, {})).not.toContain('Atendido por');
+  });
+});

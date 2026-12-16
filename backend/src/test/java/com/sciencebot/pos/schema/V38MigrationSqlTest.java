@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Corre toda la cadena Flyway (V1..V38): numeración local y company.id para el proveedor Alegra. */
 class V38MigrationSqlTest {
 
-    private static final String URL = "jdbc:h2:mem:v33_migration_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+    private static final String URL = "jdbc:h2:mem:v38_migration_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
 
     @Test
     void createsLocalNumberingTablesAndProviderColumns() throws Exception {

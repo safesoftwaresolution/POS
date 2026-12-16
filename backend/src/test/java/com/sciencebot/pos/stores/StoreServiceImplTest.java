@@ -1278,4 +1278,35 @@ class StoreServiceImplTest {
         assertEquals("SALES_RESET", captor.getValue().getNewStatus());
         assertEquals("Ventas reiniciadas: 3 eliminadas", captor.getValue().getReason());
     }
+
+    @Test
+    void resetCatalog_isRefusedWithWrongName_productionDocuments_orPhotoEvidence() {
+        storeToReset();
+        TenantContext.setStoreId(1L);
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetCatalog("Otra"));
+
+        when(storePurgeDao.countProductionDocuments(1L)).thenReturn(1L);
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetCatalog("Tienda 1"));
+
+        when(storePurgeDao.countProductionDocuments(1L)).thenReturn(0L);
+        when(storePurgeDao.countPurchaseInvoiceEvidence(1L)).thenReturn(1L);
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetCatalog("Tienda 1"));
+
+        verify(storePurgeDao, never()).resetCatalog(anyLong());
+    }
+
+    @Test
+    void resetCatalog_deletesTheStoreInContext_andLeavesAnAuditEntry() {
+        storeToReset();
+        TenantContext.setStoreId(1L);
+        when(storePurgeDao.countProducts(1L)).thenReturn(4L);
+
+        storeService.resetCatalog(" tienda 1 ");
+
+        verify(storePurgeDao).resetCatalog(1L);
+        var captor = org.mockito.ArgumentCaptor.forClass(
+                com.sciencebot.pos.stores.internal.entities.StoreStatusAuditEntity.class);
+        verify(statusAuditRepository).save(captor.capture());
+        assertEquals("CATALOG_RESET", captor.getValue().getNewStatus());
+    }
 }

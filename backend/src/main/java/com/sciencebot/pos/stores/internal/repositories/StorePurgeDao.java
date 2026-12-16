@@ -210,6 +210,30 @@ public class StorePurgeDao {
         delete("DELETE FROM cash_sessions WHERE store_id = :storeId", storeId);
     }
 
+    /**
+     * Deletes every product of the store with its inventory and all the history hanging from them: sales (see
+     * {@link #resetSales}), purchases, stock movements, lots, presentations and combos. Customers, suppliers,
+     * subcategories and configuration stay. Must run inside a transaction.
+     */
+    public void resetCatalog(Long storeId) {
+        resetSales(storeId);
+        delete("DELETE FROM inventory_movements WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM purchase_items WHERE purchase_id IN (SELECT id FROM purchases WHERE store_id = :storeId)", storeId);
+        delete("DELETE FROM purchases WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM purchase_line_aliases WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM combo_items WHERE combo_id IN (SELECT id FROM combos WHERE store_id = :storeId)", storeId);
+        delete("DELETE FROM combos WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_presentations WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM products WHERE store_id = :storeId", storeId);
+    }
+
+    /** Products of the store, active or not. */
+    public long countProducts(Long storeId) {
+        return jdbcClient.sql("SELECT COUNT(*) FROM products WHERE store_id = :storeId")
+                .param("storeId", storeId).query(Long.class).single();
+    }
+
     private void delete(String sql, Long storeId) {
         jdbcClient.sql(sql).param("storeId", storeId).update();
     }

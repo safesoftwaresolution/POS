@@ -53,6 +53,12 @@ public interface StoreFacade {
      * documentos electrónicos en producción.
      */
     void resetSales(Long id, String confirmName);
+    /**
+     * Borra todos los productos del local activo con su inventario y todo su historial (ventas, compras, movimientos,
+     * caja). Exige el nombre exacto del local y lo rechaza si hay documentos electrónicos en producción o compras con
+     * fotos de factura guardadas como auditoría.
+     */
+    void resetCatalog(String confirmName);
     /** Asigna un ADMINISTRATOR sin local a un local sin administrador activo (solo SUPER_ADMIN; auditado). */
     StoreDto assignOwner(Long storeId, Long userId);
     /** Historial de solo lectura de las asignaciones de usuarios a locales, de la más reciente a la más antigua. */

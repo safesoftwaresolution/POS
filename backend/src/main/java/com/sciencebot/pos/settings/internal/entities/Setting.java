@@ -39,6 +39,10 @@ public class Setting {
     @Column(name = "logo_url", length = 255)
     private String logoUrl;
 
+    /** Text printed at the bottom of the sale ticket (e.g. a legal notice); null keeps the default thank-you line. */
+    @Column(name = "ticket_footer", length = 600)
+    private String ticketFooter;
+
     @Column(name = "max_seller_discount_percent", nullable = false, precision = 5, scale = 2)
     @org.hibernate.annotations.ColumnDefault("0")
     private java.math.BigDecimal maxSellerDiscountPercent = java.math.BigDecimal.ZERO;

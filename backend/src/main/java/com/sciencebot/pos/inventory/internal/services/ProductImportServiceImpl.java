@@ -116,6 +116,15 @@ public class ProductImportServiceImpl implements ProductImportFacade {
         int unchanged = 0;
         int movements = 0;
         int lowStock = 0;
+        // Las fotos van antes de bloquear stock: copiarlas es lento. Si la transacción se revierte, las copias
+        // quedan huérfanas y las borra la limpieza nocturna.
+        int imagesMissing = 0;
+        for (RowPlan plan : analysis.plans) {
+            if (plan.imageSource != null && !productFacade.importImage(plan.imageSource)) {
+                plan.imageUrl = plan.existing != null ? plan.existing.imageUrl() : null;
+                imagesMissing++;
+            }
+        }
         // The rows come in spreadsheet order: lock the products they write in one order first.
         productFacade.lockStock(analysis.plans.stream()
                 .filter(plan -> ACTION_UPDATE.equals(plan.action))
@@ -130,7 +139,7 @@ public class ProductImportServiceImpl implements ProductImportFacade {
                     case ACTION_CREATE -> {
                         ProductDto product = productFacade.createProduct(new CreateProductCommand(
                                 plan.internalCode, plan.barcode, plan.name, plan.categoryId, subcategoryId,
-                                plan.purchasePrice, plan.salePrice, plan.minStock, 0, plan.description, null,
+                                plan.purchasePrice, plan.salePrice, plan.minStock, 0, plan.description, plan.imageUrl,
                                 plan.taxRate, plan.unspscCode));
                         if (plan.finalStock > 0) {
                             inventoryService.registerMovement(product.id(), "ENTRY", plan.finalStock, REASON_INITIAL_STOCK, false);
@@ -146,7 +155,7 @@ public class ProductImportServiceImpl implements ProductImportFacade {
                             productFacade.updateProduct(existing.id(), new UpdateProductCommand(
                                     plan.name, plan.description, plan.categoryId, subcategoryId,
                                     plan.purchasePrice, plan.salePrice, plan.barcode, plan.minStock,
-                                    existing.imageUrl(), plan.taxRate, plan.unspscCode));
+                                    plan.imageUrl, plan.taxRate, plan.unspscCode));
                         }
                         int delta = plan.finalStock - existing.quantityAvailable();
                         if (delta != 0) {
@@ -169,7 +178,7 @@ public class ProductImportServiceImpl implements ProductImportFacade {
             }
         }
         return new ProductImportResultDto(analysis.plans.size(), created, updated, unchanged, movements,
-                createdSubcategories.size(), lowStock);
+                createdSubcategories.size(), lowStock, imagesMissing);
     }
 
     // ---------------------------------------------------------------- validar
@@ -260,6 +269,7 @@ public class ProductImportServiceImpl implements ProductImportFacade {
         }
 
         resolveCategory(p, ctx, categoryText, subcategoryText);
+        resolveImage(p, p.read(ImportColumn.IMAGE_URL, c -> ProductImportRowParser.text(c, 500)));
 
         if (barcode != null) {
             List<Integer> sameBarcode = ctx.rowsByBarcode.get(barcode);
@@ -297,11 +307,27 @@ public class ProductImportServiceImpl implements ProductImportFacade {
                     || !Objects.equals(p.barcode, existing.barcode())
                     || p.minStock != existing.minStock()
                     || !Objects.equals(p.description, existing.description())
-                    || !Objects.equals(p.unspscCode, existing.unspscCode());
+                    || !Objects.equals(p.unspscCode, existing.unspscCode())
+                    || !Objects.equals(p.imageUrl, existing.imageUrl());
             boolean stockChanged = p.finalStock != existing.quantityAvailable();
             p.action = p.dataChanged || stockChanged ? ACTION_UPDATE : ACTION_UNCHANGED;
         }
         return p;
+    }
+
+    private void resolveImage(RowPlan p, String cellUrl) {
+        String current = p.existing != null ? p.existing.imageUrl() : null;
+        p.imageUrl = current;
+        if (cellUrl == null || cellUrl.equals(current)) {
+            return;
+        }
+        String target = productFacade.importedImageUrl(cellUrl).orElse(null);
+        if (target == null) {
+            p.warnings.add("La foto no es de este sistema y se ignorará.");
+        } else if (!target.equals(current)) {
+            p.imageUrl = target;
+            p.imageSource = cellUrl;
+        }
     }
 
     private void resolveCategory(RowPlan p, Context ctx, String categoryText, String subcategoryText) {
@@ -436,6 +462,9 @@ public class ProductImportServiceImpl implements ProductImportFacade {
         int finalStock;
         String description;
         String unspscCode;
+        String imageUrl;
+        /** URL del archivo cuya foto hay que dejar en el local, o null si la foto no cambia. */
+        String imageSource;
         boolean dataChanged;
 
         RowPlan(ImportRow row) {

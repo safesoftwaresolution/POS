@@ -228,6 +228,54 @@ class ElectronicInvoiceEmissionTest {
         assertNull(reservation.invoice().environment());
     }
 
+    @Test
+    void retryingARejectedInvoiceTakesAQuotaUnitAgainButRetryingAFailedOneKeepsItsUnit() {
+        ElectronicInvoice rejected = newInvoice();
+        rejected.assignEnvironmentIfMissing(BillingEnvironment.PRODUCTION);
+        assertTrue(rejected.needsQuota());
+        rejected.countAgainstQuota(NOW);
+        assertFalse(rejected.needsQuota());
+        rejected.markAsRejected("NIT inválido");
+        rejected.prepareForRetry();
+        assertNull(rejected.getQuotaCountedAt());
+        assertTrue(rejected.needsQuota(), "a rejected invoice gave its unit back");
+
+        ElectronicInvoice failed = newInvoice();
+        failed.assignEnvironmentIfMissing(BillingEnvironment.PRODUCTION);
+        failed.countAgainstQuota(NOW);
+        failed.markAsError("timeout");
+        failed.prepareForRetry();
+        assertEquals(NOW, failed.getQuotaCountedAt());
+        assertFalse(failed.needsQuota());
+    }
+
+    @Test
+    void onlyAProductionInvoiceNeverSentToTheProviderNeedsQuota() {
+        ElectronicInvoice sandbox = newInvoice();
+        sandbox.assignEnvironmentIfMissing(BillingEnvironment.SANDBOX);
+        assertFalse(sandbox.needsQuota());
+        assertFalse(newInvoice().needsQuota(), "without a known environment it is not a production invoice");
+
+        ElectronicInvoice sent = newInvoice();
+        sent.assignEnvironmentIfMissing(BillingEnvironment.PRODUCTION);
+        sent.trackProviderDocument("doc-1");
+        assertFalse(sent.needsQuota(), "a document the provider already has is reconciled, never charged again");
+    }
+
+    @Test
+    void aBlockedInvoiceIsAnErrorWithoutAnAutomaticRetry() {
+        ElectronicInvoice invoice = newInvoice();
+        invoice.reserveForEmission(NOW, LEASE);
+
+        invoice.blockByQuota("Se agotaron los documentos");
+
+        assertEquals(ElectronicInvoiceStatus.ERROR, invoice.getStatus());
+        assertEquals("Se agotaron los documentos", invoice.getErrorMessage());
+        assertNull(invoice.getNextRetryAt());
+        assertNull(invoice.getProcessingStartedAt());
+        assertTrue(invoice.canBeRetried(), "a manual retry stays possible");
+    }
+
     /** Repositorio simulado: devuelve {@code existing} al bloquear la fila o, si es null, la factura recién creada. */
     private static ElectronicInvoiceRepository invoicesWith(ElectronicInvoice existing) {
         ElectronicInvoiceRepository repository = mock(ElectronicInvoiceRepository.class);

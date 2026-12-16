@@ -66,6 +66,17 @@ public class StoreOnboardingController {
                 storeFacade.usesPos(storeId), store.name(), planStores.inheritsPlan(storeId)));
     }
 
+    @PostMapping("/me/reset-catalog")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Eliminar todos los productos de mi local", description = "Borra definitivamente productos, "
+            + "inventario, ventas, compras, combos y caja del local en contexto. Conserva clientes, proveedores, "
+            + "subcategorias y configuracion. Body {\"confirmName\": \"...\"}. 400 si el nombre no coincide, hay "
+            + "documentos DIAN en produccion o compras con fotos de factura.")
+    public ResponseEntity<Void> resetCatalog(@RequestBody(required = false) java.util.Map<String, String> body) {
+        storeFacade.resetCatalog(body == null ? null : body.get("confirmName"));
+        return ResponseEntity.noContent().build();
+    }
+
     @PatchMapping("/me/pos")
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     @Operation(summary = "Usar o no el punto de venta", description = "Muestra u oculta el punto de venta en el menu del local en contexto. Es solo una preferencia de pantalla.")

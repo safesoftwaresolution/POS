@@ -365,6 +365,16 @@ function ImportResult({ result }) {
           </span>
         </div>
       )}
+      {result.imagesMissing > 0 && (
+        <div className={WARNING_BOX}>
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>
+            {result.imagesMissing === 1
+              ? '1 foto ya no existe y el producto quedó sin traerla.'
+              : `${result.imagesMissing} fotos ya no existen y los productos quedaron sin traerlas.`}
+          </span>
+        </div>
+      )}
       {result.lowStockProducts > 0 && (
         <div className={WARNING_BOX}>
           <AlertCircle className="w-4 h-4 shrink-0" />

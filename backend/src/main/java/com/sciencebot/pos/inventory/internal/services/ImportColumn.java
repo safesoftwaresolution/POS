@@ -44,7 +44,11 @@ enum ImportColumn {
             List.of()),
     UNSPSC_CODE("Código UNSPSC", false, Kind.TEXT, 15,
             "Opcional. Código estándar para la factura electrónica DIAN.",
-            List.of("unspsc"));
+            List.of("unspsc")),
+    IMAGE_URL("Foto (URL)", false, Kind.TEXT, 45,
+            "Opcional. La trae la plantilla «con mis productos»: no la edites. Al subirla en otra sucursal la foto "
+                    + "se copia con el producto. Vacío = se conserva la actual.",
+            List.of("foto", "imagen", "url de la foto"));
 
     enum Kind { TEXT, DECIMAL, INTEGER }
 

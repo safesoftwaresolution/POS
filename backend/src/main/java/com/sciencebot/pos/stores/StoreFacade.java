@@ -53,6 +53,12 @@ public interface StoreFacade {
      * documentos electrónicos en producción.
      */
     void resetSales(Long id, String confirmName);
+    /**
+     * Borra todos los productos del local activo con su inventario y todo su historial (ventas, compras, movimientos,
+     * caja). Exige el nombre exacto del local y lo rechaza si hay documentos electrónicos en producción o compras con
+     * fotos de factura guardadas como auditoría.
+     */
+    void resetCatalog(String confirmName);
     /** Asigna un ADMINISTRATOR sin local a un local sin administrador activo (solo SUPER_ADMIN; auditado). */
     StoreDto assignOwner(Long storeId, Long userId);
     /** Historial de solo lectura de las asignaciones de usuarios a locales, de la más reciente a la más antigua. */
@@ -63,8 +69,8 @@ public interface StoreFacade {
     StoreDto changePlan(Long storeId, String planCode);
     /**
      * Reemplaza todo el contenido editable de un plan (SUPER_ADMIN): nombre, usuarios, precios, documentos, facturación
-     * y paquetes; null limpia el precio o los documentos y una lista vacía quita los paquetes. Solo catálogo: no cuenta
-     * ni bloquea documentos electrónicos. Se registra en el log, no en auditoría.
+     * y paquetes; null limpia el precio o los documentos y una lista vacía quita los paquetes. Los documentos y la
+     * facturación fijan el cupo anual de facturas (RN-BILL-022). Se registra en el log, no en auditoría.
      */
     PlanDto updatePlan(String planCode, UpdatePlanCommand command);
     /** Catálogo de planes y plan actual del local en contexto (TenantContext). Lanza EntityNotFoundException si no hay local. */

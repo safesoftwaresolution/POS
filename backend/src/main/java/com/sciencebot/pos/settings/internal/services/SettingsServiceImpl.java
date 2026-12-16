@@ -17,6 +17,7 @@ public class SettingsServiceImpl implements SettingsFacade {
     private static final String DEFAULT_BUSINESS_NAME = "Mi Negocio";
     private static final String DEFAULT_ADDRESS = "Por definir";
     private static final String DEFAULT_PHONE = "Por definir";
+    private static final int MAX_TICKET_FOOTER = 600;
 
     private final SettingsRepository settingsRepository;
     private final SettingsMapper settingsMapper;
@@ -78,6 +79,11 @@ public class SettingsServiceImpl implements SettingsFacade {
         setting.setTaxId(command.taxId() != null ? command.taxId().trim() : null);
         setting.setEmail(command.email() != null ? command.email().trim() : null);
         setting.setLogoUrl(command.logoUrl() != null ? command.logoUrl().trim() : null);
+        String footer = command.ticketFooter() == null ? "" : command.ticketFooter().strip();
+        if (footer.length() > MAX_TICKET_FOOTER) {
+            throw new IllegalArgumentException("El texto al pie del tiquete no puede pasar de " + MAX_TICKET_FOOTER + " caracteres");
+        }
+        setting.setTicketFooter(footer.isEmpty() ? null : footer);
 
         Setting saved = settingsRepository.save(setting);
         return settingsMapper.toDto(saved);

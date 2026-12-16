@@ -545,6 +545,33 @@ public class StoreServiceImpl implements StoreFacade {
         storePurgeDao.resetSales(id);
     }
 
+    @Override
+    @Transactional
+    public void resetCatalog(String confirmName) {
+        Long id = TenantContext.getStoreId();
+        if (id == null) {
+            throw new IllegalStateException("No hay un local activo en el contexto de la solicitud");
+        }
+        StoreEntity store = storeRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + id));
+        String storeName = store.getName() == null ? "" : store.getName().trim();
+        if (confirmName == null || !confirmName.trim().equalsIgnoreCase(storeName)) {
+            throw new IllegalArgumentException("Para eliminar todos los productos escribe el nombre exacto del local: "
+                    + store.getName());
+        }
+        if (storePurgeDao.countProductionDocuments(id) > 0) {
+            throw new IllegalArgumentException("El local tiene documentos electrónicos emitidos ante la DIAN en "
+                    + "producción, que deben conservarse. No se pueden eliminar sus productos.");
+        }
+        if (storePurgeDao.countPurchaseInvoiceEvidence(id) > 0) {
+            throw new IllegalArgumentException("El local tiene compras con fotos de factura guardadas como auditoría, "
+                    + "que deben conservarse. No se pueden eliminar sus productos.");
+        }
+        long products = storePurgeDao.countProducts(id);
+        recordStatusChange(store, store.getStatus(), "CATALOG_RESET", "Catálogo eliminado: " + products + " productos");
+        storePurgeDao.resetCatalog(id);
+    }
+
     private void deleteDocumentFiles(Long storeId, List<StorePurgeDao.DocumentFiles> files) {
         for (StorePurgeDao.DocumentFiles file : files) {
             if (file.key() != null) {

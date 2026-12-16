@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
@@ -176,6 +178,42 @@ public class StorageServiceImpl implements StorageFacade {
             throw new IllegalStateException("Error al listar archivos de Cloudflare R2: " + e.getMessage(), e);
         }
         return files;
+    }
+
+    @Override
+    public java.util.Optional<String> publicKeyOf(String publicUrl) {
+        if (publicUrl == null || !properties.hasPublicUrl()) {
+            return java.util.Optional.empty();
+        }
+        String base = properties.getPublicUrl().replaceAll("/+$", "") + "/";
+        String url = publicUrl.trim();
+        if (!url.startsWith(base) || url.contains("..")) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(url.substring(base.length()));
+    }
+
+    @Override
+    public String publicUrlOf(String key) {
+        return buildPublicUrl(key);
+    }
+
+    @Override
+    public boolean copyFile(String sourceKey, String targetKey) {
+        try {
+            if (sourceKey.equals(targetKey)) {
+                s3Client.headObject(HeadObjectRequest.builder()
+                        .bucket(properties.getBucketName()).key(sourceKey).build());
+            } else {
+                s3Client.copyObject(CopyObjectRequest.builder()
+                        .sourceBucket(properties.getBucketName()).sourceKey(sourceKey)
+                        .destinationBucket(properties.getBucketName()).destinationKey(targetKey)
+                        .build());
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private String getFileExtension(String filename) {

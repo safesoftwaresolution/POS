@@ -140,3 +140,8 @@ export async function changeProductStatusApi(id, active) {
 export async function deleteStorageFileApi(key) {
   return fetchApi(`/storage/files?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
 }
+
+// Borra TODOS los productos del local activo con su inventario e historial. Solo ADMINISTRATOR.
+export async function resetCatalogApi(confirmName) {
+  return await fetchApi('/stores/me/reset-catalog', { method: 'POST', body: JSON.stringify({ confirmName }) });
+}

@@ -19,6 +19,15 @@ public interface ProductFacade {
      */
     int generateMissingBarcodes();
     void deleteProduct(Long id);
+
+    /**
+     * URL que tendría en el local actual la foto de un Excel exportado. Vacío si la dirección no es una foto de
+     * producto de este sistema. No toca el almacenamiento.
+     */
+    java.util.Optional<String> importedImageUrl(String sourceUrl);
+
+    /** Deja la foto en la carpeta del local actual (ver {@link #importedImageUrl}); false si ya no existe. */
+    boolean importImage(String sourceUrl);
     Page<ProductDto> searchProducts(String search, Long categoryId, Boolean active, Pageable pageable);
 
     /** Presentaciones (paquete, unidad...) del producto; el stock sigue contándose en unidades base. */

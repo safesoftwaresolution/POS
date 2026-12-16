@@ -68,6 +68,51 @@ class StoreSalesResetTest {
         assertEquals(1L, new StorePurgeDao(jdbc).countProductionDocuments(STORE));
     }
 
+    @Test
+    void catalogResetRemovesProductsInventoryAndHistory_keepingCustomersSuppliersAndOtherStores() {
+        seedCatalog(STORE);
+        seedCatalog(OTHER);
+
+        new TransactionTemplate(new DataSourceTransactionManager(dataSource))
+                .executeWithoutResult(status -> new StorePurgeDao(jdbc).resetCatalog(STORE));
+
+        for (String table : new String[]{"products", "inventory_movements", "purchases", "purchase_line_aliases",
+                "product_presentations", "product_lots", "combos", "sales"}) {
+            assertEquals(0L, countByStore(table, STORE), table);
+            assertEquals(1L, countByStore(table, OTHER), table + " of the other store");
+        }
+        for (String table : new String[]{"purchase_items", "combo_items", "sale_items"}) {
+            assertEquals(1L, one("SELECT COUNT(*) FROM " + table), table + " keeps only the other store's row");
+        }
+        assertEquals(1L, countByStore("customers", STORE));
+        assertEquals(1L, countByStore("suppliers", STORE));
+    }
+
+    private void seedCatalog(long store) {
+        jdbc.sql("SET REFERENTIAL_INTEGRITY FALSE").update();
+        String s = String.valueOf(store);
+        String id = String.valueOf(store + 1);
+        run("INSERT INTO suppliers (id, store_id, company_name, tax_id, active, created_at, updated_at) VALUES ("
+                + id + "," + s + ",'P','" + s + "',TRUE,NOW(),NOW())");
+        run("INSERT INTO purchases (id, store_id, supplier_id, total_amount, user_id, created_at) VALUES ("
+                + id + "," + s + "," + id + ",1,1,NOW())");
+        run("INSERT INTO purchase_items (purchase_id, product_id, quantity, unit_cost, subtotal, units) VALUES ("
+                + id + "," + id + ",1,1,1,1)");
+        run("INSERT INTO inventory_movements (store_id, product_id, movement_type, quantity, previous_stock, new_stock, "
+                + "user_id, created_at) VALUES (" + s + "," + id + ",'ENTRY',1,0,1,1,NOW())");
+        run("INSERT INTO purchase_line_aliases (store_id, supplier_id, description_key, product_id, updated_at) VALUES ("
+                + s + "," + id + ",'x'," + id + ",NOW())");
+        run("INSERT INTO product_presentations (id, store_id, product_id, name, units_per_presentation, sale_price, "
+                + "created_at, updated_at) VALUES (" + id + "," + s + "," + id + ",'Pack',6,5,NOW(),NOW())");
+        run("INSERT INTO product_lots (store_id, product_id, quantity, expiration_date, received_at, created_at) VALUES ("
+                + s + "," + id + ",1,CURRENT_DATE,NOW(),NOW())");
+        run("INSERT INTO combos (id, store_id, name, sale_price, tax_rate, created_at, updated_at) VALUES ("
+                + id + "," + s + ",'Combo',5,0,NOW(),NOW())");
+        run("INSERT INTO combo_items (combo_id, product_id, presentation_id, quantity) VALUES ("
+                + id + "," + id + "," + id + ",1)");
+        jdbc.sql("SET REFERENTIAL_INTEGRITY TRUE").update();
+    }
+
     private long countByStore(String table, long storeId) {
         return one("SELECT COUNT(*) FROM " + table + " WHERE store_id = " + storeId);
     }

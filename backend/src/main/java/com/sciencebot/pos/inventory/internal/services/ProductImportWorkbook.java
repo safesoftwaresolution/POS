@@ -131,6 +131,7 @@ class ProductImportWorkbook {
         values.put(ImportColumn.MIN_STOCK, product.minStock());
         values.put(ImportColumn.DESCRIPTION, product.description());
         values.put(ImportColumn.UNSPSC_CODE, product.unspscCode());
+        values.put(ImportColumn.IMAGE_URL, product.imageUrl());
         for (int i = 0; i < COLUMNS.length; i++) {
             Object value = values.get(COLUMNS[i]);
             if (value == null) {

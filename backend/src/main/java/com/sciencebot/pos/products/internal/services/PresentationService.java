@@ -60,6 +60,10 @@ public class PresentationService {
     public PresentationDto create(Long productId, SavePresentationCommand command) {
         Long storeId = requireStoreId();
         Product product = requireOwnProduct(productId, storeId);
+        if (product.isSoldByWeight()) {
+            // Its stock counts grams: a pack would need a factor in grams (weighed-products.md, out of scope for now).
+            throw new IllegalArgumentException("Un producto por peso no puede tener presentaciones");
+        }
         if (presentationRepository.countByStoreIdAndProductIdAndActiveTrue(storeId, productId) >= MAX_ACTIVE_PER_PRODUCT) {
             throw new IllegalArgumentException("Un producto admite hasta " + MAX_ACTIVE_PER_PRODUCT + " presentaciones activas");
         }
@@ -98,6 +102,11 @@ public class PresentationService {
                 .sorted(java.util.Comparator.comparingInt(ProductPresentation::getUnitsPerPresentation))
                 .collect(java.util.stream.Collectors.groupingBy(ProductPresentation::getProductId,
                         java.util.stream.Collectors.mapping(mapper::toDto, java.util.stream.Collectors.toList())));
+    }
+
+    /** Whether the product has any presentation, active or not. */
+    public boolean anyFor(Long storeId, Long productId) {
+        return presentationRepository.existsByStoreIdAndProductId(storeId, productId);
     }
 
     /** Whether a barcode is already used by a presentation of the store (products check their own). */

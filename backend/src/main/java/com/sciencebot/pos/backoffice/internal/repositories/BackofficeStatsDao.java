@@ -3,6 +3,7 @@ package com.sciencebot.pos.backoffice.internal.repositories;
 import com.sciencebot.pos.backoffice.BackofficeStatsDto;
 import com.sciencebot.pos.backoffice.BackofficeStatsDto.CountItem;
 import com.sciencebot.pos.backoffice.BackofficeStatsDto.Kpis;
+import com.sciencebot.pos.backoffice.BackofficeStatsDto.Totals;
 import com.sciencebot.pos.backoffice.BackofficeStatsDto.DayPoint;
 import com.sciencebot.pos.backoffice.BackofficeStatsDto.TopStore;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -40,6 +41,7 @@ public class BackofficeStatsDao {
 
         return new BackofficeStatsDto(
                 kpis(startOfToday),
+                totals(),
                 countBy("SELECT status AS k, COUNT(*) AS c FROM stores GROUP BY status ORDER BY c DESC"),
                 countBy("SELECT p.name AS k, COUNT(*) AS c FROM stores s JOIN plans p ON p.code = s.plan_code "
                         + "GROUP BY p.name, p.sort_order ORDER BY p.sort_order"),
@@ -70,6 +72,23 @@ public class BackofficeStatsDao {
                       >= 1 + p.max_additional_users
                 """);
         return new Kpis(totalStores, activeStores, activeUsers, newStores, sales, salesAmount, storesWithSales, atLimit);
+    }
+
+    private Totals totals() {
+        long sales = scalar("SELECT COUNT(*) FROM sales WHERE voided_at IS NULL");
+        BigDecimal salesAmount = jdbcClient.sql("SELECT COALESCE(SUM(total_amount), 0) FROM sales WHERE voided_at IS NULL")
+                .query(BigDecimal.class).single();
+        // Una venta mixta reparte su importe entre sus pagos (sale_payments); el resto paga con un solo método.
+        BigDecimal cash = jdbcClient.sql("""
+                SELECT COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0)
+                FROM sales s LEFT JOIN sale_payments p ON p.sale_id = s.id
+                WHERE s.voided_at IS NULL AND COALESCE(p.payment_method, s.payment_method, 'CASH') = 'CASH'
+                """).query(BigDecimal.class).single();
+        return new Totals(sales, salesAmount, cash, salesAmount.subtract(cash),
+                scalar("SELECT COUNT(*) FROM products WHERE active = TRUE"),
+                scalar("SELECT COUNT(*) FROM customers WHERE active = TRUE"),
+                scalar("SELECT COUNT(*) FROM stores"),
+                scalar("SELECT COUNT(*) FROM users WHERE active = TRUE"));
     }
 
     private List<TopStore> topStoresBySales(LocalDateTime since) {

@@ -17,4 +17,6 @@ public interface ComboRepository extends JpaRepository<Combo, Long> {
 
     @EntityGraph(attributePaths = "items")
     Optional<Combo> findByIdAndStoreId(Long id, Long storeId);
+
+    boolean existsByStoreIdAndItems_ProductId(Long storeId, Long productId);
 }

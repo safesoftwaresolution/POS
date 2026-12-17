@@ -18,6 +18,8 @@
 ### RN-SUPP-001 (ref: suppliers/spec.md)
 - Solo se asocian compras a proveedores con estado Activo.
 
+**Productos por peso** (`../products/weighed-products.md`, RN-PESO-006): la línea de un producto por peso son gramos (1 g a 100 kg) al costo por kilo; el subtotal sale de `WeightPricing` y `purchase_price` queda por kilo. Guarda `sold_by_weight` y no admite presentación ("Un producto por peso no se compra por presentación").
+
 ## Requerimientos Funcionales
 
 ### RF-PUR-001 — Registrar Compra de Mercancía

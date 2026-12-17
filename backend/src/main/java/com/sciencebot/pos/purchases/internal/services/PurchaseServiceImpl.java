@@ -8,7 +8,9 @@ import com.sciencebot.pos.purchases.internal.repositories.PurchaseRepository;
 import com.sciencebot.pos.purchases.internal.mappers.PurchaseMapper;
 import com.sciencebot.pos.inventory.InventoryFacade;
 import com.sciencebot.pos.products.PresentationDto;
+import com.sciencebot.pos.products.ProductDto;
 import com.sciencebot.pos.products.ProductFacade;
+import com.sciencebot.pos.products.WeightPricing;
 import com.sciencebot.pos.suppliers.SupplierFacade;
 import com.sciencebot.pos.suppliers.SupplierDto;
 import com.sciencebot.pos.users.UserFacade;
@@ -122,9 +124,17 @@ public class PurchaseServiceImpl implements PurchaseFacade {
                 throw new IllegalArgumentException("El costo unitario de los productos no puede ser negativo");
             }
 
-            // Verify product exists
-            productFacade.getById(itemCommand.productId())
+            ProductDto product = productFacade.getById(itemCommand.productId())
                     .orElseThrow(() -> new EntityNotFoundException("Producto no encontrado con ID: " + itemCommand.productId()));
+            // Bought by weight: quantity is grams (1 g – 100 kg) and unitCost is the cost per kilo, which stays the
+            // product's purchase price (weighed-products.md, RN-PESO-006).
+            boolean weighed = product.soldByWeight();
+            if (weighed) {
+                if (itemCommand.presentationId() != null) {
+                    throw new IllegalArgumentException("Un producto por peso no se compra por presentación");
+                }
+                WeightPricing.requireValidWeight(itemCommand.quantity());
+            }
 
             // By presentation: quantity is in packs and unitCost is the cost of one pack; the stock takes loose units and
             // the product's purchase price stays per loose unit (RN-PRES-006).
@@ -153,7 +163,7 @@ public class PurchaseServiceImpl implements PurchaseFacade {
             inventoryFacade.registerMovement(itemCommand.productId(), "COMPRA", units, movementReason,
                     itemCommand.expirationDate(), itemCommand.lotCode());
 
-            BigDecimal subtotal = itemCommand.unitCost().multiply(BigDecimal.valueOf(itemCommand.quantity()));
+            BigDecimal subtotal = WeightPricing.amount(itemCommand.unitCost(), itemCommand.quantity(), weighed);
             total = total.add(subtotal);
 
             PurchaseItem purchaseItem = new PurchaseItem();
@@ -163,6 +173,7 @@ public class PurchaseServiceImpl implements PurchaseFacade {
             purchaseItem.setUnitCost(itemCommand.unitCost());
             purchaseItem.setSubtotal(subtotal);
             purchaseItem.setUnits(units);
+            purchaseItem.setSoldByWeight(weighed);
             if (presentation != null) {
                 purchaseItem.setPresentationId(presentation.id());
                 purchaseItem.setPresentationName(presentation.name());

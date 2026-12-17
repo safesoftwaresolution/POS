@@ -435,6 +435,26 @@ class InvoiceServiceImplTest {
     }
 
     /** No businesses module: every store invoices with its own company, as before. */
+    /** weighed-products.md, decision 5: until KGM is validated with the provider, a sale with weighed lines stays a ticket. */
+    @Test
+    void aSaleWithWeighedLinesIsNotInvoicedAndReservesNothing() {
+        ReflectionTestUtils.setField(invoiceService, "activeProviderName", "alegra");
+        com.sciencebot.pos.sales.SaleItemDto meat = new com.sciencebot.pos.sales.SaleItemDto(1L, 5L, "Carne molida", 1350,
+                new BigDecimal("28500"), new BigDecimal("38475"), BigDecimal.ZERO, BigDecimal.ZERO,
+                com.sciencebot.pos.sales.SaleItemType.PRODUCT, null, null, null, null, 1350, null, true);
+        SaleDto saleDto = new SaleDto(1L, "FACT-000001", null, "Cliente General", new BigDecimal("38475"),
+                new BigDecimal("38475"), BigDecimal.ZERO, "admin", List.of(meat), "CASH");
+
+        BillingNotEnabledException refused = assertThrows(BillingNotEnabledException.class,
+                () -> invoiceService.processElectronicInvoice(saleDto));
+
+        assertEquals("Las ventas con productos por peso todavía no se facturan electrónicamente: quedan como tiquete",
+                refused.getMessage());
+        verify(repository, never()).findBySaleIdForUpdate(any());
+        verify(repository, never()).save(any());
+        verify(customProvider, never()).emitInvoice(any());
+    }
+
     @SuppressWarnings("unchecked")
     private static com.sciencebot.pos.billing.internal.services.BillingSourceResolver ownSources() {
         return new com.sciencebot.pos.billing.internal.services.BillingSourceResolver(

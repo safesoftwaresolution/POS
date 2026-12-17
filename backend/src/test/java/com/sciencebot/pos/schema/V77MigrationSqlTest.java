@@ -12,14 +12,14 @@ import java.sql.Statement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** V76 adds products sold by weight: only new columns whose defaults leave every existing row sold by unit. */
-class V76MigrationSqlTest {
+/** V77 adds products sold by weight: only new columns whose defaults leave every existing row sold by unit. */
+class V77MigrationSqlTest {
 
-    private static final String URL = "jdbc:h2:mem:v76_migration_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+    private static final String URL = "jdbc:h2:mem:v77_migration_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
 
     @Test
     void addsTheWeightColumnsWithDefaultsThatKeepEveryRowSoldByUnit() throws Exception {
-        Flyway.configure().dataSource(URL, "sa", "").locations("classpath:db/migration").target("76").load().migrate();
+        Flyway.configure().dataSource(URL, "sa", "").locations("classpath:db/migration").target("77").load().migrate();
 
         try (Connection conn = DriverManager.getConnection(URL, "sa", "")) {
             for (String table : new String[] {"PRODUCTS", "SALE_ITEMS", "PURCHASE_ITEMS"}) {

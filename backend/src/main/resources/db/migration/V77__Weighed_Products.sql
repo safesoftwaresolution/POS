@@ -1,4 +1,4 @@
--- V76__Weighed_Products.sql
+-- V77__Weighed_Products.sql
 -- Products sold by weight (butcher shop, produce). For such a product the stock, the minimum stock and the quantity of
 -- its sale and purchase lines count whole GRAMS, and its sale and purchase prices are per KILO
 -- (backend/docs/modules/products/weighed-products.md). Only new columns with defaults that keep every existing row as it

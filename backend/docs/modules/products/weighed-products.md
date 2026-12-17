@@ -153,13 +153,13 @@ Toda cuenta **precio × cantidad** de un producto por peso lleva `÷ 1000`. Hay 
 - `CreateSaleItemCommand` y la línea de compra **no cambian de forma**. En un producto por peso, `quantity` se interpreta en gramos. *(Riesgo 2.)*
 - `GET`/`PUT /api/v1/settings` añade el bloque `scaleBarcode { enabled, prefix, pluDigits, valueType, valueDigits }`. Solo `ADMINISTRATOR` escribe; el POS lo lee.
 
-## Modelo de Datos (migración `V76`, o la siguiente libre al implementar: `V75` ya la usa `feat/document-quota`)
+## Modelo de Datos (migración `V77`; `V75` y `V76` ya las usan la cuota de documentos y el pie de tiquete)
 - `products`:
   - `sold_by_weight BOOLEAN NOT NULL DEFAULT FALSE`;
   - `scale_plu VARCHAR(6) NULL`, con índice único con nombre `(store_id, scale_plu)` (los nulos no chocan).
 - `sale_items`: `sold_by_weight BOOLEAN NOT NULL DEFAULT FALSE`.
 - `purchase_items`: `sold_by_weight BOOLEAN NOT NULL DEFAULT FALSE`.
-- `settings` (**no van en `V76`**: se agregan con P4, en la siguiente migración libre, cuando haya código que las use):
+- `settings` (**no van en `V77`**: se agregan con P4, en la siguiente migración libre, cuando haya código que las use):
   - `scale_barcode_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
   - `scale_barcode_prefix VARCHAR(2)`;
   - `scale_barcode_plu_digits INT`;
@@ -178,7 +178,7 @@ La migración es **aditiva**, con valores por defecto que dejan todo como hoy: *
 
 ## Fases propuestas
 - **P1 — Backend base**:
-  - `V76`, campos del producto y reglas de RN-PESO-001;
+  - `V77`, campos del producto y reglas de RN-PESO-001;
   - venta y devolución en gramos, con la cuenta única (RN-PESO-004);
   - auditoría y corrección de reportes;
   - bloqueos en voz, combos y presentaciones.

@@ -76,6 +76,42 @@ function Segment({ icon: Icon, tone, title, value, hint }) {
   );
 }
 
+function TotalCard({ title, value, hint }) {
+  return (
+    <div className="bento-card hover:transform-none p-4 sm:p-5 min-w-0 card-rise">
+      <span className="text-[10px] font-extrabold uppercase tracking-wider text-ink-muted">{title}</span>
+      <div className="text-2xl sm:text-3xl font-black text-ink tabular-nums mt-1 truncate">{value}</div>
+      <span className="text-[11px] font-bold text-ink-soft block truncate">{hint}</span>
+    </div>
+  );
+}
+
+/** Totales históricos de toda la plataforma; el importe se reparte entre efectivo y otros medios de pago. */
+function PlatformTotals({ totals }) {
+  const amount = Number(totals.salesAmount) || 0;
+  const cash = Number(totals.cashAmount) || 0;
+  const cashShare = amount > 0 ? Math.min(100, Math.max(0, (cash / amount) * 100)) : 0;
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-12 gap-4">
+      <div className="lg:col-span-2"><TotalCard title="Ventas" value={formatNumber(totals.sales)} hint="Facturas totales" /></div>
+      <div className="col-span-2 lg:col-span-4 bento-card hover:transform-none p-4 sm:p-5 min-w-0 card-rise">
+        <span className="text-[10px] font-extrabold uppercase tracking-wider text-ink-muted">Monto total vendido</span>
+        <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-1 truncate">{money(amount)}</div>
+        <div className="h-2 rounded-full bg-line overflow-hidden mt-2.5" role="img" aria-label={`Efectivo ${Math.round(cashShare)}% del monto`}>
+          <div className="h-full bg-brand rounded-full" style={{ width: `${cashShare}%` }} />
+        </div>
+        <div className="flex items-center justify-between gap-3 mt-2 text-[11px] font-bold text-ink-soft">
+          <span className="flex items-center gap-1.5 min-w-0"><span className="w-2 h-2 rounded-full bg-brand shrink-0" /><span className="truncate">Efectivo: {money(cash)}</span></span>
+          <span className="flex items-center gap-1.5 min-w-0"><span className="w-2 h-2 rounded-full bg-ink-muted shrink-0" /><span className="truncate">Otros: {money(totals.otherAmount)}</span></span>
+        </div>
+      </div>
+      <div className="lg:col-span-2"><TotalCard title="Productos" value={formatNumber(totals.products)} hint="En catálogos" /></div>
+      <div className="lg:col-span-2"><TotalCard title="Clientes" value={formatNumber(totals.customers)} hint="Registrados" /></div>
+      <div className="lg:col-span-2"><TotalCard title="Locales" value={formatNumber(totals.stores)} hint={`${formatNumber(totals.users)} usuarios activos`} /></div>
+    </div>
+  );
+}
+
 function MiniStat({ title, value, hint }) {
   return (
     <div className="p-3 sm:p-4 min-w-0">
@@ -102,6 +138,7 @@ export default function StatsBento() {
   if (loading) {
     body = (
       <div className="space-y-6">
+        <Skeleton className="h-28" />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <Skeleton className="lg:col-span-8 h-[28rem]" />
           <Skeleton className="lg:col-span-4 h-[28rem]" />
@@ -133,6 +170,8 @@ export default function StatsBento() {
 
     body = (
       <>
+        <PlatformTotals totals={stats.totals} />
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-8 bento-card hover:transform-none p-6 sm:p-7 card-rise">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">

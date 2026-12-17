@@ -103,6 +103,17 @@ class BackofficeStatsDaoTest {
     }
 
     @Test
+    void totals_coverAllTimeExcludingVoidedAndSplitCashFromOtherMethods() {
+        var t = stats.totals();
+        assertEquals(5, t.sales());                // todas las ventas sembradas, de cualquier fecha
+        assertEquals(0, new BigDecimal("225.00").compareTo(t.salesAmount()));
+        assertEquals(0, new BigDecimal("225.00").compareTo(t.cashAmount().add(t.otherAmount())));
+        assertEquals(3, t.stores());
+        assertEquals(2, t.users());
+        assertEquals(1, t.customers());
+    }
+
+    @Test
     void distributions_groupByStatusPlanRoleAndInvoiceStatus() {
         assertEquals(2, countOf(stats.storesByStatus(), "ACTIVE"));
         assertEquals(1, countOf(stats.storesByStatus(), "PENDING_VERIFICATION"));

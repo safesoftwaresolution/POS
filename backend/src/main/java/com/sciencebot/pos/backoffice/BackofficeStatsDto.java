@@ -6,6 +6,8 @@ import java.util.List;
 /** Panorama general de la plataforma para el SUPER_ADMIN: indicadores, distribuciones y series diarias. */
 public record BackofficeStatsDto(
     Kpis kpis,
+    /** Totales históricos de toda la plataforma (no solo de hoy). */
+    Totals totals,
     List<CountItem> storesByStatus,
     List<CountItem> storesByPlan,
     List<CountItem> usersByRole,
@@ -27,6 +29,18 @@ public record BackofficeStatsDto(
         BigDecimal salesAmountToday,
         long storesWithSalesToday,
         long storesAtUserLimit
+    ) {}
+
+    /** Ventas sin anular, de todos los locales y de todos los tiempos; {@code cashAmount + otherAmount = salesAmount}. */
+    public record Totals(
+        long sales,
+        BigDecimal salesAmount,
+        BigDecimal cashAmount,
+        BigDecimal otherAmount,
+        long products,
+        long customers,
+        long stores,
+        long users
     ) {}
 
     public record CountItem(String key, long count) {}

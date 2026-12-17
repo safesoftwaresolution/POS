@@ -93,7 +93,7 @@ describe('printSaleTicket', () => {
         items: [{ name: 'Arroz', quantity: 2, unitPrice: 5000 }], payments: [{ label: 'Efectivo', amount: 9500 }] },
       { businessName: 'Tienda', address: 'Calle 1 # 2-3', phone: '3001112233' },
     );
-    for (const text of ['Calle 1 # 2-3', 'Tel: 3001112233', 'Vendedor', 'maria', 'Arroz', 'Subtotal', 'Descuento',
+    for (const text of ['Calle 1 # 2-3', 'Tel: 3001112233', 'Atendido por: maria', 'Arroz', 'Subtotal', 'Descuento',
       'Efectivo recibido', 'Cambio', 'FORMA DE PAGO']) {
       expect(html).toContain(text);
     }
@@ -108,7 +108,7 @@ describe('printSaleTicket', () => {
     expect(html).not.toContain('NIT');
     expect(html).not.toContain('Fecha');
     expect(html).toContain('FAC-1');
-    expect(html).not.toContain('Vendedor');
+    expect(html).not.toContain('Atendido por');
     expect(html).not.toContain('Tel:');
   });
 });
@@ -122,5 +122,29 @@ describe('voided sales', () => {
   it('leaves a normal ticket unmarked', () => {
     const html = buildTicketHtml(saleToTicket({ id: 1, totalAmount: 1000 }), null);
     expect(html).not.toContain('ANULADA');
+  });
+});
+
+describe('ticket footer', () => {
+  it('prints the default thanks when the store has no footer', () => {
+    expect(buildTicketHtml(SALE, {})).toContain('¡Gracias por su compra!');
+  });
+
+  it('replaces the thanks with the store footer, escaped', () => {
+    const html = buildTicketHtml(SALE, { ticketFooter: 'Esta factura cumple <b>Ley 1231</b>\nAtendido por' });
+    expect(html).toContain('Esta factura cumple &lt;b&gt;Ley 1231&lt;/b&gt;\nAtendido por');
+    expect(html).not.toContain('¡Gracias por su compra!');
+  });
+});
+
+describe('served by line', () => {
+  it('prints "Atendido por" with the seller above the footer', () => {
+    const html = buildTicketHtml({ ...SALE, seller: 'MARTIN <T>' }, { ticketFooter: 'Legal' });
+    expect(html).toContain('Atendido por: MARTIN &lt;T&gt;');
+    expect(html.indexOf('Atendido por')).toBeLessThan(html.indexOf('Legal'));
+  });
+
+  it('omits it when the sale has no seller', () => {
+    expect(buildTicketHtml(SALE, {})).not.toContain('Atendido por');
   });
 });

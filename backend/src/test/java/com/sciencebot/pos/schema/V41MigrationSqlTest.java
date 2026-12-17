@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class V41MigrationSqlTest {
 
-    private static final String URL = "jdbc:h2:mem:v36_migration_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+    private static final String URL = "jdbc:h2:mem:v41_migration_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
 
     @Test
     void dropsTheFactusCredentialsAndRenamesTheLegalNumberKeepingTheData() throws Exception {

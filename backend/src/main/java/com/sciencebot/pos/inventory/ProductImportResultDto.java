@@ -17,5 +17,7 @@ public record ProductImportResultDto(
         @Schema(description = "Subcategorías nuevas creadas para el local", example = "2")
         int subcategoriesCreated,
         @Schema(description = "Productos del archivo que quedaron con stock igual o por debajo de su mínimo", example = "7")
-        int lowStockProducts
+        int lowStockProducts,
+        @Schema(description = "Fotos del archivo que ya no existen y no se pudieron traer", example = "0")
+        int imagesMissing
 ) {}

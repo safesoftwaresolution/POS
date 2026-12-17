@@ -48,4 +48,17 @@ public interface StorageFacade {
      * @param prefix Prefijo de clave (ej: "imagenes-productos/")
      */
     java.util.List<StoredFile> listFiles(String prefix);
+
+    /** Clave del objeto si la URL es de este bucket publico; vacio para cualquier otra direccion. */
+    java.util.Optional<String> publicKeyOf(String publicUrl);
+
+    /** URL publica de una clave del bucket. */
+    String publicUrlOf(String key);
+
+    /**
+     * Copia un objeto dentro del bucket publico (con la misma clave de origen y destino solo comprueba que exista).
+     *
+     * @return false si el origen no existe o no se pudo copiar
+     */
+    boolean copyFile(String sourceKey, String targetKey);
 }

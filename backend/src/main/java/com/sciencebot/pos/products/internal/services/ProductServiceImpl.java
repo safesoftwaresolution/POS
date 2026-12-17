@@ -239,6 +239,37 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         return toDto(saved);
     }
 
+    private static final java.util.regex.Pattern PRODUCT_IMAGE_KEY = java.util.regex.Pattern.compile(
+            "(?:imagenes-productos/tienda-(\\d+)|tienda-(\\d+)/imagenes-productos)/([A-Za-z0-9._-]+)");
+
+    @Override
+    public Optional<String> importedImageUrl(String sourceUrl) {
+        return imageKeys(sourceUrl).map(keys -> storageFacade.publicUrlOf(keys[1]));
+    }
+
+    @Override
+    public boolean importImage(String sourceUrl) {
+        return imageKeys(sourceUrl).map(keys -> storageFacade.copyFile(keys[0], keys[1])).orElse(false);
+    }
+
+    /**
+     * {origen, destino}. Una foto del propio local se queda donde está; la de otro local se copia a la carpeta del
+     * actual con el mismo nombre (así repetir la importación no duplica nada y borrar la original no la afecta).
+     */
+    private Optional<String[]> imageKeys(String sourceUrl) {
+        Long storeId = requireCurrentStoreId();
+        return storageFacade.publicKeyOf(sourceUrl).map(key -> {
+            java.util.regex.Matcher match = PRODUCT_IMAGE_KEY.matcher(key);
+            if (!match.matches()) {
+                return null;
+            }
+            String owner = match.group(1) != null ? match.group(1) : match.group(2);
+            String target = owner.equals(String.valueOf(storeId))
+                    ? key : "imagenes-productos/tienda-" + storeId + "/" + match.group(3);
+            return new String[] {key, target};
+        });
+    }
+
     /**
      * Si la foto cambió o se quitó, borra la anterior de R2 para no acumular archivos huérfanos.
      * Se omite si otro producto de la tienda sigue usando esa misma URL. El borrado ocurre tras el

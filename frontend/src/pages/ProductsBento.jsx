@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Package, Layers, FileSpreadsheet, Barcode, Tag } from 'lucide-react';
+import { Plus, Search, Package, Layers, FileSpreadsheet, Barcode, Tag, Trash2 } from 'lucide-react';
 import { getAllProductsApi, createProductApi, updateProductApi, deleteProductApi, changeProductStatusApi, deleteStorageFileApi, generateMissingBarcodesApi } from '../services/productsApi';
 import { getCategoriesApi } from '../services/categoriesApi';
 import {
@@ -19,6 +19,7 @@ import BarcodeModal from '../components/BarcodeModal';
 import ProductTable from '../components/products/ProductTable';
 import ProductFormModal from '../components/products/ProductFormModal';
 import ProductImportModal from '../components/products/ProductImportModal';
+import DeleteCatalogModal from '../components/products/DeleteCatalogModal';
 import SubcategoriesPanel from '../components/products/SubcategoriesPanel';
 import SubcategoryModal from '../components/products/SubcategoryModal';
 import PromotionsPanel from '../components/products/PromotionsPanel';
@@ -68,6 +69,7 @@ export default function ProductsBento() {
   const [movingProduct, setMovingProduct] = useState(null);
   const [activeTab, setActiveTab] = useState('catalog');
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showDeleteAll, setShowDeleteAll] = useState(false);
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -345,6 +347,9 @@ export default function ProductsBento() {
         actions={
           activeTab === 'catalog' && canManageProducts ? (
             <>
+              {isAdmin && (
+                <Button variant="danger" icon={Trash2} onClick={() => setShowDeleteAll(true)}>Eliminar todo</Button>
+              )}
               {canModifyStock && (
                 <Button variant="outline" icon={FileSpreadsheet} onClick={() => setShowImportModal(true)}>Importar Excel</Button>
               )}
@@ -469,6 +474,17 @@ export default function ProductsBento() {
           onCreateSubcategory={handleCreateSubcategory}
           onSubmit={handleSubmitProduct}
           onClose={closeProductModal}
+        />
+      )}
+
+      {showDeleteAll && (
+        <DeleteCatalogModal
+          onClose={() => setShowDeleteAll(false)}
+          onDone={() => {
+            setShowDeleteAll(false);
+            reloadProducts();
+            notify('Se eliminaron todos los productos del local.');
+          }}
         />
       )}
 

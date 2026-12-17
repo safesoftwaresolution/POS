@@ -42,4 +42,9 @@ public class PurchaseItem {
     @Column(nullable = false)
     @ColumnDefault("1")
     private int units = 1;
+
+    /** Bought by weight (copy of the product flag): quantity and units are grams and unit_cost is the cost per kilo. */
+    @Column(name = "sold_by_weight", nullable = false)
+    @ColumnDefault("false")
+    private boolean soldByWeight = false;
 }

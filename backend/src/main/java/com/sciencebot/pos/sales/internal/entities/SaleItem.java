@@ -75,6 +75,11 @@ public class SaleItem {
     @org.hibernate.annotations.ColumnDefault("1")
     private int units = 1;
 
+    /** Sold by weight (copy of the product flag): quantity and units are grams and unit_price is the price per kilo. */
+    @Column(name = "sold_by_weight", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean soldByWeight = false;
+
     /** Combo vendido (item_type = COMBO); null en las demás líneas. Para un combo, `units` son combos. */
     @Column(name = "combo_id")
     private Long comboId;

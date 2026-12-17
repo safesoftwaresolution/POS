@@ -26,6 +26,7 @@ import com.sciencebot.pos.customers.CustomerDto;
 import com.sciencebot.pos.products.PresentationDto;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.products.ProductDto;
+import com.sciencebot.pos.products.WeightPricing;
 import com.sciencebot.pos.services.ServiceDto;
 import com.sciencebot.pos.services.ServiceFacade;
 import com.sciencebot.pos.inventory.InventoryFacade;
@@ -322,6 +323,13 @@ public class SaleServiceImpl implements SaleFacade {
         if (!product.active()) {
             throw new IllegalArgumentException("El producto " + product.name() + " está inactivo y no se puede vender");
         }
+        // Sold by weight: the quantity is grams (1 g – 100 kg) and the price is per kilo (weighed-products.md, RN-PESO-002).
+        if (product.soldByWeight()) {
+            if (itemCommand.presentationId() != null) {
+                throw new IllegalArgumentException("Un producto por peso no se vende por presentación");
+            }
+            WeightPricing.requireValidWeight(itemCommand.quantity());
+        }
         // Presentación (paquete...): el precio y las unidades por presentación salen del servidor, nunca del cliente.
         PresentationDto presentation = null;
         if (itemCommand.presentationId() != null) {
@@ -336,7 +344,8 @@ public class SaleServiceImpl implements SaleFacade {
             throw new IllegalArgumentException("La cantidad es demasiado grande para el producto " + product.name());
         }
         if (product.quantityAvailable() < units) {
-            throw new IllegalArgumentException("Stock insuficiente para el producto: " + product.name() + " (Disponible: " + product.quantityAvailable() + " unidades)");
+            throw new IllegalArgumentException("Stock insuficiente para el producto: " + product.name() + " (Disponible: "
+                    + product.quantityAvailable() + (product.soldByWeight() ? " g)" : " unidades)"));
         }
 
         // Register movement in Inventory module (descuenta stock internamente, siempre en unidades sueltas)
@@ -344,7 +353,8 @@ public class SaleServiceImpl implements SaleFacade {
 
         BigDecimal unitPrice = presentation == null ? product.salePrice() : presentation.salePrice();
         String itemName = presentation == null ? product.name() : product.name() + " — " + presentation.name();
-        SaleItem saleItem = priced(SaleItemType.PRODUCT, itemName, unitPrice, product.taxRate(), itemCommand.quantity());
+        SaleItem saleItem = priced(SaleItemType.PRODUCT, itemName, unitPrice, product.taxRate(), itemCommand.quantity(),
+                product.soldByWeight());
         saleItem.setProductId(itemCommand.productId());
         saleItem.setUnits(units);
         if (presentation != null) {
@@ -426,9 +436,16 @@ public class SaleServiceImpl implements SaleFacade {
 
     /** Precio con IVA incluido: el impuesto se desglosa del subtotal. */
     private static SaleItem priced(SaleItemType type, String name, BigDecimal unitPrice, BigDecimal rate, int quantity) {
-        BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(quantity));
+        return priced(type, name, unitPrice, rate, quantity, false);
+    }
+
+    /** Same, for a product that may be sold by weight: grams at a price per kilo, priced by {@link WeightPricing}. */
+    private static SaleItem priced(SaleItemType type, String name, BigDecimal unitPrice, BigDecimal rate, int quantity,
+                                   boolean soldByWeight) {
+        BigDecimal subtotal = WeightPricing.amount(unitPrice, quantity, soldByWeight);
         BigDecimal taxRate = rate != null ? rate : BigDecimal.ZERO;
         SaleItem saleItem = new SaleItem();
+        saleItem.setSoldByWeight(soldByWeight);
         saleItem.setItemType(type);
         saleItem.setItemName(name);
         saleItem.setQuantity(quantity);

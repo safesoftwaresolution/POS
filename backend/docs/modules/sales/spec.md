@@ -47,6 +47,8 @@
 ### RN-INV-001 (ref: inventory/spec.md)
 - No se puede vender más cantidad de la disponible en stock (aplica a líneas de producto). La reducción de stock es un `UPDATE` atómico y condicionado (`ProductFacade.adjustStock`, ver `inventory/spec.md`): dos ventas concurrentes del mismo producto se serializan y no pueden sobrevender.
 
+**Productos por peso** (`../products/weighed-products.md`, P1): en una línea de un producto por peso `quantity` y `units` son gramos (1 g a 100 kg, "El peso debe estar entre 1 g y 100 kg"), `unitPrice` es el precio por kilo y el subtotal sale de `WeightPricing` (gramos × precio ÷ 1000, pesos enteros). La línea guarda `sold_by_weight`, no admite presentación ("Un producto por peso no se vende por presentación") y la devolución devuelve gramos con su parte del cobro. Hasta P2 esas ventas no se facturan electrónicamente.
+
 ## Requerimientos Funcionales
 
 ### RF-SALE-001 — Crear Venta (Punto de Venta)

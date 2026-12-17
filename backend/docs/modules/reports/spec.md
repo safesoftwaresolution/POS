@@ -12,6 +12,8 @@ Este módulo no define reglas de negocio propias. Solo consulta datos de otros m
 - **Alcance por local**: todas las consultas filtran por el `storeId` de la sesión.
 - **Período por defecto**: si no se envían `dateFrom`/`dateTo` se usan los **últimos 30 días** (no \
 
+**Productos por peso** (`../products/weighed-products.md`): venden gramos con precios por kilo. La rentabilidad divide su margen por 1000 y en más vendidos `quantitySold` son gramos, con `soldByWeight = true`, y el orden usa kilos.
+
 ## Requerimientos Funcionales
 
 ### RF-REP-001 — Reporte de Ventas por Período

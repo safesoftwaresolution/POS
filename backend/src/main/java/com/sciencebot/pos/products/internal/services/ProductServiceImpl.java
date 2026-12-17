@@ -7,6 +7,7 @@ import com.sciencebot.pos.categories.SubcategoryDeleteValidator;
 import com.sciencebot.pos.categories.SubcategoryFacade;
 import com.sciencebot.pos.categories.SubcategoryProductCountProvider;
 import com.sciencebot.pos.config.tenant.TenantContext;
+import com.sciencebot.pos.inventory.InventoryFacade;
 import com.sciencebot.pos.products.*;
 import com.sciencebot.pos.products.internal.entities.Product;
 import com.sciencebot.pos.products.internal.entities.ProductLot;
@@ -59,6 +60,16 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     private final StorageFacade storageFacade;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final PresentationService presentations;
+    private final InventoryFacade inventoryFacade;
+
+    /** Other modules that may refuse selling a product by weight (combos). Setter-injected and lazy: combos need products. */
+    private List<com.sciencebot.pos.products.WeightChangeValidator> weightChangeValidators = List.of();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setWeightChangeValidators(
+            @org.springframework.context.annotation.Lazy List<com.sciencebot.pos.products.WeightChangeValidator> validators) {
+        this.weightChangeValidators = validators;
+    }
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -68,7 +79,9 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             ProductMapper productMapper,
             StorageFacade storageFacade,
             org.springframework.context.ApplicationEventPublisher events,
-            PresentationService presentations) {
+            PresentationService presentations,
+            @org.springframework.context.annotation.Lazy InventoryFacade inventoryFacade) {
+        this.inventoryFacade = inventoryFacade;
         this.productRepository = productRepository;
         this.productLotRepository = productLotRepository;
         this.storageFacade = storageFacade;
@@ -126,6 +139,14 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             }
         }
 
+        if (command.weighed() && command.presentations() != null && !command.presentations().isEmpty()) {
+            throw new IllegalArgumentException("Un producto por peso no puede tener presentaciones");
+        }
+        String scalePlu = scalePluFor(command.weighed(), command.scalePlu());
+        if (scalePlu != null && productRepository.existsByStoreIdAndScalePlu(storeId, scalePlu)) {
+            throw new IllegalArgumentException("Ya existe un producto con el código de balanza: " + scalePlu);
+        }
+
         categoryFacade.getById(command.categoryId())
                 .orElseThrow(() -> new IllegalArgumentException("La categoría especificada no existe"));
 
@@ -156,6 +177,9 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         product.setTaxRate(command.taxRate() != null ? command.taxRate() : BigDecimal.ZERO);
         product.setUnspscCode(command.unspscCode() != null ? command.unspscCode().trim() : null);
         product.setQuantityAvailable(command.quantityAvailable());
+        // Sold by weight: the initial and minimum stock above are grams and both prices are per kilo.
+        product.setSoldByWeight(command.weighed());
+        product.setScalePlu(scalePlu);
         product.setActive(true);
 
         Product saved = productRepository.save(product);
@@ -190,6 +214,8 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
                 throw new IllegalArgumentException("Ya existe un producto con el código de barras: " + cleanBarcode);
             }
         }
+
+        applyWeight(product, command);
 
         String previousImageUrl = product.getImageUrl();
         product.setName(command.name().trim());
@@ -643,6 +669,53 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             throw new IllegalArgumentException("La categoría es obligatoria");
         }
         validatePrices(purchasePrice, salePrice);
+    }
+
+    /**
+     * The scale code a product keeps: null when it has none. Only a product sold by weight has one, and it is digits
+     * only, at most 6 (RN-PESO-001). Uniqueness inside the store is checked by the caller.
+     */
+    private static String scalePluFor(boolean weighed, String scalePlu) {
+        String clean = scalePlu == null ? null : scalePlu.trim();
+        if (clean == null || clean.isEmpty()) {
+            return null;
+        }
+        if (!weighed) {
+            throw new IllegalArgumentException("El código de balanza solo aplica a productos por peso");
+        }
+        if (!clean.matches("\\d{1,6}")) {
+            throw new IllegalArgumentException("El código de balanza debe tener solo dígitos (máximo 6)");
+        }
+        return clean;
+    }
+
+    /**
+     * Applies the weight fields of an update. The flag changes only while the product has never moved and has no stock
+     * nor presentations: switching it would read its stock as grams instead of units, or the other way around. An absent
+     * flag or code keeps the current one; a blank code removes it.
+     */
+    private void applyWeight(Product product, UpdateProductCommand command) {
+        boolean weighed = command.soldByWeight() != null ? command.soldByWeight() : product.isSoldByWeight();
+        if (weighed != product.isSoldByWeight()) {
+            if (product.getQuantityAvailable() != 0 || inventoryFacade.hasMovements(product.getId())) {
+                throw new IllegalArgumentException("No se puede cambiar la venta por peso de un producto que ya tiene stock, "
+                        + "ventas, compras o movimientos de inventario: crea otro producto");
+            }
+            if (weighed && presentations.anyFor(product.getStoreId(), product.getId())) {
+                throw new IllegalArgumentException("Un producto por peso no puede tener presentaciones");
+            }
+            if (weighed) {
+                weightChangeValidators.forEach(v -> v.validateBeforeSellingByWeight(product.getId(), product.getName()));
+            }
+        }
+        String requested = command.scalePlu() != null ? command.scalePlu() : (weighed ? product.getScalePlu() : null);
+        String scalePlu = scalePluFor(weighed, requested);
+        if (scalePlu != null && !scalePlu.equals(product.getScalePlu())
+                && productRepository.existsByStoreIdAndScalePlu(product.getStoreId(), scalePlu)) {
+            throw new IllegalArgumentException("Ya existe un producto con el código de balanza: " + scalePlu);
+        }
+        product.setSoldByWeight(weighed);
+        product.setScalePlu(scalePlu);
     }
 
     private void validatePrices(BigDecimal purchasePrice, BigDecimal salePrice) {

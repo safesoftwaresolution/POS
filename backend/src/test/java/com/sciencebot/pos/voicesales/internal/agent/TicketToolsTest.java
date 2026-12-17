@@ -108,6 +108,20 @@ class TicketToolsTest {
         assertThat(tooMany).contains("cantidad");
     }
 
+    /** weighed-products.md, RN-PESO-010: the assistant cannot weigh, so a weighed product goes through the POS scale. */
+    @Test
+    void aWeighedProductIsNotAddedByTheAssistant() {
+        ProductDto meat = new ProductDto(13L, "P-13", null, "Carne molida", null, null, null, BigDecimal.ONE,
+                new BigDecimal("28500"), 5000, 0, true, null, BigDecimal.ZERO, null, null, null, null, true, null);
+        when(products.searchProducts(eq("Carne molida"), isNull(), eq(true), any())).thenReturn(new PageImpl<>(List.of(meat)));
+        when(products.getById(13L)).thenReturn(Optional.of(meat));
+
+        String answer = tools.agregarArticulo("Carne molida", 1);
+
+        assertThat(tools.ticket().lines()).isEmpty();
+        assertThat(answer).doesNotStartWith("Agregado");
+    }
+
     @Test
     void removeAndChangeQuantityWorkOnTicketLines() {
         tools.agregarArticulo("Café grande", 2);

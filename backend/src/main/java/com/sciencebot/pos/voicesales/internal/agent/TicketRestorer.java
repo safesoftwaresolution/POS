@@ -82,6 +82,11 @@ final class TicketRestorer {
             return null;
         }
         ProductDto product = found.get();
+        // Its quantity is grams and the assistant only handles units (weighed-products.md, RN-PESO-010).
+        if (product.soldByWeight()) {
+            warnings.add(product.name() + " se vende por peso: el asistente no lo maneja.");
+            return null;
+        }
         int available = product.quantityAvailable();
         if (available < 1) {
             return null;

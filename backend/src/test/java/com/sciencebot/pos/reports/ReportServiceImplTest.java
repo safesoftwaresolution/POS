@@ -59,8 +59,8 @@ class ReportServiceImplTest {
     @Test
     void getTopProductsReport_Success() {
         List<TopProductDto> mockList = List.of(
-                new TopProductDto(1L, "Arroz", 50L),
-                new TopProductDto(2L, "Frijol", 30L)
+                new TopProductDto(1L, "Arroz", 50L, false),
+                new TopProductDto(2L, "Frijol", 30L, false)
         );
         when(reportDao.findTopSellingProducts(any(), any(), any(), eq(10)))
                 .thenReturn(mockList);

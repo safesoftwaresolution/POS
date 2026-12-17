@@ -170,6 +170,12 @@ public class InventoryServiceImpl implements InventoryFacade {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean hasMovements(Long productId) {
+        return movementRepository.existsByStoreIdAndProductId(requireCurrentStoreId(), productId);
+    }
+
+    @Override
     public Page<InventoryMovementDto> searchMovements(
             Long productId,
             String movementType,

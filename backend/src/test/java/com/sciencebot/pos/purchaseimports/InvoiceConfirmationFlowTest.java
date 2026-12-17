@@ -172,6 +172,23 @@ class InvoiceConfirmationFlowTest {
         assertThat(match.lines().getFirst().unitsPerPackage()).isEqualTo(12);
     }
 
+    /** weighed-products.md: a photo line reads units, not grams, so it never goes into a product sold by weight. */
+    @Test
+    void refusesALineForAProductSoldByWeight() {
+        long meatId = products.createProduct(new com.sciencebot.pos.products.CreateProductCommand("W-1", null, "Carne",
+                1L, null, new BigDecimal("18000"), new BigDecimal("28500"), 0, 0, null, null, BigDecimal.ZERO, null,
+                null, null, true, null)).id();
+        var reading = imports.read(photos());
+
+        assertThatThrownBy(() -> confirm(reading, "A1", key(), existing(meatId, "5", "1", "90000")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Carne se vende por peso: regístralo en Compras");
+
+        assertThat(products.getById(meatId).orElseThrow().quantityAvailable()).isZero();
+        assertThat(purchases.searchPurchases(null, null, null, Pageable.ofSize(5))).isEmpty();
+        assertThat(files).isEmpty();
+    }
+
     @Test
     void savesNothingWhenOneProductFails() {
         var reading = imports.read(photos());

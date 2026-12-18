@@ -24,3 +24,4 @@
 - Verification: backend 2026 tests, 0 failures (1 skipped, pre-existing); frontend 610 tests, lint, build; browser on dev H2: 8.000 cash + 5.000 Nequi + 3.500 card on 16.500, stored as MIXED with 3 parts, `recordedBy` and time.
 - Not verified: PostgreSQL (V78 only ran on H2), returns of a 3-part sale in the browser, the sale detail screen with the new who/when lines, independent review.
 - L4: Sandbox probe done. Note: the older `AlegraSandboxInvoiceE2ETest` is red today (DIAN rules FAB11b/FAB12b): its range bounds must be the authorized 990000000..995000000, as the new test does. Not fixed here.
+- L5: Credit note on a split sale now lists every means (`CreditNoteServiceImpl.paymentDetailsOf` -> `AlegraNoteClient` -> `NoteInput.paymentMethodCodes`). Sandbox: note VALIDATED, XML PaymentMeansCode [10, 42] (`AlegraSandboxSplitPaymentE2ETest`).

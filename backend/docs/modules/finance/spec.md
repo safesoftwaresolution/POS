@@ -43,8 +43,9 @@ Todos bajo `/api/v1/finance`, **Permisos**: Admin.
 | `POST /fixed-costs` · `PUT /fixed-costs/{id}` · `DELETE /fixed-costs/{id}` | Alta (201), edición (incluye `dueDay` y `active`) y baja. En el `PUT`, un `dueDay` vacío borra el día de cobro |
 
 ## Modelo de Datos
-- `finance_movements(id, store_id, type, category, description, amount, payment_method, movement_date, user_id, username, created_at, updated_at)`; índice `IDX_finance_movements_store_date (store_id, movement_date)`. `type` es `EXPENSE` o `INCOME` (validado en el servicio, sin `CHECK` por H2).
+- `finance_movements(id, store_id, type, category, description, amount, payment_method, movement_date, user_id, username, created_at, updated_at)`; `cash_movement_id` (V79, único, sin FK) enlaza el egreso con la salida de caja que lo originó (null si se registró a mano); índice `IDX_finance_movements_store_date (store_id, movement_date)`. `type` es `EXPENSE` o `INCOME` (validado en el servicio, sin `CHECK` por H2).
 - `fixed_costs(id, store_id, name, monthly_amount, due_day, active, created_at, updated_at)`; `UK_fixed_costs_store_name (store_id, name)`; `due_day` es `NULL` si no tiene día fijo.
+- Los egresos con `cash_movement_id` los crea la caja (`recordCashWithdrawal`) y finanzas no los edita ni los borra (`IllegalArgumentException`); el listado devuelve `cashMovementId` y el frontend los marca «Desde caja».
 - `user_id` queda sin usar por ahora (se guarda el `username` de la sesión).
 
 ## Frontend

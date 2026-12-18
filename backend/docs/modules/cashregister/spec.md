@@ -1,4 +1,4 @@
-<!-- spec-version: 1.0 (fase 1 implementada) | last-updated: 2026-12-08 -->
+<!-- spec-version: 1.0 (fase 1 implementada) | last-updated: 2026-12-17 -->
 # Módulo: Turnos de Caja (Cash Register)
 
 > **Estado: fase 1 implementada (`V57`).** Antes el sistema no tenía caja como entidad: solo el reporte `GET /reports/cash-closing`, que suma ventas en efectivo por rango de fechas (`reports/spec.md`, RF-REP-006); ese reporte se conserva sin cambios. Este módulo añade **un turno de caja por usuario**, con consolidado para el administrador y el supervisor. Las entradas y salidas de efectivo del cajón (`V64`) también entran al arqueo (RN-CAJ-010); el modo offline está fuera de alcance.
@@ -64,6 +64,12 @@ Cada usuario que vende abre su propio turno (con fondo inicial), vende contra é
 - Viven en `cash_movements`, no en `finance`: un retiro a la caja fuerte no es un gasto. Un gasto pagado desde el cajón que deba aparecer en el estado financiero lo registra además el administrador en `finance` (no se descuenta dos veces de la caja). Reemplaza la "fase 2" prevista antes.
 - Endpoints: `POST /api/v1/cash-sessions/current/movements` `{ type, amount, reason }` (201, `CashSessionDto` con `cashIn`/`cashOut`) y `GET /api/v1/cash-sessions/{id}/movements` (misma visibilidad que el detalle del turno).
 
+### RN-CAJ-011 — Tirilla de Cierre
+- Al cerrar un turno (propio o forzado) el POS imprime una tirilla de 80 mm con: encabezado del local, caja, cajero, apertura y cierre (y quién cerró si no fue el cajero); **base** (fondo inicial); **efectivo recibido** (ventas en efectivo + abonos en efectivo − devoluciones en efectivo + entradas con su motivo); **transferencias y otros medios** (una línea por método con cuántas ventas lo usaron y su monto; el fiado aparte, informativo); **gastos** (cada salida del cajón con su motivo); en grande el **efectivo a entregar** (`expectedCash` = base + efectivo recibido − gastos); y el arqueo (contado, faltante/sobrante y nota). Se reimprime desde los turnos de caja.
+- Los gastos son las salidas de `cash_movements` (RN-CAJ-010); no se registran en `finance`.
+- Un turno cerrado toma los montos por método congelados al cierre; la cantidad de ventas por método y el desglose del efectivo se calculan sobre las ventas del turno.
+- Los abonos de fiado por transferencia no se ligan al turno (solo los de efectivo), así que no aparecen en la tirilla.
+
 ## API Endpoints
 
 Base: `/api/v1/cash-sessions`
@@ -93,6 +99,10 @@ Base: `/api/v1/cash-sessions`
 
 ### GET /api/v1/cash-sessions/{id}
 - **Permisos**: dueño, Admin, Supervisor. Detalle con totales por método y conteo de ventas.
+
+### GET /api/v1/cash-sessions/{id}/closing-report
+- **Permisos**: los tres roles de venta, con la misma visibilidad del detalle (un vendedor solo ve los suyos; otro turno responde 404).
+- **Response 200**: `CashClosingReportDto` con lo que imprime la tirilla de cierre (RN-CAJ-011): `openingFloat`, `cashSales`, `cashCreditPayments`, `cashRefunds`, `cashIn`, `cashOut`, `expectedCash`, `countedCash`, `difference`, `note`, `salesCount`, `creditSales`, `nonCashPayments[] { method, count, amount }` (de mayor a menor) y `movements[]` (del más antiguo al más reciente).
 
 ### GET /api/v1/cash-sessions/summary
 - **Permisos**: Admin, Supervisor
@@ -138,6 +148,7 @@ Base: `/api/v1/cash-sessions`
 - `/cash` la ven los tres roles de venta: "Mi caja" (abrir con fondo inicial, ver lo que va y cerrar con el arqueo), los turnos del período y, para administrador y supervisor, el consolidado; el administrador además conserva el cierre por período de `reports` y puede cerrar turnos ajenos. El POS muestra una franja con el estado de la caja y un botón para abrirla. Al cobrar sin turno abierto, el POS pide abrirlo antes de registrar la venta; si la tienda no lo exige, ofrece además **Vender sin caja**.
 - `SUPER_ADMIN` activa la caja obligatoria por tienda desde la lista de locales del back office (`CashRegisterModal`).
 - Servicio `services/cashRegisterApi.js`, hook `hooks/useCashSession.js` (sobre `useLoad`) y utilidades con tests en `utils/cashSession.js`.
+- La tirilla de cierre la arma `utils/printCashClosing.js` (reusa `printHtml` y el encabezado de `utils/printTicket.js`). `CloseCashModal` la imprime al cerrar; si no sale, avisa sin deshacer el cierre, y `CashSessionsList` ofrece **Imprimir cierre** en los turnos cerrados.
 
 ## Concurrencia y conectividad (alcance y límites)
 - Muchas cajas vendiendo a la vez no se bloquean entre sí: cada venta toca solo el stock (atómico, ya garantizado) y su fila de venta.

@@ -11,6 +11,7 @@ vi.mock('../../services/cashRegisterApi', () => ({
   closeCashSessionApi: vi.fn(), forceCloseCashSessionApi: vi.fn(), openCashSessionApi: vi.fn(),
   addCashMovementApi: vi.fn(),
 }));
+vi.mock('../../utils/printCashClosing', () => ({ printSessionClosing: vi.fn().mockResolvedValue(true) }));
 
 const reload = vi.fn();
 const session = (openedAt) => ({ id: 7, openedAt, expectedCash: 50000 });

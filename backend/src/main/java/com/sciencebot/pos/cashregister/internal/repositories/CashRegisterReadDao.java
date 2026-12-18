@@ -154,6 +154,19 @@ public class CashRegisterReadDao {
         return result;
     }
 
+    /** How many non-voided sales of the session used each payment method (a split sale counts once per method). */
+    public Map<String, Long> salesCountByMethod(Long sessionId) {
+        Map<String, Long> result = new LinkedHashMap<>();
+        jdbc.sql("""
+                SELECT COALESCE(p.payment_method, s.payment_method) AS method, COUNT(DISTINCT s.id) AS n
+                FROM sales s LEFT JOIN sale_payments p ON p.sale_id = s.id
+                WHERE s.cash_session_id = :id AND s.voided_at IS NULL
+                GROUP BY COALESCE(p.payment_method, s.payment_method)
+                """).param("id", sessionId)
+                .query((rs, i) -> result.put(rs.getString("method"), rs.getLong("n"))).list();
+        return result;
+    }
+
     /** Totals per payment method frozen at close time. */
     public Map<Long, Map<String, BigDecimal>> frozenTotals(Collection<Long> sessionIds) {
         Map<Long, Map<String, BigDecimal>> result = new HashMap<>();

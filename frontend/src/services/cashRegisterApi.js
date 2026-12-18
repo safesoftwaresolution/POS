@@ -20,6 +20,11 @@ export async function getCurrentCashSessionApi() {
   }
 }
 
+/** Lo que imprime la tirilla de cierre del turno (`CashClosingReportDto`). */
+export async function getCashClosingReportApi(id) {
+  return await fetchApi(`/cash-sessions/${id}/closing-report`);
+}
+
 export async function closeCashSessionApi(id, { countedCash, note }) {
   return await fetchApi(`/cash-sessions/${id}/close`, {
     method: 'POST',

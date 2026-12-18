@@ -255,6 +255,63 @@ class CashRegisterSalesIntegrationTest {
     }
 
     @Test
+    void theClosingReportBreaksDownTheBaseTheCashTheTransfersAndTheExpenses() {
+        loginAs(admin, "ADMINISTRATOR");
+        Long maria = customerFacade.createCustomer(new CreateCustomerCommand("Maria Lopez", "2002-" + storeId, null, null, null)).id();
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("100000")));
+        sell(2, "CASH");                                                                  // 6000 cash
+        sell(1, "NEQUI");                                                                 // 3000
+        sell(2, "NEQUI");                                                                 // 6000
+        sell(1, "TRANSFER");                                                              // 3000
+        saleFacade.registerSale(ticket(2, "2000", null, part("CASH", "2000"), part("NEQUI", "4000")));
+        saleFacade.registerSale(new CreateSaleCommand(maria, BigDecimal.ZERO, false,
+                List.of(new CreateSaleItemCommand(productId, 1)), "CREDIT"));            // 3000 on credit
+        creditFacade.registerPayment(maria, new RegisterPaymentCommand(new BigDecimal("1000"), "CASH", null));
+        cashRegister.addMovement(new CashMovementCommand(CashMovementType.OUT, new BigDecimal("10000"), "Hielo"));
+        cashRegister.close(open.id(), new CloseCashSessionCommand(new BigDecimal("98000"), "Faltan mil"));
+
+        CashClosingReportDto report = cashRegister.closingReport(open.id());
+
+        assertEquals(open.id(), report.sessionId());
+        assertEquals(ana, report.username());
+        assertEquals(ana, report.closedByUsername());
+        assertEquals(CashSessionStatus.CLOSED, report.status());
+        assertNotNull(report.closedAt());
+        assertTrue(same("100000", report.openingFloat()));
+        assertTrue(same("8000", report.cashSales()));
+        assertTrue(same("1000", report.cashCreditPayments()));
+        assertTrue(same("0", report.cashRefunds()));
+        assertTrue(same("0", report.cashIn()));
+        assertTrue(same("10000", report.cashOut()));
+        assertTrue(same("99000", report.expectedCash()));
+        assertTrue(same("98000", report.countedCash()));
+        assertTrue(same("-1000", report.difference()));
+        assertEquals("Faltan mil", report.note());
+        assertEquals(6, report.salesCount());
+        assertTrue(same("3000", report.creditSales()));
+        var byMethod = report.nonCashPayments().stream().collect(
+                java.util.stream.Collectors.toMap(CashClosingReportDto.PaymentMethodLine::method, l -> l));
+        assertEquals(java.util.Set.of("NEQUI", "TRANSFER"), byMethod.keySet());
+        assertEquals(3, byMethod.get("NEQUI").count());
+        assertTrue(same("13000", byMethod.get("NEQUI").amount()));
+        assertEquals(1, byMethod.get("TRANSFER").count());
+        assertTrue(same("3000", byMethod.get("TRANSFER").amount()));
+        assertEquals(List.of("Hielo"), report.movements().stream().map(CashMovementDto::reason).toList());
+        assertEquals(CashMovementType.OUT, report.movements().get(0).type());
+    }
+
+    @Test
+    void anotherSellerCannotReadTheClosingReportOfADrawer() {
+        loginAs(ana, "SELLER");
+        CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(BigDecimal.ZERO));
+        String other = createUser("beto", "SELLER");
+        loginAs(other, "SELLER");
+
+        assertThrows(EntityNotFoundException.class, () -> cashRegister.closingReport(open.id()));
+    }
+
+    @Test
     void aMovementNeedsAnOpenDrawerAReasonAndMoneyThatIsThere() {
         loginAs(ana, "SELLER");
         var out = new CashMovementCommand(CashMovementType.OUT, new BigDecimal("5000"), "Domicilio");

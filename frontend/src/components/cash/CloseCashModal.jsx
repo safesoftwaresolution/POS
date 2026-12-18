@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Badge, Button, Field, Input, Modal, MoneyInput } from '../ui';
 import { closeCashSessionApi, forceCloseCashSessionApi } from '../../services/cashRegisterApi';
 import { closeNeedsNote, describeDifference } from '../../utils/cashSession';
+import { printSessionClosing } from '../../utils/printCashClosing';
 import { money } from '../../utils/format';
 
 /**
@@ -13,6 +14,7 @@ export default function CloseCashModal({ session, force = false, onClose, onClos
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [unprinted, setUnprinted] = useState(null);
 
   const expected = Number(session.expectedCash || 0);
   const difference = counted === '' ? null : Number(counted) - expected;
@@ -26,13 +28,31 @@ export default function CloseCashModal({ session, force = false, onClose, onClos
     setError('');
     try {
       const body = { countedCash: Number(counted), note: note.trim() };
-      onClosed(await (force ? forceCloseCashSessionApi : closeCashSessionApi)(session.id, body));
+      const closed = await (force ? forceCloseCashSessionApi : closeCashSessionApi)(session.id, body);
+      // La caja ya quedó cerrada: si la tirilla no sale, se avisa y se puede reimprimir desde los turnos.
+      if (await printSessionClosing(session.id)) onClosed(closed);
+      else setUnprinted(closed);
     } catch (err) {
       setError(err.message);
     } finally {
       setSaving(false);
     }
   };
+
+  if (unprinted) {
+    return (
+      <Modal
+        title="Caja cerrada"
+        onClose={() => onClosed(unprinted)}
+        dismissible={false}
+        footer={<Button onClick={() => onClosed(unprinted)}>Listo</Button>}
+      >
+        <p role="alert" className="text-xs font-semibold text-ink-soft">
+          La caja se cerró, pero no se pudo imprimir la tirilla. Reimprímela desde Turnos de caja con «Imprimir cierre».
+        </p>
+      </Modal>
+    );
+  }
 
   return (
     <Modal

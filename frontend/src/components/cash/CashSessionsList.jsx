@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { History } from 'lucide-react';
+import { History, Printer } from 'lucide-react';
 import { Badge, Button } from '../ui';
 import Pager from '../ui/Pager';
 import { LoadingRows, SectionCard } from '../analytics/parts';
@@ -9,6 +9,7 @@ import useLoad from '../../hooks/useLoad';
 import usePermissions from '../../hooks/usePermissions';
 import { listCashSessionsApi } from '../../services/cashRegisterApi';
 import { describeDifference } from '../../utils/cashSession';
+import { printSessionClosing } from '../../utils/printCashClosing';
 import { formatDateTime, money } from '../../utils/format';
 
 /** Turnos de caja del período (un vendedor ve solo los suyos). El administrador cierra los que quedaron abiertos. */
@@ -16,6 +17,15 @@ export default function CashSessionsList({ dateFrom, dateTo, refreshKey = 0, onC
   const { isAdmin } = usePermissions();
   const [page, setPage] = useState(0);
   const [forcing, setForcing] = useState(null);
+  const [printing, setPrinting] = useState(null);
+  const [printError, setPrintError] = useState('');
+
+  const reprint = async (sessionId) => {
+    setPrinting(sessionId);
+    setPrintError('');
+    if (!(await printSessionClosing(sessionId))) setPrintError('No se pudo imprimir la tirilla de cierre.');
+    setPrinting(null);
+  };
 
   const { data, loading, error, reload } = useLoad(
     () => listCashSessionsApi({ dateFrom, dateTo, page, size: 10 }),
@@ -27,6 +37,7 @@ export default function CashSessionsList({ dateFrom, dateTo, refreshKey = 0, onC
   return (
     <SectionCard icon={History} title="Turnos de caja" subtitle="Quién abrió, cuánto se esperaba y cómo cerró">
       {error && <p role="alert" className="text-xs font-bold text-red-500">{error}</p>}
+      {printError && <p role="alert" className="text-xs font-bold text-red-500">{printError}</p>}
       {loading && !data ? <LoadingRows /> : sessions.length === 0 ? (
         <p className="text-xs font-semibold text-ink-muted">Sin turnos de caja en este período</p>
       ) : (
@@ -47,6 +58,11 @@ export default function CashSessionsList({ dateFrom, dateTo, refreshKey = 0, onC
                   {s.status === 'OPEN' ? <Badge tone={s.stale ? 'warning' : 'info'}>{s.stale ? 'Abierta de más' : 'Abierta'}</Badge>
                     : diff && <Badge tone={diff.tone}>{Number(s.difference) === 0 ? 'Cuadra' : money(s.difference)}</Badge>}
                   {isAdmin && s.status === 'OPEN' && <Button size="sm" variant="outline" onClick={() => setForcing(s)}>Cerrar</Button>}
+                  {s.status === 'CLOSED' && (
+                    <Button size="sm" variant="soft" icon={Printer} loading={printing === s.id} onClick={() => reprint(s.id)}>
+                      Imprimir cierre
+                    </Button>
+                  )}
                 </div>
               </div>
             );

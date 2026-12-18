@@ -142,7 +142,7 @@ class StoreSalesResetTest {
         run("INSERT INTO sale_items (id, sale_id, product_id, quantity, unit_price, subtotal, units) VALUES ("
                 + id + "," + id + "," + id + ",1,2,2,1)");
         run("INSERT INTO sale_item_components (sale_item_id, product_id, units) VALUES (" + id + "," + id + ",1)");
-        run("INSERT INTO sale_payments (sale_id, payment_method, amount) VALUES (" + id + ",'CASH',2)");
+        run("INSERT INTO sale_payments (sale_id, payment_method, amount, created_at, created_by) VALUES (" + id + ",'CASH',2, CURRENT_TIMESTAMP, 1)");
         run("INSERT INTO sale_returns (id, sale_id, store_id, user_id, total_refund, created_at, cash_session_id) VALUES ("
                 + id + "," + id + "," + s + ",1,2,NOW()," + id + ")");
         run("INSERT INTO sale_return_items (sale_return_id, sale_item_id, product_id, quantity, unit_price, subtotal, units) "

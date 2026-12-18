@@ -7,6 +7,7 @@ import java.util.List;
 /**
  * @param paymentForm    1 = Contado, 2 = Crédito
  * @param paymentDueDate fecha de vencimiento; solo se envía cuando {@code paymentForm} es "2" (venta a fiado)
+ * @param paymentMethodCodes todos los medios de pago de una venta mixta, en orden; vacío o null = solo {@code paymentMethodCode}
  */
 public record InvoiceRequest(
         Long saleId,
@@ -19,8 +20,26 @@ public record InvoiceRequest(
         List<InvoiceItemData> items,
         BigDecimal totalAmount,
         String observation,
-        LocalDate paymentDueDate
+        LocalDate paymentDueDate,
+        List<String> paymentMethodCodes
 ) {
+    public InvoiceRequest(
+            Long saleId,
+            Long storeId,
+            Integer numberingRangeId,
+            String invoiceNumber,
+            String paymentForm,
+            String paymentMethodCode,
+            CustomerBillingData customer,
+            List<InvoiceItemData> items,
+            BigDecimal totalAmount,
+            String observation,
+            LocalDate paymentDueDate
+    ) {
+        this(saleId, storeId, numberingRangeId, invoiceNumber, paymentForm, paymentMethodCode, customer, items,
+                totalAmount, observation, paymentDueDate, List.of());
+    }
+
     public InvoiceRequest(
             Long saleId,
             Long storeId,

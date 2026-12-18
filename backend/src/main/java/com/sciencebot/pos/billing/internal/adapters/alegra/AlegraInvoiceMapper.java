@@ -108,7 +108,7 @@ public class AlegraInvoiceMapper {
             lines.add(line);
         }
         body.put("items", lines);
-        body.put("payments", List.of(mapPayment(request)));
+        body.put("payments", mapPayments(request));
         body.put("totalAmounts", totals(gross, tax));
 
         if (request.observation() != null && !request.observation().isBlank()) {
@@ -251,11 +251,18 @@ public class AlegraInvoiceMapper {
         return standard;
     }
 
-    private static Map<String, Object> mapPayment(InvoiceRequest request) {
+    /** One entry per payment method of a split sale (DIAN PaymentMeans carry no amount); a single method stays one entry. */
+    private static List<Map<String, Object>> mapPayments(InvoiceRequest request) {
+        List<String> codes = request.paymentMethodCodes() == null || request.paymentMethodCodes().isEmpty()
+                ? List.of(firstNonBlank(request.paymentMethodCode(), "10")) : request.paymentMethodCodes();
+        return codes.stream().map(code -> mapPayment(request, code)).toList();
+    }
+
+    private static Map<String, Object> mapPayment(InvoiceRequest request, String methodCode) {
         String form = firstNonBlank(request.paymentForm(), "1");
         Map<String, Object> payment = new LinkedHashMap<>();
         payment.put("paymentForm", form);
-        payment.put("paymentMethod", firstNonBlank(request.paymentMethodCode(), "10"));
+        payment.put("paymentMethod", firstNonBlank(methodCode, "10"));
         if ("2".equals(form) && request.paymentDueDate() != null) {
             payment.put("paymentDueDate", request.paymentDueDate().toString());
         }

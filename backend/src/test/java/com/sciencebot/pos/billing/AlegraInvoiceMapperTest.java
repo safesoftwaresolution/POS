@@ -250,6 +250,18 @@ class AlegraInvoiceMapperTest {
     }
 
     @Test
+    void aSplitSaleListsOnePaymentPerMethodAndASingleMethodStaysOne() {
+        InvoiceRequest split = new InvoiceRequest(7L, 5L, null, "FAC-1", "1", "10", consumerFinal(),
+                List.of(item("A", "1", "100", "19")), BigDecimal.ZERO, null, null, List.of("10", "42"));
+        List<Map<String, Object>> payments = list(mapper.toAlegraPayload(split, company(1, "31"), allocation()).get("payments"));
+        assertEquals(List.of("10", "42"), payments.stream().map(p -> p.get("paymentMethod")).toList());
+        assertTrue(payments.stream().allMatch(p -> "1".equals(p.get("paymentForm"))));
+
+        InvoiceRequest single = request(consumerFinal(), "1", item("A", "1", "100", "19"));
+        assertEquals(1, list(mapper.toAlegraPayload(single, company(1, "31"), allocation()).get("payments")).size());
+    }
+
+    @Test
     void itemsIdentifyTheGoodWithAUnspscCodeOrTheTaxpayersOwnCode() {
         InvoiceItemData unspsc = new InvoiceItemData("REF-U", "Con UNSPSC", BigDecimal.ONE, new BigDecimal("100"),
                 new BigDecimal("19"), new BigDecimal("100"), "94", "50202300", "01", BigDecimal.ZERO, false);

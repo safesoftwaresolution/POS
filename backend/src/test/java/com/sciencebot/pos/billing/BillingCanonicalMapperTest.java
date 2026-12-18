@@ -15,6 +15,7 @@ import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.sales.SaleDto;
 import com.sciencebot.pos.sales.SaleItemDto;
 import com.sciencebot.pos.sales.SaleItemType;
+import com.sciencebot.pos.sales.SalePaymentDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -208,6 +209,26 @@ class BillingCanonicalMapperTest {
 
         SaleDto saleUnknown = new SaleDto(6L, 5L, null, "FACT-0006", LocalDateTime.now(), null, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO, "admin", List.of(), "UNKNOWN");
         assertEquals("10", mapper.toInvoiceRequest(saleUnknown).paymentMethodCode());
+    }
+
+    @Test
+    void toInvoiceRequest_SplitSale_ListsEveryMeansOfPaymentLargestFirstWithoutRepeatingACode() {
+        List<SalePaymentDto> parts = List.of(
+                new SalePaymentDto("NEQUI", BigDecimal.valueOf(5000), LocalDateTime.now(), "admin"),
+                new SalePaymentDto("CASH", BigDecimal.valueOf(8000), LocalDateTime.now(), "admin"),
+                new SalePaymentDto("DAVIPLATA", BigDecimal.valueOf(1000), LocalDateTime.now(), "admin"),
+                new SalePaymentDto("CARD", BigDecimal.valueOf(2000), LocalDateTime.now(), "admin"));
+        SaleDto split = new SaleDto(7L, 5L, null, "FACT-0007", LocalDateTime.now(), null, BigDecimal.valueOf(16000),
+                BigDecimal.valueOf(8000), BigDecimal.ZERO, "admin", List.of(), "MIXED", BigDecimal.ZERO, parts, false, false);
+
+        InvoiceRequest request = mapper.toInvoiceRequest(split);
+
+        assertEquals("10", request.paymentMethodCode());
+        assertEquals(List.of("10", "42", "48"), request.paymentMethodCodes()); // NEQUI and DAVIPLATA are both 42
+
+        SaleDto oneMethod = new SaleDto(8L, 5L, null, "FACT-0008", LocalDateTime.now(), null, BigDecimal.TEN,
+                BigDecimal.TEN, BigDecimal.ZERO, "admin", List.of(), "CASH");
+        assertTrue(mapper.toInvoiceRequest(oneMethod).paymentMethodCodes().isEmpty());
     }
 
     @Test

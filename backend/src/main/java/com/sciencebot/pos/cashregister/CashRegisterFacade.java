@@ -27,6 +27,9 @@ public interface CashRegisterFacade {
     /** Movements of a session, newest first; same visibility as {@link #getById}. */
     java.util.List<CashMovementDto> movements(Long sessionId);
 
+    /** What the closing receipt of a session prints; same visibility as {@link #getById}. */
+    CashClosingReportDto closingReport(Long sessionId);
+
     /** A SELLER only sees their own sessions; any other role sees the whole store. */
     Page<CashSessionDto> list(LocalDateTime from, LocalDateTime to, Long userId, CashSessionStatus status, Pageable pageable);
 

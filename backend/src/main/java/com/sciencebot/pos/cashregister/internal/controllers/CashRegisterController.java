@@ -64,6 +64,13 @@ class CashRegisterController {
         return cashRegister.movements(id);
     }
 
+    @GetMapping("/{id}/closing-report")
+    @PreAuthorize(ALL_ROLES)
+    @Operation(summary = "Lo que imprime la tirilla de cierre de un turno")
+    CashClosingReportDto closingReport(@PathVariable Long id) {
+        return cashRegister.closingReport(id);
+    }
+
     @PostMapping("/{id}/close")
     @PreAuthorize(ALL_ROLES)
     @Operation(summary = "Cerrar mi caja con el efectivo contado")

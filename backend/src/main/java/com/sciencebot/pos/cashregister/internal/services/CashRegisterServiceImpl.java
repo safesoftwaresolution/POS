@@ -265,6 +265,17 @@ public class CashRegisterServiceImpl implements CashRegisterFacade {
     }
 
     @Override
+    public CashClosingReportDto closingReport(Long sessionId) {
+        CashSessionDto session = getById(sessionId); // same visibility: a seller only sees their own
+        Long storeId = requireStoreId();
+        LiveTotals live = readDao.liveTotals(List.of(sessionId)).get(sessionId);
+        List<CashMovementDto> chronological = new ArrayList<>(
+                movementRepository.findBySessionIdAndStoreIdOrderByIdDesc(sessionId, storeId).stream().map(mapper::toDto).toList());
+        Collections.reverse(chronological);
+        return mapper.toClosingReport(session, live, readDao.salesCountByMethod(sessionId), chronological);
+    }
+
+    @Override
     public CashSessionDto getById(Long sessionId) {
         Long storeId = requireStoreId();
         Actor actor = actor();

@@ -72,12 +72,18 @@ export default function MovementsSection({ dateFrom, dateTo, version, onEdit, on
                 <span className={`text-xs font-black tabular-nums shrink-0 ${income ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600'}`}>
                   {income ? '+' : '-'}{money(m.amount)}
                 </span>
-                <button onClick={() => onEdit(m)} aria-label="Editar movimiento" className="p-1.5 rounded-xl text-ink-muted hover:text-ink hover:bg-gray-100 dark:hover:bg-white/5 cursor-pointer">
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-                <button onClick={() => remove(m)} aria-label="Eliminar movimiento" className="p-1.5 rounded-xl text-ink-muted hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {m.cashMovementId ? (
+                  <span className="text-[10px] font-bold text-ink-muted shrink-0">Desde caja</span>
+                ) : (
+                  <>
+                    <button onClick={() => onEdit(m)} aria-label="Editar movimiento" className="p-1.5 rounded-xl text-ink-muted hover:text-ink hover:bg-gray-100 dark:hover:bg-white/5 cursor-pointer">
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => remove(m)} aria-label="Eliminar movimiento" className="p-1.5 rounded-xl text-ink-muted hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
               </div>
             );
           })}

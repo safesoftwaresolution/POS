@@ -3,6 +3,7 @@ package com.sciencebot.pos.cashregister.internal.services;
 import com.sciencebot.pos.cashregister.CashMovementCommand;
 import com.sciencebot.pos.cashregister.CashMovementDto;
 import com.sciencebot.pos.cashregister.CashMovementType;
+import com.sciencebot.pos.finance.FinanceFacade;
 import com.sciencebot.pos.cashregister.CashSessionRequiredException;
 import com.sciencebot.pos.cashregister.CashSessionClosedException;
 import com.sciencebot.pos.cashregister.internal.entities.CashMovement;
@@ -63,14 +64,16 @@ public class CashRegisterServiceImpl implements CashRegisterFacade {
     private final StoreFacade stores;
     private final Duration maxOpen;
     private final CashMovementRepository movementRepository;
+    private final FinanceFacade finance;
 
     public CashRegisterServiceImpl(CashSessionRepository sessions, CashSessionTotalRepository totalsRepository,
                                    CashRegisterSettingsRepository settings, CashRegisterReadDao readDao,
                                    CashSessionMapper mapper, @Lazy UserFacade userFacade, AuditFacade auditFacade,
                                    @Lazy StoreFacade stores,
                                    @Value("${cash-register.max-open-hours:24}") long maxOpenHours,
-                                   CashMovementRepository movementRepository) {
+                                   CashMovementRepository movementRepository, @Lazy FinanceFacade finance) {
         this.movementRepository = movementRepository;
+        this.finance = finance;
         this.sessions = sessions;
         this.totalsRepository = totalsRepository;
         this.settings = settings;
@@ -225,6 +228,10 @@ public class CashRegisterServiceImpl implements CashRegisterFacade {
         if (reason == null || reason.length() > 200) {
             throw new IllegalArgumentException("Escribe el motivo (hasta 200 caracteres)");
         }
+        String category = clean(command.category());
+        if (category != null && category.length() > 60) {
+            throw new IllegalArgumentException("La categoría puede tener hasta 60 caracteres");
+        }
         Long storeId = requireStoreId();
         Actor actor = actor();
         CashSession session = sessions.findByStoreIdAndOpenUserId(storeId, actor.userId())
@@ -253,6 +260,10 @@ public class CashRegisterServiceImpl implements CashRegisterFacade {
         movement.setReason(reason);
         movement.setCreatedAt(now);
         movementRepository.saveAndFlush(movement);
+        if (command.type() == CashMovementType.OUT) {
+            // Same transaction: a withdrawal and its expense in finance are saved together or not at all.
+            finance.recordCashWithdrawal(movement.getId(), amount, category, reason);
+        }
         return toDto(id, storeId);
     }
 

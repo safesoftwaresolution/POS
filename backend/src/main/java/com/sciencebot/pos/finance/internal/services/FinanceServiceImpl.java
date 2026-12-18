@@ -28,6 +28,7 @@ import java.util.Map;
 @Transactional(readOnly = true)
 public class FinanceServiceImpl implements FinanceFacade {
 
+    static final String CASH_WITHDRAWAL_CATEGORY = "Salida de caja";
     static final int DEFAULT_DAYS = 30;
     static final int MAX_DAYS = 366;
     /** Un costo fijo mensual se reparte en 30 días, igual que en el resumen de Gastroflow. */
@@ -152,9 +153,28 @@ public class FinanceServiceImpl implements FinanceFacade {
 
     @Override
     @Transactional
+    public MovementDto recordCashWithdrawal(Long cashMovementId, BigDecimal amount, String category, String description) {
+        Long storeId = requireCurrentStoreId();
+        return movementRepository.findByCashMovementIdAndStoreId(cashMovementId, storeId).map(mapper::toDto)
+                .orElseGet(() -> {
+                    FinanceMovement movement = new FinanceMovement();
+                    movement.setStoreId(storeId);
+                    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+                    movement.setUsername(auth != null ? auth.getName() : null);
+                    movement.setCashMovementId(cashMovementId);
+                    apply(movement, new SaveMovementCommand(MovementType.EXPENSE,
+                            category == null || category.isBlank() ? CASH_WITHDRAWAL_CATEGORY : category,
+                            description, amount, "CASH", null));
+                    return mapper.toDto(movementRepository.save(movement));
+                });
+    }
+
+    @Override
+    @Transactional
     public MovementDto updateMovement(Long id, SaveMovementCommand command) {
         FinanceMovement movement = movementRepository.findByIdAndStoreId(id, requireCurrentStoreId())
                 .orElseThrow(() -> new EntityNotFoundException("Movimiento no encontrado con ID: " + id));
+        requireNotFromCash(movement);
         apply(movement, command);
         return mapper.toDto(movement);
     }
@@ -164,7 +184,14 @@ public class FinanceServiceImpl implements FinanceFacade {
     public void deleteMovement(Long id) {
         FinanceMovement movement = movementRepository.findByIdAndStoreId(id, requireCurrentStoreId())
                 .orElseThrow(() -> new EntityNotFoundException("Movimiento no encontrado con ID: " + id));
+        requireNotFromCash(movement);
         movementRepository.delete(movement);
+    }
+
+    private static void requireNotFromCash(FinanceMovement movement) {
+        if (movement.getCashMovementId() != null) {
+            throw new IllegalArgumentException("Esta salida se registró desde la caja: no se edita ni se borra aquí");
+        }
     }
 
     private void apply(FinanceMovement movement, SaveMovementCommand command) {

@@ -61,12 +61,12 @@ Cada usuario que vende abre su propio turno (con fondo inicial), vende contra é
 ### RN-CAJ-010 — Entradas y Salidas del Cajón (`V64`)
 - El dueño de un turno abierto registra `IN` u `OUT` con valor > 0 y motivo obligatorio (hasta 200). Sin turno abierto, 409 `CashSessionRequired`. Una salida no puede superar el efectivo esperado del momento.
 - Toma el mismo bloqueo de fila que una venta (RN-CAJ-008). No se editan ni borran: un error se corrige con el movimiento contrario.
-- Viven en `cash_movements`, no en `finance`: un retiro a la caja fuerte no es un gasto. Un gasto pagado desde el cajón que deba aparecer en el estado financiero lo registra además el administrador en `finance` (no se descuenta dos veces de la caja). Reemplaza la "fase 2" prevista antes.
-- Endpoints: `POST /api/v1/cash-sessions/current/movements` `{ type, amount, reason }` (201, `CashSessionDto` con `cashIn`/`cashOut`) y `GET /api/v1/cash-sessions/{id}/movements` (misma visibilidad que el detalle del turno).
+- Viven en `cash_movements`. Cada **salida** (`OUT`) crea además, en la misma transacción, un egreso `EXPENSE` en `finance` (`FinanceFacade.recordCashWithdrawal`, efectivo, categoría opcional `category`, por defecto «Salida de caja»), enlazado por `finance_movements.cash_movement_id` (único: nunca se cuenta dos veces). Las **entradas** (`IN`) no crean ingreso: son sencillo/base, no ventas. Ese egreso no se edita ni se borra desde finanzas (la caja es la fuente). `V79` convirtió en egreso todas las salidas que ya existían.
+- Endpoints: `POST /api/v1/cash-sessions/current/movements` `{ type, amount, reason, category? }` (201, `CashSessionDto` con `cashIn`/`cashOut`) y `GET /api/v1/cash-sessions/{id}/movements` (misma visibilidad que el detalle del turno).
 
 ### RN-CAJ-011 — Tirilla de Cierre
 - Al cerrar un turno (propio o forzado) el POS imprime una tirilla de 80 mm con: encabezado del local, caja, cajero, apertura y cierre (y quién cerró si no fue el cajero); **base** (fondo inicial); **efectivo recibido** (ventas en efectivo + abonos en efectivo − devoluciones en efectivo + entradas con su motivo); **transferencias y otros medios** (una línea por método con cuántas ventas lo usaron y su monto; el fiado aparte, informativo); **gastos** (cada salida del cajón con su motivo); en grande el **efectivo a entregar** (`expectedCash` = base + efectivo recibido − gastos); y el arqueo (contado, faltante/sobrante y nota). Se reimprime desde los turnos de caja.
-- Los gastos son las salidas de `cash_movements` (RN-CAJ-010); no se registran en `finance`.
+- Los gastos son las salidas de `cash_movements` (RN-CAJ-010); también aparecen como egreso en `finance`.
 - Un turno cerrado toma los montos por método congelados al cierre; la cantidad de ventas por método y el desglose del efectivo se calculan sobre las ventas del turno.
 - Los abonos de fiado por transferencia no se ligan al turno (solo los de efectivo), así que no aparecen en la tirilla.
 

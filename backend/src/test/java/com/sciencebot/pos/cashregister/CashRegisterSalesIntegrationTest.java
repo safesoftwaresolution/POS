@@ -6,6 +6,10 @@ import com.sciencebot.pos.credit.CreditFacade;
 import com.sciencebot.pos.credit.RegisterPaymentCommand;
 import com.sciencebot.pos.customers.CreateCustomerCommand;
 import com.sciencebot.pos.customers.CustomerFacade;
+import com.sciencebot.pos.finance.FinanceFacade;
+import com.sciencebot.pos.finance.MovementDto;
+import com.sciencebot.pos.finance.MovementType;
+import org.springframework.data.domain.Pageable;
 import com.sciencebot.pos.inventory.InventoryFacade;
 import com.sciencebot.pos.products.CreateProductCommand;
 import com.sciencebot.pos.products.ProductFacade;
@@ -50,6 +54,7 @@ class CashRegisterSalesIntegrationTest {
     @Autowired private InventoryFacade inventoryFacade;
     @Autowired private CategoryFacade categoryFacade;
     @Autowired private UserFacade userFacade;
+    @Autowired private FinanceFacade financeFacade;
     @Autowired private JdbcTemplate jdbc;
 
     private Long storeId;
@@ -82,6 +87,7 @@ class CashRegisterSalesIntegrationTest {
         jdbc.update("delete from sale_payments where sale_id in (select id from sales where store_id = ?)", storeId);
         jdbc.update("delete from sale_items where sale_id in (select id from sales where store_id = ?)", storeId);
         jdbc.update("delete from sales where store_id = ?", storeId);
+        jdbc.update("delete from finance_movements where store_id = ?", storeId);
         jdbc.update("delete from cash_movements where store_id = ?", storeId);
         jdbc.update("delete from cash_session_totals where session_id in (select id from cash_sessions where store_id = ?)", storeId);
         jdbc.update("delete from cash_sessions where store_id = ?", storeId);
@@ -252,6 +258,33 @@ class CashRegisterSalesIntegrationTest {
         CashSessionDto closed = cashRegister.close(open.id(), new CloseCashSessionCommand(new BigDecimal("13000"), null));
         assertTrue(same("0", closed.difference()));
         assertTrue(same("4000", closed.cashOut()));
+    }
+
+    @Test
+    void aWithdrawalFromTheDrawerBecomesOneLinkedExpenseInFinanceAndAMoneyPutInDoesNot() {
+        loginAs(ana, "SELLER");
+        cashRegister.open(new OpenCashSessionCommand(new BigDecimal("10000")));
+
+        cashRegister.addMovement(new CashMovementCommand(CashMovementType.OUT, new BigDecimal("4000"), "Domicilio", "Transporte"));
+        cashRegister.addMovement(new CashMovementCommand(CashMovementType.OUT, new BigDecimal("1500"), "Hielo"));
+        cashRegister.addMovement(new CashMovementCommand(CashMovementType.IN, new BigDecimal("1000"), "Sencillo"));
+
+        loginAs(admin, "ADMINISTRATOR");
+        List<MovementDto> expenses = financeFacade.listMovements(null, null, Pageable.unpaged()).getContent();
+        assertEquals(2, expenses.size());
+        assertTrue(expenses.stream().allMatch(m -> m.type() == MovementType.EXPENSE && "CASH".equals(m.paymentMethod())
+                && m.cashMovementId() != null && ana.equals(m.username())));
+        MovementDto hielo = expenses.stream().filter(m -> "Hielo".equals(m.description())).findFirst().orElseThrow();
+        MovementDto domicilio = expenses.stream().filter(m -> "Domicilio".equals(m.description())).findFirst().orElseThrow();
+        assertEquals("Salida de caja", hielo.category());
+        assertEquals("Transporte", domicilio.category());
+        assertTrue(same("4000", domicilio.amount()));
+        assertEquals(1, jdbc.queryForObject("select count(*) from finance_movements where cash_movement_id = "
+                + "(select id from cash_movements where reason = 'Domicilio' and store_id = ?)", Integer.class, storeId));
+        var edit = new com.sciencebot.pos.finance.SaveMovementCommand(MovementType.EXPENSE, "Otros", null,
+                BigDecimal.TEN, "CASH", null);
+        assertThrows(IllegalArgumentException.class, () -> financeFacade.updateMovement(domicilio.id(), edit));
+        assertThrows(IllegalArgumentException.class, () -> financeFacade.deleteMovement(domicilio.id()));
     }
 
     @Test

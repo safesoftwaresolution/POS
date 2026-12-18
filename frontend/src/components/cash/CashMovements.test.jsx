@@ -31,5 +31,5 @@ it('records a withdrawal only once it has a value and a reason', async () => {
   fireEvent.click(save);
 
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ id: 1 }));
-  expect(addCashMovementApi).toHaveBeenCalledWith({ type: 'OUT', amount: 4000, reason: 'Domicilio' });
+  expect(addCashMovementApi).toHaveBeenCalledWith({ type: 'OUT', amount: 4000, reason: 'Domicilio', category: '' });
 });

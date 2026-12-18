@@ -33,10 +33,10 @@ export async function closeCashSessionApi(id, { countedCash, note }) {
 }
 
 // Dinero que entra o sale del cajón propio por fuera de las ventas. `type`: 'IN' | 'OUT'.
-export async function addCashMovementApi({ type, amount, reason }) {
+export async function addCashMovementApi({ type, amount, reason, category }) {
   return await fetchApi('/cash-sessions/current/movements', {
     method: 'POST',
-    body: JSON.stringify({ type, amount, reason }),
+    body: JSON.stringify({ type, amount, reason, category: category || null }),
   });
 }
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Button, Field, Input, Modal, MoneyInput } from '../ui';
+import { Button, Field, Input, Modal, MoneyInput, Select } from '../ui';
+import { MOVEMENT_CATEGORIES } from '../../utils/finance';
 import { addCashMovementApi } from '../../services/cashRegisterApi';
 
 const TYPES = [['OUT', 'Sacar efectivo'], ['IN', 'Meter efectivo']];
@@ -9,6 +10,7 @@ export default function CashMovementModal({ onClose, onSaved }) {
   const [type, setType] = useState('OUT');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
+  const [category, setCategory] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -17,7 +19,7 @@ export default function CashMovementModal({ onClose, onSaved }) {
     setSaving(true);
     setError('');
     try {
-      onSaved(await addCashMovementApi({ type, amount: Number(amount) || 0, reason: reason.trim() }));
+      onSaved(await addCashMovementApi({ type, amount: Number(amount) || 0, reason: reason.trim(), category: type === 'OUT' ? category : '' }));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -54,6 +56,14 @@ export default function CashMovementModal({ onClose, onSaved }) {
         <Field label="Motivo">
           <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Ej: pago del domicilio" />
         </Field>
+        {type === 'OUT' && (
+          <Field label="Categoría del gasto" hint="Queda como egreso en Finanzas">
+            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">Salida de caja</option>
+              {MOVEMENT_CATEGORIES.EXPENSE.map((c) => <option key={c} value={c}>{c}</option>)}
+            </Select>
+          </Field>
+        )}
         {error && <p role="alert" className="text-[11px] font-semibold text-red-500">{error}</p>}
       </form>
     </Modal>

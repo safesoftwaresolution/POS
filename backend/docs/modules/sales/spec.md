@@ -258,4 +258,4 @@ Copia de los productos que movió una línea de combo: `id`, `sale_item_id` (FK,
 
 **Devoluciones.** Se devuelve lo cobrado por las unidades (con su descuento), de modo que devolver una línea completa suma su subtotal exacto. En una venta mixta se devuelve primero en efectivo, hasta lo que se pagó en efectivo, y el resto por el otro medio.
 
-**Facturación electrónica.** La factura sale con el precio ya descontado (no como descuento aparte) y, en una venta mixta, con el medio de pago de mayor valor. **Pendiente:** enviar todas las partes a Alegra; hace falta probar en sandbox si `payments` admite varias entradas (la documentación pública no lo confirma).
+**Facturación electrónica.** La factura sale con el precio ya descontado (no como descuento aparte) y, en una venta mixta, con **todos** sus medios de pago: `payments` lleva una entrada por código DIAN distinto, la de mayor valor primero (NEQUI y DAVIPLATA son ambos `42` y cuentan una vez). Probado en el sandbox de Alegra (el XML aceptado trae un `PaymentMeansCode` por medio); el documento no lleva el monto por medio, solo cuáles se usaron. Las notas crédito siguen usando el medio de mayor valor.

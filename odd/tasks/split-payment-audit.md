@@ -13,7 +13,7 @@
 | T2 | S1 | Backend: 2..5 payments, distinct methods | done | CashRegisterSalesIntegrationTest |
 | T3 | S2 | Backend: parts exposed with who/when; a correction that clears the parts keeps them in the audit | done | SaleCorrectionIntegrationTest |
 | T4 | S1,S2 | Frontend: N parts and the balance prompt in checkout, who/when in the sale detail | done | checkout.test.js; browser on dev H2 |
-| T5 | S3 | Electronic invoice with every part | blocked: sandbox test | |
+| T5 | S3 | Electronic invoice with every part | done | Alegra sandbox accepted cash+Nequi (VALIDATED); XML shows PaymentMeansCode [10, 42]; `AlegraSandboxSplitPaymentE2ETest` |
 
 ## Log
 - L1: "ey quiero que miremos con respecto al momento de pagar que pueda ser un pago mixto, por ejemplo que sea 10k en efectivo y 10k en tranferencia, como abonos a la cuenta y todo eso quede auditado, tambien en la factura, y demas que te parece que funcione asi"
@@ -23,3 +23,4 @@
 - L3: "paga 8k en efectivo y quedaria un saldo ... salga el saldo restante y que lo paga en tranferencia o nequi" — a cash amount below the total shows what is missing and offers the other methods; the balance goes to the chosen one (S1).
 - Verification: backend 2026 tests, 0 failures (1 skipped, pre-existing); frontend 610 tests, lint, build; browser on dev H2: 8.000 cash + 5.000 Nequi + 3.500 card on 16.500, stored as MIXED with 3 parts, `recordedBy` and time.
 - Not verified: PostgreSQL (V78 only ran on H2), returns of a 3-part sale in the browser, the sale detail screen with the new who/when lines, independent review.
+- L4: Sandbox probe done. Note: the older `AlegraSandboxInvoiceE2ETest` is red today (DIAN rules FAB11b/FAB12b): its range bounds must be the authorized 990000000..995000000, as the new test does. Not fixed here.

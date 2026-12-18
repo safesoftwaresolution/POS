@@ -418,6 +418,7 @@ export default function POSBento() {
   const promotion = appliedPromotion(promotions, promotionId, subtotal);
   const amounts = checkoutAmounts({
     subtotal, discountPercent, maxDiscountPercent, promotionAmount: promotion?.amount ?? 0, method: selectedPaymentMethod, split,
+    cashGiven: parseFloat(cashTendered) || 0,
   });
   const { total, discount, manualDiscount, promotionDiscount, payments, splitValid, cashDue } = amounts;
 
@@ -700,8 +701,10 @@ export default function POSBento() {
           onDiscountPercentChange={setDiscountPercent}
           split={split}
           onSplitChange={(next) => {
-            // Al abrir o cerrar la división cambia cuánto efectivo se pide: se vuelve a escribir.
-            if (!next !== !split) setCashTendered('');
+            // Con partes de valor escrito, abrir o cerrar la división cambia cuánto efectivo se pide: se vuelve a escribir.
+            // Si el saldo queda en blanco, el efectivo ya escrito es la primera parte y se conserva.
+            const keepsCash = (parts) => parts?.some((p) => p.amount === '') ?? false;
+            if (!next !== !split && !keepsCash(next) && !keepsCash(split)) setCashTendered('');
             setSplit(next);
           }}
           payments={payments}

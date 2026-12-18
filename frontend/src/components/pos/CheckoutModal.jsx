@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import CreateDianCustomerModal from '../customers/CreateDianCustomerModal';
 import CustomerSearch from './CustomerSearch';
-import { DiscountField, SplitPayment } from './DiscountAndSplit';
+import { CashShortfall, DiscountField, SplitPayment } from './DiscountAndSplit';
 import {
   getSaleInvoiceApi,
   sendInvoiceEmailApi,
@@ -286,6 +286,11 @@ export default function CheckoutModal({
                 onChange={onSplitChange} />
             )}
 
+            {onSplitChange && isCash && !split && cashNumber > 0 && cashNumber < total && (
+              <CashShortfall methods={paymentMethods} method={selectedPaymentMethod} missing={total - cashNumber}
+                onPick={(code) => onSplitChange([{ method: code, amount: '' }])} />
+            )}
+
             {needsCash ? (
               <div className="space-y-3">
                 <div>
@@ -328,7 +333,7 @@ export default function CheckoutModal({
                   <span className={SECTION_LABEL}>Cambio / vuelto</span>
                   {change < 0 && cashNumber > 0 ? (
                     <span className="text-xs font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
-                      <ShieldAlert className="w-3.5 h-3.5" /> El efectivo es menor a lo que se paga en efectivo
+                      <ShieldAlert className="w-3.5 h-3.5" /> {split ? `Faltan ${money(-change)} en efectivo: súbelo o agrega otro medio` : `Falta ${money(-change)} para cubrir el total`}
                     </span>
                   ) : (
                     <span className={`text-lg font-black tabular-nums px-3 py-0.5 rounded-xl ${

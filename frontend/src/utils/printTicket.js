@@ -23,14 +23,14 @@ export function saleToTicket(sale) {
   };
 }
 
-const escapeHtml = (value) =>
+export const escapeHtml = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const money = (value) => `$${Number(value || 0).toLocaleString('es-CO')}`;
+export const money = (value) => `$${Number(value || 0).toLocaleString('es-CO')}`;
 
 // `@page { margin: 0 }` quita el encabezado y pie que el navegador agrega (fecha, "about:blank", "1/1"); el papel es
 // el rollo de 80 mm de la impresora térmica y su largo lo decide el contenido.
-const TICKET_CSS = `
+export const TICKET_CSS = `
 @page{size:80mm auto;margin:0}
 *{box-sizing:border-box}
 body{font:13px/1.35 "Courier New",monospace;color:#000;width:80mm;margin:0;padding:4mm 4mm 8mm}
@@ -43,11 +43,23 @@ td{padding:1.5px 0;vertical-align:top}
 .s{font-size:12px}
 .logo{display:block;margin:0 auto 6px;max-width:50mm;max-height:22mm;filter:grayscale(1) contrast(1.6)}
 .total td{font-size:16px;font-weight:bold;padding:4px 0}
+.grand{font-size:24px;font-weight:bold;text-align:center;margin:2px 0}
 .sec{font-weight:bold;text-align:center;margin:2px 0 4px}
 .item td:first-child{font-weight:bold}
 .thanks{text-align:center;margin-top:8px}
 .legal{text-align:justify;font-size:10px;line-height:1.25;white-space:pre-wrap;margin-top:4px}
 hr{border:0;border-top:1px dashed #000;margin:6px 0}`;
+
+/** Encabezado del local (logo, nombre, NIT, dirección, teléfono); las líneas sin dato se omiten. */
+export function storeHeaderHtml(store) {
+  return [
+    store?.logoUrl && `<img class="logo" src="${escapeHtml(store.logoUrl)}" alt="">`,
+    store?.businessName && `<h1>${escapeHtml(store.businessName)}</h1>`,
+    store?.taxId && `<div class="c">NIT: ${escapeHtml(store.taxId)}</div>`,
+    store?.address && `<div class="c s">${escapeHtml(store.address)}</div>`,
+    store?.phone && `<div class="c s">Tel: ${escapeHtml(store.phone)}</div>`,
+  ].filter(Boolean).join('');
+}
 
 /** Arma el HTML del tiquete. `store` es la identidad del local ({ businessName, taxId, address, phone, logoUrl }); las líneas sin dato se omiten. */
 export function buildTicketHtml(sale, store) {
@@ -62,13 +74,7 @@ export function buildTicketHtml(sale, store) {
   const received = sale.received > 0 ? row('Efectivo recibido', money(sale.received)) : '';
   const change = sale.change > 0 ? row('Cambio', money(sale.change)) : '';
   const credit = sale.onCredit ? '<tr><td colspan="2" class="c"><b>VENTA A FIADO</b></td></tr>' : '';
-  const header = [
-    store?.logoUrl && `<img class="logo" src="${escapeHtml(store.logoUrl)}" alt="">`,
-    store?.businessName && `<h1>${escapeHtml(store.businessName)}</h1>`,
-    store?.taxId && `<div class="c">NIT: ${escapeHtml(store.taxId)}</div>`,
-    store?.address && `<div class="c s">${escapeHtml(store.address)}</div>`,
-    store?.phone && `<div class="c s">Tel: ${escapeHtml(store.phone)}</div>`,
-  ].filter(Boolean).join('');
+  const header = storeHeaderHtml(store);
   const info = [
     row('Factura', `<b>${escapeHtml(sale.number)}</b>`),
     sale.createdAt && row('Fecha', escapeHtml(formatDateTimeFull(sale.createdAt))),
@@ -98,6 +104,14 @@ export function buildTicketHtml(sale, store) {
  * Devuelve false si no se pudo preparar la impresión.
  */
 export function printSaleTicket(sale, store) {
+  return printHtml(buildTicketHtml(sale, store));
+}
+
+/**
+ * Imprime un documento HTML completo de 80 mm desde un marco oculto, con la misma espera del logo que el tiquete de
+ * venta. Devuelve false si no se pudo preparar la impresión.
+ */
+export function printHtml(html) {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -108,7 +122,7 @@ export function printSaleTicket(sale, store) {
     return false;
   }
   win.document.open();
-  win.document.write(buildTicketHtml(sale, store));
+  win.document.write(html);
   win.document.close();
 
   const printNow = () => {

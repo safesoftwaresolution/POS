@@ -193,6 +193,10 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
         if (CREDIT.equals(previous)) {
             reverseCharge(sale);
         }
+        // The parts go away with the change, so the audit entry keeps what each one was: "MIXED (CASH 500, NEQUI 700)".
+        String before = sale.getPayments().isEmpty() ? previous : previous + " (" + sale.getPayments().stream()
+                .map(p -> p.getPaymentMethod() + " " + p.getAmount().stripTrailingZeros().toPlainString())
+                .collect(java.util.stream.Collectors.joining(", ")) + ")";
         sale.getPayments().clear();
         sale.setPaymentMethod(method);
         sale.setCashReceived(CREDIT.equals(method) ? BigDecimal.ZERO : sale.getTotalAmount());
@@ -201,7 +205,7 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
             chargeAsSeller(sale, sale.getCustomerId(), null);
         }
         auditFacade.record(AUDIT_ENTITY, sale.getId(), AuditAction.UPDATE, actor.userId(), actor.username(),
-                Map.of("paymentMethod", new FieldChange(previous, method)));
+                Map.of("paymentMethod", new FieldChange(before, method)));
     }
 
     private void changeCustomer(Sale sale, CustomerDto customer, Actor actor) {

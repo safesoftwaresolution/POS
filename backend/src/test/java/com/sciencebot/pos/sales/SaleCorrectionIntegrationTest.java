@@ -82,6 +82,7 @@ class SaleCorrectionIntegrationTest {
         jdbc.update("delete from sale_correction_requests where store_id = ?", STORE);
         jdbc.update("delete from sale_item_components where sale_item_id in (select si.id from sale_items si "
                 + "join sales s on s.id = si.sale_id where s.store_id = ?)", STORE);
+        jdbc.update("delete from sale_payments where sale_id in (select id from sales where store_id = ?)", STORE);
         jdbc.update("delete from sale_items where sale_id in (select id from sales where store_id = ?)", STORE);
         jdbc.update("delete from cash_session_totals where session_id in (select id from cash_sessions where store_id = ?)", STORE);
         jdbc.update("delete from combo_items where combo_id in (select id from combos where store_id = ?)", STORE);
@@ -152,6 +153,22 @@ class SaleCorrectionIntegrationTest {
 
         assertEquals(SaleCorrectionStatus.APPROVED, approved.status());
         assertEquals("CARD", saleFacade.getById(sale.id()).orElseThrow().paymentMethod());
+    }
+
+    @Test
+    void correctingASplitSaleKeepsItsPartsInTheAuditTrail() {
+        SaleDto sale = saleFacade.registerSale(new CreateSaleCommand(null, BigDecimal.valueOf(500), false,
+                List.of(new CreateSaleItemCommand(productId, 2)), "CASH", null, null, null,
+                List.of(new SalePaymentCommand("CASH", BigDecimal.valueOf(500)),
+                        new SalePaymentCommand("NEQUI", BigDecimal.valueOf(700)),
+                        new SalePaymentCommand("CARD", BigDecimal.valueOf(800)))), null);
+
+        corrections.approve(ask(sale, SaleCorrectionType.PAYMENT_METHOD, "CASH", null).id(), asRequested());
+
+        // The parts are gone from the sale, but what was charged is still readable in the audit log.
+        String changes = jdbc.queryForObject("select changes from audit_log where store_id = ? and entity_id = ?",
+                String.class, STORE, sale.id());
+        assertTrue(changes.contains("NEQUI 700") && changes.contains("CARD 800") && changes.contains("CASH 500"), changes);
     }
 
     @Test

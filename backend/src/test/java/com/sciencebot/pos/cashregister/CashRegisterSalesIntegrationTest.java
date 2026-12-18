@@ -210,6 +210,31 @@ class CashRegisterSalesIntegrationTest {
     }
 
     @Test
+    void aSaleCanBePaidWithSeveralMethodsAndEachPartRecordsWhoTookItAndWhen() {
+        loginAs(ana, "SELLER");
+        // 2 x 3000 = 6000: the same method twice, parts that do not add up and a single part are all refused.
+        assertThrows(IllegalArgumentException.class, () -> saleFacade.registerSale(
+                ticket(2, "1000", null, part("CASH", "1000"), part("NEQUI", "2000"), part("CASH", "3000"))));
+        assertThrows(IllegalArgumentException.class, () -> saleFacade.registerSale(
+                ticket(2, "1000", null, part("CASH", "1000"), part("NEQUI", "2000"), part("CARD", "2000"))));
+        assertThrows(IllegalArgumentException.class, () -> saleFacade.registerSale(
+                ticket(2, "6000", null, part("CASH", "6000"))));
+
+        SaleDto sale = saleFacade.registerSale(
+                ticket(2, "1000", null, part("CASH", "1000"), part("NEQUI", "2000"), part("CARD", "3000")));
+
+        assertEquals("MIXED", sale.paymentMethod());
+        assertEquals(3, sale.payments().size());
+        assertTrue(same("0", sale.cashChange()));
+        for (SalePaymentDto payment : sale.payments()) {
+            assertEquals(ana, payment.recordedBy());
+            assertNotNull(payment.createdAt());
+        }
+        assertEquals(3, jdbc.queryForObject("select count(*) from sale_payments where sale_id = ? and created_by is not null "
+                + "and created_at is not null", Integer.class, sale.id()));
+    }
+
+    @Test
     void cashPutInAndTakenOutOfTheDrawerMovesTheExpectedCash() {
         loginAs(ana, "SELLER");
         CashSessionDto open = cashRegister.open(new OpenCashSessionCommand(new BigDecimal("10000")));

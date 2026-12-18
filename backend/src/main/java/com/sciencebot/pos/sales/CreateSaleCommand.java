@@ -25,7 +25,7 @@ public record CreateSaleCommand(
         BigDecimal totalAmount,
         @Schema(description = "Descuento en dinero sobre todo el tiquete (opcional). Un vendedor tiene el tope que fije su local.", example = "2000")
         BigDecimal discountAmount,
-        @Schema(description = "Opcional: dos medios de pago distintos (sin CREDIT) que sumen el total; `cashReceived` es el efectivo entregado para la parte en CASH")
+        @Schema(description = "Opcional: de dos a cinco medios de pago distintos (sin CREDIT) que sumen el total; `cashReceived` es el efectivo entregado para la parte en CASH")
         List<SalePaymentCommand> payments,
         @Schema(description = "Opcional: promoción del local que se aplica a todo el tiquete. El servidor toma su valor y lo suma "
                 + "al descuento; requiere las promociones encendidas en el local.", example = "4")

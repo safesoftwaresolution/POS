@@ -72,7 +72,7 @@ public class Sale {
     @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SaleItem> items = new ArrayList<>();
 
-    /** Vacía salvo en las ventas con dos medios de pago (`payment_method` = MIXED). */
+    /** Vacía salvo en las ventas con varios medios de pago (`payment_method` = MIXED). */
     @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SalePayment> payments = new ArrayList<>();
 

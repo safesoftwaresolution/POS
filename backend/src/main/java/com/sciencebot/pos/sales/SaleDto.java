@@ -33,7 +33,7 @@ public record SaleDto(
         String paymentMethod,
         @Schema(description = "Descuento aplicado al tiquete; `totalAmount` ya lo tiene restado", example = "2000.00")
         BigDecimal discountAmount,
-        @Schema(description = "Las dos partes de una venta con paymentMethod = MIXED; vacía en las demás")
+        @Schema(description = "Las partes del cobro de una venta con paymentMethod = MIXED, con quién y cuándo; vacía en las demás")
         List<SalePaymentDto> payments,
         @Schema(description = "La venta fue anulada: se conserva pero no suma en caja, reportes ni finanzas")
         boolean voided,

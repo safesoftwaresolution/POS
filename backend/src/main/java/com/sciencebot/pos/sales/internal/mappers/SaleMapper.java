@@ -62,7 +62,8 @@ public class SaleMapper {
                 itemDtos,
                 sale.getPaymentMethod(),
                 sale.getDiscountAmount(),
-                sale.getPayments().stream().map(p -> new SalePaymentDto(p.getPaymentMethod(), p.getAmount())).toList(),
+                sale.getPayments().stream().map(p -> new SalePaymentDto(p.getPaymentMethod(), p.getAmount(), p.getCreatedAt(),
+                        userFacade.findUsernameById(p.getCreatedBy()).orElse("Desconocido"))).toList(),
                 sale.getVoidedAt() != null,
                 corrections.existsByStoreIdAndPendingSaleId(sale.getStoreId(), sale.getId())
         );

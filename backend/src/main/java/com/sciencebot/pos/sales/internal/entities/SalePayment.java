@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "sale_payments")
@@ -25,4 +26,11 @@ public class SalePayment {
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
+
+    /** Who took this part and when: the parts are an immutable record of how the sale was charged. */
+    @Column(name = "created_by", nullable = false, updatable = false)
+    private Long createdBy;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
 }

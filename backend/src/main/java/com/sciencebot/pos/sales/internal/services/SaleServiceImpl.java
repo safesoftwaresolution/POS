@@ -53,6 +53,8 @@ public class SaleServiceImpl implements SaleFacade {
     private static final String CREDIT_PAYMENT_METHOD = "CREDIT";
     private static final String CASH_PAYMENT_METHOD = "CASH";
     private static final String MIXED_PAYMENT_METHOD = "MIXED";
+    /** As many parts as a store has payment methods to split a sale between, with a safe ceiling. */
+    private static final int MAX_PAYMENT_PARTS = 5;
 
     private final SaleRepository saleRepository;
     private final SaleItemRepository saleItemRepository;
@@ -141,7 +143,7 @@ public class SaleServiceImpl implements SaleFacade {
         final List<SalePaymentCommand> split = splitPayments(command);
         final String paymentMethod = split.isEmpty() ? normalizePaymentMethod(command.paymentMethod()) : MIXED_PAYMENT_METHOD;
         if (split.isEmpty() && MIXED_PAYMENT_METHOD.equals(normalizePaymentMethod(command.paymentMethod()))) {
-            throw new IllegalArgumentException("Una venta mixta necesita los dos medios de pago");
+            throw new IllegalArgumentException("Una venta mixta necesita al menos dos medios de pago");
         }
         final boolean onCredit = CREDIT_PAYMENT_METHOD.equals(paymentMethod);
         if (!onCredit && (command.cashReceived() == null || command.cashReceived().compareTo(BigDecimal.ZERO) < 0)) {
@@ -246,13 +248,16 @@ public class SaleServiceImpl implements SaleFacade {
         if (!split.isEmpty()) {
             BigDecimal paid = split.stream().map(SalePaymentCommand::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (paid.compareTo(total) != 0) {
-                throw new IllegalArgumentException("Los dos pagos suman " + paid + " y el total es " + total);
+                throw new IllegalArgumentException("Los pagos suman " + paid + " y el total es " + total);
             }
+            LocalDateTime takenAt = LocalDateTime.now();
             for (SalePaymentCommand part : split) {
                 SalePayment payment = new SalePayment();
                 payment.setSale(sale);
                 payment.setPaymentMethod(normalizePaymentMethod(part.paymentMethod()));
                 payment.setAmount(part.amount());
+                payment.setCreatedBy(userId);
+                payment.setCreatedAt(takenAt);
                 sale.getPayments().add(payment);
             }
             if (dueInCash.signum() == 0) {
@@ -463,13 +468,14 @@ public class SaleServiceImpl implements SaleFacade {
         if (parts == null || parts.isEmpty()) {
             return List.of();
         }
-        if (parts.size() != 2 || parts.stream().anyMatch(p -> p == null || p.paymentMethod() == null
-                || p.paymentMethod().isBlank() || p.amount() == null || p.amount().signum() <= 0)) {
-            throw new IllegalArgumentException("Una venta mixta lleva exactamente dos pagos, cada uno con su medio y un valor mayor a cero");
+        if (parts.size() < 2 || parts.size() > MAX_PAYMENT_PARTS || parts.stream().anyMatch(p -> p == null
+                || p.paymentMethod() == null || p.paymentMethod().isBlank() || p.amount() == null || p.amount().signum() <= 0)) {
+            throw new IllegalArgumentException("Una venta mixta lleva entre dos y " + MAX_PAYMENT_PARTS
+                    + " pagos, cada uno con su medio y un valor mayor a cero");
         }
         List<String> methods = parts.stream().map(p -> normalizePaymentMethod(p.paymentMethod())).toList();
-        if (methods.get(0).equals(methods.get(1))) {
-            throw new IllegalArgumentException("Los dos pagos deben usar medios distintos");
+        if (methods.stream().distinct().count() != methods.size()) {
+            throw new IllegalArgumentException("Cada pago debe usar un medio distinto");
         }
         if (methods.contains(CREDIT_PAYMENT_METHOD) || methods.contains(MIXED_PAYMENT_METHOD)) {
             throw new IllegalArgumentException("El fiado no se puede combinar con otro medio de pago");

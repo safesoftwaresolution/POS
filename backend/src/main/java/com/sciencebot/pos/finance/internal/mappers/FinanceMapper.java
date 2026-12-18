@@ -11,7 +11,7 @@ public class FinanceMapper {
 
     public MovementDto toDto(FinanceMovement m) {
         return new MovementDto(m.getId(), m.getType(), m.getCategory(), m.getDescription(), m.getAmount(),
-                m.getPaymentMethod(), m.getMovementDate(), m.getUsername());
+                m.getPaymentMethod(), m.getMovementDate(), m.getUsername(), m.getCashMovementId());
     }
 
     public FixedCostDto toDto(FixedCost c) {

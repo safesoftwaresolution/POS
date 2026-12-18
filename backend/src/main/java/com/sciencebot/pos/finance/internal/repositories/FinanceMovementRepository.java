@@ -12,6 +12,8 @@ public interface FinanceMovementRepository extends JpaRepository<FinanceMovement
 
     Optional<FinanceMovement> findByIdAndStoreId(Long id, Long storeId);
 
+    Optional<FinanceMovement> findByCashMovementIdAndStoreId(Long cashMovementId, Long storeId);
+
     Page<FinanceMovement> findByStoreIdAndMovementDateBetweenOrderByMovementDateDescIdDesc(
             Long storeId, LocalDate from, LocalDate to, Pageable pageable);
 }

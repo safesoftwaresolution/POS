@@ -47,6 +47,10 @@ public class FinanceMovement {
     @Column(length = 50)
     private String username;
 
+    /** Salida de la caja que originó este egreso; null si se registró a mano en finanzas. */
+    @Column(name = "cash_movement_id", updatable = false)
+    private Long cashMovementId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

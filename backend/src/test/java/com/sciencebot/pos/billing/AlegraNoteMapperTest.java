@@ -44,6 +44,22 @@ class AlegraNoteMapperTest {
         return new OriginalInvoice(LocalDate.of(2026, 11, 4), "SETP", 993_836_500L, "cufe-abc");
     }
 
+    @Test
+    void aNoteOnASplitSaleListsOnePaymentPerMethodAndASingleMethodStaysOne() {
+        CustomerBillingData customer = new CustomerBillingData("13", "222222222222", "", "2", "ZZ", List.of("R-99-PN"),
+                "Consumidor Final", null, null, "c@c.co", null, null, "CO", "11001");
+        NoteInput split = new NoteInput("2", "Nota", "1", "10", null, customer, List.of(item("10000", "19")),
+                List.of("10", "42"));
+
+        List<Map<String, Object>> payments = (List<Map<String, Object>>) mapper
+                .toAlegraNotePayload(split, company(), allocation(), original()).get("payments");
+
+        assertEquals(List.of("10", "42"), payments.stream().map(p -> p.get("paymentMethod")).toList());
+        List<Map<String, Object>> single = (List<Map<String, Object>>) mapper
+                .toAlegraNotePayload(note("2", "1", item("10000", "19")), company(), allocation(), original()).get("payments");
+        assertEquals(1, single.size());
+    }
+
     private static NoteInput note(String concept, String form, InvoiceItemData... items) {
         CustomerBillingData customer = new CustomerBillingData("13", "222222222222", "", "2", "ZZ", List.of("R-99-PN"),
                 "Consumidor Final", null, null, "c@c.co", null, null, "CO", "11001");

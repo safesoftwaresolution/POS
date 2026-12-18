@@ -67,7 +67,7 @@ public class AlegraNoteClient {
     /** Lo común de una nota crédito y una débito, ya independiente del formato de cada solicitud. */
     private record Draft(String referenceCode, String billNumber, String conceptCode, String observation,
                          String paymentForm, String paymentMethod, LocalDate dueDate, CustomerBillingData customer,
-                         List<InvoiceItemData> items) {}
+                         List<InvoiceItemData> items, List<String> paymentMethodCodes) {}
 
     private final AlegraAccessResolver accessResolver;
     private final AlegraCompanyProvider companyProvider;
@@ -137,7 +137,8 @@ public class AlegraNoteClient {
     private static Draft withCanonicalItems(Draft draft, List<InvoiceItemData> canonicalItems) {
         if (canonicalItems == null) return draft;
         return new Draft(draft.referenceCode(), draft.billNumber(), draft.conceptCode(), draft.observation(),
-                draft.paymentForm(), draft.paymentMethod(), draft.dueDate(), draft.customer(), canonicalItems);
+                draft.paymentForm(), draft.paymentMethod(), draft.dueDate(), draft.customer(), canonicalItems,
+                draft.paymentMethodCodes());
     }
 
     private static CreditNoteResult withId(CreditNoteResult result, String providerDocumentId) {
@@ -199,7 +200,7 @@ public class AlegraNoteClient {
         Map<String, Object> body;
         try {
             body = mapper.toAlegraNotePayload(new NoteInput(draft.conceptCode(), draft.observation(), draft.paymentForm(),
-                    draft.paymentMethod(), draft.dueDate(), customer, draft.items()), company, allocation, original);
+                    draft.paymentMethod(), draft.dueDate(), customer, draft.items(), draft.paymentMethodCodes()), company, allocation, original);
         } catch (IllegalStateException incomplete) {
             return InvoiceResult.error(incomplete.getMessage());
         }
@@ -321,7 +322,7 @@ public class AlegraNoteClient {
         List<InvoiceItemData> items = mapCreditItems(request.items());
         return new Draft(request.referenceCode(), request.billNumber(), request.correctionConceptCode(), request.observation(),
                 payment == null ? "1" : payment.paymentForm(), payment == null ? "10" : payment.paymentMethodCode(), null,
-                customer, items);
+                customer, items, distinctMethodCodes(request.paymentDetails()));
     }
 
     private static Draft draftOf(CreateDebitNoteRequest request) {
@@ -331,7 +332,17 @@ public class AlegraNoteClient {
         LocalDate due = payment != null ? parseDueDate(payment.dueDate()) : null;
         return new Draft(request.referenceCode(), request.billNumber(), request.correctionConceptCode(), request.observation(),
                 payment == null ? "1" : payment.paymentForm(), payment == null ? "10" : payment.paymentMethodCode(), due,
-                customer, items);
+                customer, items, List.of());
+    }
+
+    /** Every payment method of a split sale, in order and once each; empty when there is one (the single-method path). */
+    private static List<String> distinctMethodCodes(List<CreateCreditNoteRequest.PaymentDetailRequest> payments) {
+        if (payments == null || payments.size() < 2) {
+            return List.of();
+        }
+        List<String> codes = payments.stream().map(CreateCreditNoteRequest.PaymentDetailRequest::paymentMethodCode)
+                .distinct().toList();
+        return codes.size() < 2 ? List.of() : codes;
     }
 
     private static <T> T firstOrNull(List<T> list) {

@@ -29,7 +29,13 @@ public class AlegraInvoiceMapper {
 
     /** Lo que define una nota crédito o débito, independiente del formato de cada solicitud. */
     public record NoteInput(String conceptCode, String observation, String paymentForm, String paymentMethodCode,
-                            LocalDate paymentDueDate, CustomerBillingData customer, List<InvoiceItemData> items) {}
+                            LocalDate paymentDueDate, CustomerBillingData customer, List<InvoiceItemData> items,
+                            List<String> paymentMethodCodes) {
+        public NoteInput(String conceptCode, String observation, String paymentForm, String paymentMethodCode,
+                         LocalDate paymentDueDate, CustomerBillingData customer, List<InvoiceItemData> items) {
+            this(conceptCode, observation, paymentForm, paymentMethodCode, paymentDueDate, customer, items, List.of());
+        }
+    }
 
     /** La factura aceptada que la nota referencia: su fecha, su prefijo y número legal y su CUFE. */
     public record OriginalInvoice(LocalDate date, String prefix, long number, String cufe) {}
@@ -74,14 +80,20 @@ public class AlegraInvoiceMapper {
             lines.add(line);
         }
         body.put("items", lines);
-        Map<String, Object> payment = new LinkedHashMap<>();
         String form = firstNonBlank(note.paymentForm(), "1");
-        payment.put("paymentForm", form);
-        payment.put("paymentMethod", firstNonBlank(note.paymentMethodCode(), "10"));
-        if ("2".equals(form) && note.paymentDueDate() != null) {
-            payment.put("paymentDueDate", note.paymentDueDate().toString());
+        List<String> codes = note.paymentMethodCodes() == null || note.paymentMethodCodes().isEmpty()
+                ? List.of(firstNonBlank(note.paymentMethodCode(), "10")) : note.paymentMethodCodes();
+        List<Map<String, Object>> payments = new ArrayList<>();
+        for (String code : codes) {
+            Map<String, Object> payment = new LinkedHashMap<>();
+            payment.put("paymentForm", form);
+            payment.put("paymentMethod", firstNonBlank(code, "10"));
+            if ("2".equals(form) && note.paymentDueDate() != null) {
+                payment.put("paymentDueDate", note.paymentDueDate().toString());
+            }
+            payments.add(payment);
         }
-        body.put("payments", List.of(payment));
+        body.put("payments", payments);
         body.put("totalAmounts", totals(gross, tax));
         if (note.observation() != null && !note.observation().isBlank()) {
             String text = note.observation().trim();

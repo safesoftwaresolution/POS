@@ -2,7 +2,13 @@ package com.sciencebot.pos.billing;
 
 import com.sciencebot.pos.billing.dto.BillingActivationStatus;
 import com.sciencebot.pos.billing.dto.BillingEnvironment;
+import com.sciencebot.pos.billing.dto.CreateCreditNoteRequest;
 import com.sciencebot.pos.billing.internal.adapters.alegra.AlegraInvoiceClient;
+import com.sciencebot.pos.billing.internal.adapters.alegra.AlegraNoteClient;
+import com.sciencebot.pos.billing.internal.adapters.dto.CreditNoteResult;
+import com.sciencebot.pos.billing.internal.adapters.dto.BillingDocumentContext;
+import com.sciencebot.pos.billing.internal.entities.ElectronicInvoice;
+import com.sciencebot.pos.billing.internal.repositories.ElectronicInvoiceRepository;
 import com.sciencebot.pos.billing.internal.adapters.dto.CustomerBillingData;
 import com.sciencebot.pos.billing.internal.adapters.dto.InvoiceItemData;
 import com.sciencebot.pos.billing.internal.adapters.dto.InvoiceRequest;
@@ -37,6 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AlegraSandboxSplitPaymentE2ETest {
 
     @Autowired private AlegraInvoiceClient invoiceClient;
+    @Autowired private AlegraNoteClient noteClient;
+    @Autowired private ElectronicInvoiceRepository invoiceRepository;
     @Autowired private StoreBillingConfigRepository configRepository;
     @Autowired private NumberingRangeRepository rangeRepository;
     @Autowired private DocumentNumberAllocationRepository allocationRepository;
@@ -47,6 +55,7 @@ class AlegraSandboxSplitPaymentE2ETest {
     void cleanUp() {
         TenantContext.clear();
         allocationRepository.deleteAll(allocationRepository.findAll().stream().filter(a -> a.getStoreId().equals(storeId)).toList());
+        invoiceRepository.findAll().stream().filter(i -> storeId.equals(i.getStoreId())).forEach(invoiceRepository::delete);
         rangeRepository.deleteAll(rangeRepository.findAll().stream().filter(r -> r.getStoreId().equals(storeId)).toList());
         configRepository.findById(storeId).ifPresent(configRepository::delete);
     }
@@ -96,5 +105,34 @@ class AlegraSandboxSplitPaymentE2ETest {
         }
         System.out.println("E2E Alegra pago mixto XML -> PaymentMeansCode=" + codes);
         assertEquals(java.util.List.of("10", "42"), codes);
+
+        // The credit note on that sale carries both means too (the DIAN note has no amount per means either).
+        ElectronicInvoice accepted = ElectronicInvoice.initialize(request.saleId(), storeId);
+        accepted.markAsValidated(result.legalInvoiceNumber(), result.cufe(), result.qrCode(), null, java.time.LocalDateTime.now());
+        accepted.trackProviderDocument(result.providerDocumentId());
+        invoiceRepository.save(accepted);
+        long noteFirst = 700_000_000L + ThreadLocalRandom.current().nextLong(80_000_000L);
+        rangeRepository.save(new NumberingRange(storeId, BillingEnvironment.SANDBOX, "91", "NC", null, noteFirst, noteFirst + 50, null, null, null));
+        CreateCreditNoteRequest.ItemCreditNoteRequest.TaxItemRequest vat = new CreateCreditNoteRequest.ItemCreditNoteRequest.TaxItemRequest("01", "19.00");
+        CreateCreditNoteRequest credit = new CreateCreditNoteRequest("NC-SPLIT-" + first, "2", null, result.legalInvoiceNumber(), null,
+                "Anulacion de prueba pago mixto",
+                List.of(new CreateCreditNoteRequest.PaymentDetailRequest("1", "10", "pago-1", "12000.00"),
+                        new CreateCreditNoteRequest.PaymentDetailRequest("1", "42", "pago-2", "8000.00")), null,
+                List.of(new CreateCreditNoteRequest.ItemCreditNoteRequest("REF-PROD", "Producto gravado", "2.00", "0.00", "8403.36", "94", "999", List.of(vat))));
+        CreditNoteResult note = noteClient.emitCreditNote(credit, storeId);
+        System.out.println("E2E Alegra nota credito pago mixto -> " + note.status() + " " + note.creditNoteNumber() + " " + note.errorMessage());
+        assertTrue(note.isSuccess(), "nota credito: " + note.status() + " " + note.errorMessage());
+
+        String noteXml = new String(noteClient.download("/credit-notes", note.providerDocumentId(),
+                new BillingDocumentContext(storeId, BillingEnvironment.SANDBOX, "alegra", companyId), false),
+                java.nio.charset.StandardCharsets.UTF_8);
+        java.util.regex.Matcher noteMeans = java.util.regex.Pattern
+                .compile("<cbc:PaymentMeansCode[^>]*>(\\d+)</cbc:PaymentMeansCode>").matcher(noteXml);
+        java.util.List<String> noteCodes = new java.util.ArrayList<>();
+        while (noteMeans.find()) {
+            noteCodes.add(noteMeans.group(1));
+        }
+        System.out.println("E2E Alegra nota credito pago mixto XML -> PaymentMeansCode=" + noteCodes);
+        assertEquals(java.util.List.of("10", "42"), noteCodes);
     }
 }

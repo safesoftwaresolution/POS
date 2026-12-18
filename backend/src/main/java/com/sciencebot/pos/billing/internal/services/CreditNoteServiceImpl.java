@@ -253,9 +253,7 @@ public class CreditNoteServiceImpl implements CreditNoteService {
         };
 
         BigDecimal total = sale.totalAmount() != null ? sale.totalAmount() : BigDecimal.ZERO;
-        List<CreateCreditNoteRequest.PaymentDetailRequest> payments = List.of(
-                new CreateCreditNoteRequest.PaymentDetailRequest("1", paymentMethodCode, "pago-" + saleId, String.format(Locale.US, "%.2f", total))
-        );
+        List<CreateCreditNoteRequest.PaymentDetailRequest> payments = paymentDetailsOf(sale, saleId, paymentMethodCode, total);
 
         // Mapear items
         List<CreateCreditNoteRequest.ItemCreditNoteRequest> items = new ArrayList<>();
@@ -300,6 +298,35 @@ public class CreditNoteServiceImpl implements CreditNoteService {
         );
 
         return emit(request, saleId, canonicalMapper != null ? canonicalMapper.toInvoiceItems(sale.items()) : null);
+    }
+
+    /** One entry per DIAN means of payment of a split sale (same-code parts added), largest first; otherwise the single one. */
+    private static List<CreateCreditNoteRequest.PaymentDetailRequest> paymentDetailsOf(
+            SaleDto sale, Long saleId, String mainCode, BigDecimal total) {
+        if (sale.payments() == null || sale.payments().size() < 2) {
+            return List.of(new CreateCreditNoteRequest.PaymentDetailRequest("1", mainCode, "pago-" + saleId,
+                    String.format(Locale.US, "%.2f", total)));
+        }
+        Map<String, BigDecimal> byCode = new LinkedHashMap<>();
+        sale.payments().stream()
+                .sorted(Comparator.comparing(com.sciencebot.pos.sales.SalePaymentDto::amount).reversed())
+                .forEach(part -> byCode.merge(dianCode(part.paymentMethod()), part.amount(), BigDecimal::add));
+        List<CreateCreditNoteRequest.PaymentDetailRequest> details = new ArrayList<>();
+        int index = 1;
+        for (var entry : byCode.entrySet()) {
+            details.add(new CreateCreditNoteRequest.PaymentDetailRequest("1", entry.getKey(), "pago-" + saleId + "-" + index++,
+                    String.format(Locale.US, "%.2f", entry.getValue())));
+        }
+        return details;
+    }
+
+    private static String dianCode(String method) {
+        return switch (method == null ? "CASH" : method.trim().toUpperCase()) {
+            case "TRANSFER" -> "31";
+            case "NEQUI", "DAVIPLATA" -> "42";
+            case "CARD" -> "48";
+            default -> "10";
+        };
     }
 
     private Long requireStoreId() {

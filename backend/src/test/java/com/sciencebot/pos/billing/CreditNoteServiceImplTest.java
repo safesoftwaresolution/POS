@@ -198,6 +198,32 @@ class CreditNoteServiceImplTest {
     }
 
     @Test
+    void createFromSale_SplitSale_ListsEveryMeansOfPaymentWithItsAmountLargestFirst() {
+        ElectronicInvoice invoice = ElectronicInvoice.initialize(10L, 1L);
+        invoice.assignDocumentContext(new BillingDocumentContext(1L, BillingEnvironment.SANDBOX, "alegra", "original-company"));
+        invoice.markAsValidated("SETP-001", "cufe-123", "qr", "pdf", LocalDateTime.now());
+        when(invoiceRepository.findBySaleIdAndStoreId(10L, 1L)).thenReturn(Optional.of(invoice));
+        List<com.sciencebot.pos.sales.SalePaymentDto> parts = List.of(
+                new com.sciencebot.pos.sales.SalePaymentDto("NEQUI", BigDecimal.valueOf(5000), LocalDateTime.now(), "cajero"),
+                new com.sciencebot.pos.sales.SalePaymentDto("CASH", BigDecimal.valueOf(8000), LocalDateTime.now(), "cajero"),
+                new com.sciencebot.pos.sales.SalePaymentDto("DAVIPLATA", BigDecimal.valueOf(1000), LocalDateTime.now(), "cajero"));
+        SaleDto sale = new SaleDto(10L, 1L, null, "FACT-001", LocalDateTime.now(), "Cliente", BigDecimal.valueOf(14000),
+                BigDecimal.valueOf(8000), BigDecimal.ZERO, "cajero", List.of(), "MIXED", BigDecimal.ZERO, parts, false, false);
+        when(saleFacade.getById(10L)).thenReturn(Optional.of(sale));
+        givenTheNoteIsStoredOnceCreated();
+        when(repository.save(any(ElectronicCreditNote.class))).thenAnswer(i -> i.getArgument(0));
+        org.mockito.ArgumentCaptor<CreateCreditNoteRequest> sent = org.mockito.ArgumentCaptor.forClass(CreateCreditNoteRequest.class);
+        when(factusProvider.emitCreditNote(sent.capture(), eq(1L))).thenReturn(CreditNoteResult.success("NC-1", "cude", "qr", "pdf"));
+
+        service.createFromSale(10L, "2", "obs");
+
+        var payments = sent.getValue().paymentDetails();
+        // NEQUI and DAVIPLATA are both DIAN 42: one entry, with their amounts added
+        assertEquals(List.of("10", "42"), payments.stream().map(CreateCreditNoteRequest.PaymentDetailRequest::paymentMethodCode).toList());
+        assertEquals(List.of("8000.00", "6000.00"), payments.stream().map(CreateCreditNoteRequest.PaymentDetailRequest::amount).toList());
+    }
+
+    @Test
     void createFromSale_UsesDeterministicReferenceAndPersistsSaleId() {
         ElectronicInvoice invoice = ElectronicInvoice.initialize(10L, 1L);
         invoice.assignDocumentContext(new BillingDocumentContext(1L, BillingEnvironment.SANDBOX, "alegra", "original-company"));

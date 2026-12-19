@@ -62,7 +62,8 @@ public class ProductMapper {
                 product.getDescription(),
                 nextExpiration,
                 product.isSoldByWeight(),
-                product.getScalePlu()
+                product.getScalePlu(),
+                product.isTrackRevenue()
         );
     }
 

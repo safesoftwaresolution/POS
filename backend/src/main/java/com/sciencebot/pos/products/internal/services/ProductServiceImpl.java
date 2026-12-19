@@ -796,6 +796,15 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
 
     @Override
     @Transactional
+    public ProductDto setRevenueTracking(Long id, boolean tracked) {
+        Product product = requireOwnProduct(id);
+        product.setTrackRevenue(tracked);
+        // @DynamicUpdate: solo se escriben track_revenue y updated_at.
+        return toDto(productRepository.save(product));
+    }
+
+    @Override
+    @Transactional
     public void updatePurchasePrice(Long id, BigDecimal newPrice) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Producto no encontrado con ID: " + id));

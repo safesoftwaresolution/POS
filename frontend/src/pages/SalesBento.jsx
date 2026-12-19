@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Receipt, Search, RefreshCw, ChevronLeft, ChevronRight, Eye, Printer, Flag, ClipboardCheck } from 'lucide-react';
+import { Receipt, Search, RefreshCw, ChevronLeft, ChevronRight, Eye, Printer, Flag, ClipboardCheck, TrendingUp } from 'lucide-react';
 import { searchSalesApi } from '../services/salesApi';
 import { getBrandingApi } from '../services/settingsApi';
 import useLoad from '../hooks/useLoad';
@@ -8,6 +8,7 @@ import useModal from '../hooks/useModal';
 import usePermissions from '../hooks/usePermissions';
 import { Badge, Button, DateRangeFilter, EmptyState, Modal, PageHeader, SegmentedControl, inputClass } from '../components/ui';
 import CorrectionsPanel from '../components/sales/CorrectionsPanel';
+import TrackedProductsPanel from '../components/sales/TrackedProductsPanel';
 import ReportSaleModal from '../components/sales/ReportSaleModal';
 import { dayEnd, dayStart, formatDateTime, isoDaysAgo, money, paymentLabel } from '../utils/format';
 import { printSaleTicket, saleToTicket } from '../utils/printTicket';
@@ -17,6 +18,7 @@ const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0 };
 const TABS = [
   { id: 'sales', label: 'Ventas', icon: Receipt },
   { id: 'review', label: 'Revisión', icon: ClipboardCheck },
+  { id: 'products', label: 'Por producto', icon: TrendingUp },
 ];
 
 function SaleState({ sale }) {
@@ -30,8 +32,10 @@ export default function SalesBento() {
   // El backend ya limita al vendedor a sus propias ventas; aquí solo se ajusta el texto.
   const { isSeller, isAdmin } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
-  // Solo el administrador revisa las solicitudes (mismo permiso que GET /sales/corrections).
-  const reviewing = isAdmin && searchParams.get('tab') === 'review';
+  // Solo el administrador revisa las solicitudes (mismo permiso que GET /sales/corrections) y ve el total por producto
+  // (GET /reports/tracked-products).
+  const requestedTab = isAdmin ? searchParams.get('tab') : null;
+  const activeTab = TABS.some((t) => t.id === requestedTab) ? requestedTab : 'sales';
   const [reported, setReported] = useState(null);
   const [dateFrom, setDateFrom] = useState(isoDaysAgo(6));
   const [dateTo, setDateTo] = useState(isoDaysAgo(0));
@@ -80,17 +84,17 @@ export default function SalesBento() {
         title={isSeller ? 'Mis ventas' : 'Ventas'}
         subtitle={isSeller ? 'Historial de las ventas que has registrado' : 'Historial de todas las ventas de tu local'}
         actions={
-          !reviewing && <Button size="sm" icon={RefreshCw} loading={loading} onClick={() => reload({ silent: false })}>Actualizar</Button>
+          activeTab === 'sales' && <Button size="sm" icon={RefreshCw} loading={loading} onClick={() => reload({ silent: false })}>Actualizar</Button>
         }
       />
 
       {isAdmin && (
-        <SegmentedControl options={TABS} value={reviewing ? 'review' : 'sales'}
+        <SegmentedControl options={TABS} value={activeTab}
           onChange={(tab) => setSearchParams(tab === 'sales' ? {} : { tab }, { replace: true })}
           ariaLabel="Secciones de ventas" pill equal={false} className="w-fit max-w-full" />
       )}
 
-      {reviewing ? <CorrectionsPanel /> : (
+      {activeTab === 'review' ? <CorrectionsPanel /> : activeTab === 'products' ? <TrackedProductsPanel /> : (
       <>
 
       <div className="bento-card p-4 flex flex-col lg:flex-row gap-3 lg:items-center">

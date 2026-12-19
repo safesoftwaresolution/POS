@@ -68,6 +68,13 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
+    public List<TrackedProductRevenueDto> getTrackedProductsRevenue(LocalDateTime dateFrom, LocalDateTime dateTo) {
+        LocalDateTime from = (dateFrom != null) ? dateFrom : LocalDateTime.now().minusDays(DEFAULT_REPORT_DAYS);
+        LocalDateTime to = (dateTo != null) ? dateTo : LocalDateTime.now();
+        return reportDao.findTrackedProductsRevenue(requireCurrentStoreId(), from, to);
+    }
+
+    @Override
     public List<StockReportDto> getStockReport(Boolean belowMinStock) {
         return reportDao.findStockReport(requireCurrentStoreId(), belowMinStock);
     }

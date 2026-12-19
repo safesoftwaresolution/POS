@@ -73,6 +73,9 @@ public interface ProductFacade {
     /** Cambia solo el stock mínimo (umbral de la alerta de stock bajo) de un producto del local actual; no puede ser negativo. */
     ProductDto updateMinStock(Long id, int minStock);
 
+    /** Marca o desmarca un producto del local actual para ver en Ventas cuánto ha generado; no toca stock ni precios. */
+    ProductDto setRevenueTracking(Long id, boolean tracked);
+
     /**
      * Registra un lote de {@code quantity} unidades con su vencimiento para un producto del local actual. Lo usan
      * {@code inventory} y {@code purchases} al registrar una entrada: el stock ya subió, así que no se valida contra

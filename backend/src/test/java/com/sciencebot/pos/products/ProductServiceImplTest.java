@@ -279,6 +279,37 @@ class ProductServiceImplTest {
         verify(productRepository, never()).save(any(Product.class));
     }
 
+    // ---- Seguimiento del total generado ----
+
+    @Test
+    void setRevenueTracking_MarksAndUnmarksTheProductWithoutTouchingStock() {
+        Product product = ownProduct(30);
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        stubMapper();
+
+        ProductDto marked = productService.setRevenueTracking(10L, true);
+        assertTrue(product.isTrackRevenue());
+        assertNotNull(marked);
+
+        productService.setRevenueTracking(10L, false);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository, times(2)).save(captor.capture());
+        assertFalse(captor.getValue().isTrackRevenue());
+        assertEquals(30, captor.getValue().getQuantityAvailable());
+    }
+
+    @Test
+    void setRevenueTracking_ProductOfAnotherStore_IsNotFound() {
+        Product other = new Product();
+        other.setId(10L);
+        other.setStoreId(99L);
+        when(productRepository.findById(10L)).thenReturn(Optional.of(other));
+
+        assertThrows(EntityNotFoundException.class, () -> productService.setRevenueTracking(10L, true));
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
     // ---- Lotes ----
 
     @Test

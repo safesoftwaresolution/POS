@@ -20,6 +20,9 @@ public interface ReportDao {
     List<SellerSaleProjection> findSalesBySeller(Long storeId, LocalDateTime from, LocalDateTime to);
     List<SalesHeatmapCellDto> findSalesHeatmap(Long storeId, LocalDateTime from, LocalDateTime to);
     List<TopProductDto> findTopSellingProducts(Long storeId, LocalDateTime from, LocalDateTime to, int limit);
+    /** Lo que generó en el período cada producto marcado del local (neto de devoluciones; los sin ventas salen en 0). */
+    List<com.sciencebot.pos.reports.TrackedProductRevenueDto> findTrackedProductsRevenue(Long storeId, LocalDateTime from,
+                                                                                        LocalDateTime to);
     List<StockReportDto> findStockReport(Long storeId, Boolean belowMinStock);
     /** Productos activos con stock cuya fecha de vencimiento es {@code limit} o anterior (incluye los ya vencidos). */
     List<ExpiringProductProjection> findExpiringProducts(Long storeId, LocalDate limit, int maxRows);

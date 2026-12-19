@@ -82,6 +82,14 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
   - No mueve stock ni escribe en el kardex. `Product` es `@DynamicUpdate`: solo se escriben `min_stock` y `updated_at`.
   - El nuevo mínimo es el umbral de RN-INV-003 para los movimientos siguientes; cambiarlo no envía la alerta por sí solo.
 
+### RF-PROD-007 — Seguir cuánto genera un producto
+- **Prioridad**: Media
+- **Criterios de Aceptación**:
+  - El Administrator marca o desmarca un producto de su local para ver en Ventas → "Por producto" cuánto ha generado (`PATCH /products/{id}/revenue-tracking`). En Productos se hace con el ícono de tendencia de la fila (resaltado si está marcado).
+  - Sin `tracked` → 400 "Indica si el producto se sigue (tracked)". Producto de otro local → 404. Supervisor y Seller → 403.
+  - Sin límite de productos marcados. No mueve stock, precios ni kardex. `Product` es `@DynamicUpdate`: solo se escriben `track_revenue` y `updated_at`.
+  - El total lo calcula `GET /reports/tracked-products` (ver `modules/reports/spec.md`, RF-REP-009).
+
 ### RF-PROD-004 — Activar/Desactivar Producto
 - **Prioridad**: Alta
 - Producto inactivo no aparece en el POS de ventas.
@@ -139,6 +147,10 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
 - **Permisos**: Administrator, Supervisor
 - **Request**: `{ "minStock": 10 }` (entero, 0 o más). **Response 200**: el producto actualizado (RF-PROD-006).
 
+### PATCH /api/v1/products/{id}/revenue-tracking
+- **Permisos**: Administrator
+- **Request**: `{ "tracked": true }`. **Response 200**: el producto actualizado, con `trackRevenue` (RF-PROD-007).
+
 ### DELETE /api/v1/products/{id}
 - **Permisos**: Administrator
 
@@ -163,6 +175,7 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
 | min_stock | INT | NOT NULL, DEFAULT 0 |
 | active | BOOLEAN | NOT NULL, DEFAULT TRUE |
 | image_url | VARCHAR(255) | NULLABLE |
+| track_revenue | BOOLEAN | NOT NULL, DEFAULT FALSE (`V78`; marcado para ver su total en Ventas, RF-PROD-007) |
 | created_at | TIMESTAMP | NOT NULL |
 | updated_at | TIMESTAMP | NOT NULL |
 
@@ -196,4 +209,5 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
 | Leer | ✓ | ✓ | ✓ |
 | Editar | ✓ | ✓ | - |
 | Cambiar stock mínimo | ✓ | ✓ | - |
+| Marcar para ver su total en Ventas | ✓ | - | - |
 | Eliminar | ✓ | - | - |

@@ -219,6 +219,9 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 - `V60`: `stores.uses_pos`.
 - `V61` (migración Java, `db/migration/`): quita las `UNIQUE` globales de `V1` en `products.internal_code`/`barcode`, `customers.identification` y `suppliers.tax_id` que en H2 sobrevivían a `V25`. La unicidad es por local.
 
+## Productos seguidos (módulo products, V78)
+- `products.track_revenue BOOLEAN NOT NULL DEFAULT FALSE`: el administrador lo marca para ver en Ventas cuánto generó el producto (`GET /reports/tracked-products`). Solo columna nueva; todos los productos existentes quedan sin marcar.
+
 ## Combos (módulo combos, V70–V71)
 - `combos`: `id`, `store_id`, `name` (100), `sale_price`, `tax_rate`, `active`, `created_at`, `updated_at`. Índice `IDX_combos_store`.
 - `combo_items`: `combo_id`, `product_id`, `presentation_id` (nulo = unidad suelta), `quantity`. Índice `IDX_combo_items_combo`.

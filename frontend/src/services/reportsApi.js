@@ -21,6 +21,14 @@ export async function getTopProductsReportApi(dateFrom, dateTo, limit = 10) {
   return await fetchApi(`/reports/top-products?${params}&limit=${limit}`);
 }
 
+/**
+ * Lo que generó cada producto marcado en Productos, neto de devoluciones:
+ * `[{ productId, productName, soldByWeight, quantitySold, salesCount, grossAmount, returnedAmount, netAmount }]`.
+ */
+export async function getTrackedProductsRevenueApi(dateFrom, dateTo) {
+  return await fetchApi(`/reports/tracked-products?${dateParams(dateFrom, dateTo)}`);
+}
+
 export async function getStockReportApi(belowMinStock = false) {
   return await fetchApi(`/reports/stock?belowMinStock=${belowMinStock}`);
 }

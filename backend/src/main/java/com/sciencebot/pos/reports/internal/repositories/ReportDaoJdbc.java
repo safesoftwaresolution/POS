@@ -4,6 +4,7 @@ import com.sciencebot.pos.reports.ProfitabilityReportDto;
 import com.sciencebot.pos.reports.SalesHeatmapCellDto;
 import com.sciencebot.pos.reports.StockReportDto;
 import com.sciencebot.pos.reports.TopProductDto;
+import com.sciencebot.pos.reports.TrackedProductRevenueDto;
 import com.sciencebot.pos.reports.internal.repositories.ReportProjections.ExpiringProductProjection;
 import com.sciencebot.pos.reports.internal.repositories.ReportProjections.PaymentMethodTotalProjection;
 import com.sciencebot.pos.reports.internal.repositories.ReportProjections.SalesTotalsProjection;
@@ -128,6 +129,54 @@ public class ReportDaoJdbc implements ReportDao {
                 .param("to", to)
                 .param("limit", limit)
                 .query(TopProductDto.class)
+                .list();
+    }
+
+    /**
+     * Products the administrator marked (products.track_revenue): what each one sold in the period as a product line
+     * (packs included, combos not: a combo's price cannot be split per product), net of the returns of those lines.
+     * A marked product without sales comes out in zero.
+     */
+    @Override
+    public List<TrackedProductRevenueDto> findTrackedProductsRevenue(Long storeId, LocalDateTime from, LocalDateTime to) {
+        String sql = """
+            SELECT
+                p.id AS productId,
+                p.name AS productName,
+                p.sold_by_weight AS soldByWeight,
+                COALESCE(sold.units, 0) - COALESCE(ret.units, 0) AS quantitySold,
+                COALESCE(sold.sales, 0) AS salesCount,
+                COALESCE(sold.amount, 0) AS grossAmount,
+                COALESCE(ret.amount, 0) AS returnedAmount,
+                COALESCE(sold.amount, 0) - COALESCE(ret.amount, 0) AS netAmount
+            FROM products p
+            LEFT JOIN (
+                SELECT si.product_id AS product_id, SUM(si.units) AS units,
+                       COUNT(DISTINCT si.sale_id) AS sales, SUM(si.subtotal) AS amount
+                FROM sale_items si
+                JOIN sales s ON s.id = si.sale_id
+                WHERE si.item_type = 'PRODUCT'
+                  AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+                GROUP BY si.product_id
+            ) sold ON sold.product_id = p.id
+            LEFT JOIN (
+                SELECT si.product_id AS product_id, SUM(ri.units) AS units, SUM(ri.subtotal) AS amount
+                FROM sale_return_items ri
+                JOIN sale_items si ON si.id = ri.sale_item_id
+                JOIN sales s ON s.id = si.sale_id
+                WHERE si.item_type = 'PRODUCT'
+                  AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+                GROUP BY si.product_id
+            ) ret ON ret.product_id = p.id
+            WHERE p.store_id = :storeId AND p.track_revenue = TRUE
+            ORDER BY netAmount DESC, p.name
+            """;
+
+        return jdbcClient.sql(sql)
+                .param("storeId", storeId)
+                .param("from", from)
+                .param("to", to)
+                .query(TrackedProductRevenueDto.class)
                 .list();
     }
 

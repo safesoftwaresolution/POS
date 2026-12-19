@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Package, Layers, FileSpreadsheet, Barcode, Tag, Trash2 } from 'lucide-react';
-import { getAllProductsApi, createProductApi, updateProductApi, deleteProductApi, changeProductStatusApi, deleteStorageFileApi, generateMissingBarcodesApi } from '../services/productsApi';
+import { getAllProductsApi, createProductApi, updateProductApi, deleteProductApi, changeProductStatusApi, deleteStorageFileApi, generateMissingBarcodesApi, setRevenueTrackingApi } from '../services/productsApi';
 import { getCategoriesApi } from '../services/categoriesApi';
 import {
   getSubcategoriesApi,
@@ -300,6 +300,15 @@ export default function ProductsBento() {
     }
   };
 
+  const handleToggleRevenueTracking = async (p) => {
+    try {
+      await setRevenueTrackingApi(p.id, !p.trackRevenue);
+      reloadProducts();
+    } catch (e) {
+      notify('No se pudo cambiar el seguimiento del producto: ' + e.message);
+    }
+  };
+
   const handleDelete = async (id) => {
     const ok = await confirm('¿Seguro que deseas eliminar este producto?', { title: 'Eliminar producto' });
     if (!ok) return;
@@ -423,6 +432,7 @@ export default function ProductsBento() {
             onToggleStatus={handleToggleStatus}
             onDelete={handleDelete}
             onMoveStock={canModifyStock ? setMovingProduct : null}
+            onToggleRevenueTracking={isAdmin ? handleToggleRevenueTracking : null}
           />
         </Card>
       )}

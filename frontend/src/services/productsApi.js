@@ -74,6 +74,14 @@ export async function updateMinStockApi(id, minStock) {
   });
 }
 
+// Marca (o desmarca) el producto para ver en Ventas cuánto ha generado. Devuelve el producto actualizado.
+export async function setRevenueTrackingApi(id, tracked) {
+  return await fetchApi(`/products/${id}/revenue-tracking`, {
+    method: 'PATCH',
+    body: JSON.stringify({ tracked }),
+  });
+}
+
 /** Da un código de barras interno a cada producto del local que no tiene uno. Devuelve { generated }. */
 export async function generateMissingBarcodesApi() {
   return await fetchApi('/products/barcodes/generate', { method: 'POST' });

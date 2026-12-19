@@ -57,6 +57,18 @@ Este módulo no define reglas de negocio propias. Solo consulta datos de otros m
 - **Permisos**: Admin
 - **Query params**: dateFrom, dateTo, limit (default 10)
 
+### RF-REP-009 — Total Generado por Producto Seguido
+- **Prioridad**: Media
+- Para cada producto que el Administrator marcó en Productos (`products.track_revenue`, RF-PROD-007): lo vendido en el período como línea de producto (`sale_items.item_type = 'PRODUCT'`, `subtotal` ya con descuento; los packs cuentan con su precio), menos las devoluciones de esas líneas (`sale_return_items`). Las ventas anuladas (`voided_at`) no cuentan. Lo vendido dentro de combos **no** se incluye: el precio del combo no se reparte por producto.
+- El período filtra por la fecha de la venta; la devolución resta aunque se haya hecho después. `quantitySold` son unidades sueltas vendidas menos devueltas (gramos si se vende por peso). `salesCount` son ventas distintas.
+- Un producto marcado sin ventas sale en 0. Orden: total generado de mayor a menor, luego nombre. Sin fechas: los últimos 30 días.
+- UI: Ventas → pestaña "Por producto" (solo Administrator), con atajos Hoy / 7 días / Este mes y botón "Imprimir tirilla" (80 mm: por producto vendido, devoluciones, generado, cantidad, % del total y promedio por venta; totales y el que más generó). Cada fila tiene además su propia tirilla de un solo producto: cantidad, ventas, vendido, devoluciones, generado, promedio por venta y precio promedio por unidad (por kilo si se vende por peso). `TrackedProductsRevenueReportTest` ejecuta la consulta real contra el esquema Flyway.
+
+### GET /api/v1/reports/tracked-products
+- **Permisos**: Admin
+- **Query params**: dateFrom, dateTo
+- **Respuesta**: `[{ productId, productName, soldByWeight, quantitySold, salesCount, grossAmount, returnedAmount, netAmount }]`
+
 ### GET /api/v1/reports/stock
 - **Permisos**: Admin, Supervisor
 - **Query params**: belowMinStock (boolean)
@@ -96,7 +108,7 @@ Este módulo no define reglas de negocio propias. Solo consulta datos de otros m
 - **Response 200**: `CashClosingReportDto { dateFrom, dateTo, totalByPaymentMethod, expectedCash, cashBySeller, creditPaymentsByMethod }`. `creditPaymentsByMethod` son los abonos de fiado recibidos en el período por método de pago (`credit_movements` tipo `PAYMENT`); los de `CASH` entran en `expectedCash` y en `cashBySeller` de quien los cobró. La UI vive en `ReportsBento`.
 
 ## Modelo de Datos
-Este módulo no posee tablas propias. Ejecuta queries de solo lectura sobre las tablas de sales, sale_items, purchases, purchase_items, products, product_lots, inventory_movements y credit_movements (abonos del cierre de caja).
+Este módulo no posee tablas propias. Ejecuta queries de solo lectura sobre las tablas de sales, sale_items, sale_return_items, purchases, purchase_items, products, product_lots, inventory_movements y credit_movements (abonos del cierre de caja).
 
 ## Permisos
 | Operación | Admin | Supervisor | Vendedor |

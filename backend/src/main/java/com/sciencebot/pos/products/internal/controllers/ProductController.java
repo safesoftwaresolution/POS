@@ -277,6 +277,32 @@ public class ProductController {
         return ResponseEntity.ok(productFacade.updateMinStock(id, command.minStock()));
     }
 
+    @PatchMapping("/{id}/revenue-tracking")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(
+            summary = "Seguir (o dejar de seguir) cuánto genera un producto",
+            description = """
+                    Marca el producto para que el administrador vea en Ventas cuánto ha generado en un rango de fechas
+                    (`GET /api/v1/reports/tracked-products`). No toca stock, precios ni kardex.
+
+                    **Cuerpo requerido:** `{ "tracked": true }`
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Marca actualizada; devuelve el producto"),
+            @ApiResponse(responseCode = "400", description = "Falta 'tracked'", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Producto no encontrado en el local", content = @Content),
+            @ApiResponse(responseCode = "401", description = "No autenticado", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Solo ADMINISTRATOR", content = @Content)
+    })
+    public ResponseEntity<ProductDto> setRevenueTracking(
+            @Parameter(description = "ID del producto", example = "1", required = true)
+            @PathVariable Long id,
+            @jakarta.validation.Valid @RequestBody com.sciencebot.pos.products.UpdateRevenueTrackingCommand command
+    ) {
+        return ResponseEntity.ok(productFacade.setRevenueTracking(id, command.tracked()));
+    }
+
     /**
      * Cuerpo para crear o corregir un lote. Al crear (POST) la cantidad es obligatoria; al corregir (PUT) es opcional:
      * sin ella las unidades del lote no cambian.

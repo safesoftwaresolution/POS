@@ -80,7 +80,7 @@ public class Product {
     @Column(name = "scale_plu", length = 6)
     private String scalePlu;
 
-    /** Marked by the administrator to see, in Sales, how much this product generated (V78). */
+    /** Marked by the administrator to see, in Sales, how much this product generated (V80). */
     @Column(name = "track_revenue", nullable = false)
     @org.hibernate.annotations.ColumnDefault("false")
     private boolean trackRevenue = false;

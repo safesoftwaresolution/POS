@@ -219,7 +219,7 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 - `V60`: `stores.uses_pos`.
 - `V61` (migración Java, `db/migration/`): quita las `UNIQUE` globales de `V1` en `products.internal_code`/`barcode`, `customers.identification` y `suppliers.tax_id` que en H2 sobrevivían a `V25`. La unicidad es por local.
 
-## Productos seguidos (módulo products, V78)
+## Productos seguidos (módulo products, V80)
 - `products.track_revenue BOOLEAN NOT NULL DEFAULT FALSE`: el administrador lo marca para ver en Ventas cuánto generó el producto (`GET /reports/tracked-products`). Solo columna nueva; todos los productos existentes quedan sin marcar.
 
 ## Combos (módulo combos, V70–V71)
@@ -296,7 +296,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V78`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V81`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.

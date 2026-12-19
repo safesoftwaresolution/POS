@@ -11,14 +11,14 @@ import java.sql.Statement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** V78 adds the revenue-tracking mark: a new column whose default leaves every existing product unmarked. */
-class V78MigrationSqlTest {
+/** V80 adds the revenue-tracking mark: a new column whose default leaves every existing product unmarked. */
+class V80MigrationSqlTest {
 
-    private static final String URL = "jdbc:h2:mem:v78_migration_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+    private static final String URL = "jdbc:h2:mem:v80_migration_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
 
     @Test
     void addsTheTrackRevenueColumnWithADefaultThatLeavesEveryProductUnmarked() throws Exception {
-        Flyway.configure().dataSource(URL, "sa", "").locations("classpath:db/migration").target("78").load().migrate();
+        Flyway.configure().dataSource(URL, "sa", "").locations("classpath:db/migration").target("80").load().migrate();
 
         try (Connection conn = DriverManager.getConnection(URL, "sa", "");
              Statement st = conn.createStatement();

@@ -175,7 +175,7 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
 | min_stock | INT | NOT NULL, DEFAULT 0 |
 | active | BOOLEAN | NOT NULL, DEFAULT TRUE |
 | image_url | VARCHAR(255) | NULLABLE |
-| track_revenue | BOOLEAN | NOT NULL, DEFAULT FALSE (`V78`; marcado para ver su total en Ventas, RF-PROD-007) |
+| track_revenue | BOOLEAN | NOT NULL, DEFAULT FALSE (`V80`; marcado para ver su total en Ventas, RF-PROD-007) |
 | created_at | TIMESTAMP | NOT NULL |
 | updated_at | TIMESTAMP | NOT NULL |
 

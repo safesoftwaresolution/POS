@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pencil, Tag, Trash2 } from 'lucide-react';
 import { Button, Card, EmptyState, Input } from '../ui';
+import ProductPromotionsPanel from './ProductPromotionsPanel';
 import useLoad from '../../hooks/useLoad';
 import useModal from '../../hooks/useModal';
 import {
@@ -160,6 +161,8 @@ export default function PromotionsPanel() {
           </ul>
         )}
       </Card>
+
+      <ProductPromotionsPanel />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import { ShoppingCart, Trash2, Plus, Minus, Banknote, X } from 'lucide-react';
 import { cartKey, isCombo, isService } from '../../utils/cartItem';
 import { isGeneralCustomer } from '../../utils/credit';
+import { daysLeft, linePrice, offersFor } from '../../utils/productPromotions';
 import CustomerSearch from './CustomerSearch';
 import QuantityInput from './QuantityInput';
 
@@ -13,13 +14,16 @@ const money = (n) => n.toLocaleString('es-CO');
  * que se muestra arriba del ticket en mobile. `assistant` es la barra del asistente de caja (va sobre los totales) y
  * `confirmation`, cuando existe, ocupa el lugar del botón de cobro: la venta dictada se confirma aquí mismo.
  * `promotions` son las promociones encendidas del local: un botón por cada una encima del total a cobrar; tocar la
- * elegida otra vez la quita (`onPromotion` recibe su id).
+ * elegida otra vez la quita (`onPromotion` recibe su id). `productPromotions` son las promociones de precio fijo
+ * vigentes hoy: una línea de ese producto o presentación muestra un check para venderla al precio normal o con la
+ * promoción (`onLinePromotion(clave, promoción | null)`).
  */
 export default function CartPanel({
   cart, shortages = {}, customers, selectedCustomer, onSelectCustomer,
   subtotal, total, onNewCustomer, mobileOpen, scanner, assistant, confirmation, onCloseMobile, onClear, onQuantity, onCheckout,
   customerQuery = '', onCustomerQuery, heldTickets = [], onHold, onResume,
   promotions = [], selectedPromotionId = null, promotionDiscount = 0, onPromotion,
+  productPromotions = [], onLinePromotion,
 }) {
   const hasShortage = Object.keys(shortages).length > 0;
   return (
@@ -131,7 +135,35 @@ export default function CartPanel({
                     {isService(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Servicio</span>}
                     {isCombo(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Combo</span>}
                   </h4>
-                  <p className="text-[10px] text-ink-soft font-mono">${money(item.price)} c/u</p>
+                  <p className="text-[10px] text-ink-soft font-mono">${money(linePrice(item))} c/u</p>
+                  {offersFor(productPromotions, item).length > 0 && onLinePromotion && (
+                    <fieldset className="pt-1 space-y-0.5">
+                      <legend className="sr-only">Precio de {item.name}</legend>
+                      <label className="flex items-center gap-1.5 text-[11px] font-bold text-ink-soft cursor-pointer">
+                        <input
+                          type="radio"
+                          name={`price-${cartKey(item)}`}
+                          checked={!item.promotion}
+                          onChange={() => onLinePromotion(cartKey(item), null)}
+                        />
+                        Precio normal ${money(item.price)}
+                      </label>
+                      {offersFor(productPromotions, item).map((offer) => (
+                        <label key={offer.id} className="flex items-center gap-1.5 text-[11px] font-extrabold text-brand cursor-pointer">
+                          <input
+                            type="radio"
+                            name={`price-${cartKey(item)}`}
+                            checked={item.promotion?.id === offer.id}
+                            onChange={() => onLinePromotion(cartKey(item), offer)}
+                          />
+                          {offer.name} ${money(Number(offer.promoPrice))}
+                          <span className="font-semibold text-ink-muted">
+                            · {daysLeft(offer)} {daysLeft(offer) === 1 ? 'día' : 'días'}
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
                   {item.previousPrice !== undefined && (
                     <p className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400">
                       Cambió de precio: antes ${money(item.previousPrice)}
@@ -162,7 +194,7 @@ export default function CartPanel({
                   </div>
 
                   <span className="text-xs font-black text-ink tabular-nums min-w-[70px] text-right">
-                    ${money(item.price * item.quantity)}
+                    ${money(linePrice(item) * item.quantity)}
                   </span>
                 </div>
               </div>

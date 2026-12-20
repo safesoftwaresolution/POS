@@ -27,10 +27,15 @@ describe('saleToTicket', () => {
     items: [{ productName: 'Arroz', quantity: 2, unitPrice: 4250 }],
   };
 
+  it('keeps the promotion a line was sold with and the normal price it replaced', () => {
+    const sale = { ...HISTORY_SALE, items: [{ productName: 'Volador — Caja x20 (Preventa)', quantity: 2, unitPrice: 25000, promotionName: 'Preventa', regularUnitPrice: 30000 }] };
+    expect(saleToTicket(sale).items[0]).toMatchObject({ promotionName: 'Preventa', regularUnitPrice: 30000 });
+  });
+
   it('maps a history sale to the ticket shape', () => {
     expect(saleToTicket(HISTORY_SALE)).toEqual({
       number: 'FAC-9', createdAt: '2026-03-15T10:30:00', customerName: 'Cliente General', seller: 'maria',
-      items: [{ name: 'Arroz', quantity: 2, unitPrice: 4250 }], discount: 500, total: 8000,
+      items: [{ name: 'Arroz', quantity: 2, unitPrice: 4250, promotionName: null, regularUnitPrice: null }], discount: 500, total: 8000,
       payments: [{ label: 'Efectivo', amount: 8000 }], received: 10000, change: 2000, onCredit: false, voided: false,
     });
   });
@@ -146,5 +151,22 @@ describe('served by line', () => {
 
   it('omits it when the sale has no seller', () => {
     expect(buildTicketHtml(SALE, {})).not.toContain('Atendido por');
+  });
+});
+
+describe('buildTicketHtml promotions', () => {
+  const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  it('prints the promotion and the normal price under a line sold with one, and nothing under the others', () => {
+    const html = buildTicketHtml({
+      ...SALE, total: 50000,
+      items: [
+        { name: 'Volador — Caja x20', quantity: 2, unitPrice: 25000, promotionName: 'Preventa <dic>', regularUnitPrice: 30000 },
+        { name: 'Arroz', quantity: 1, unitPrice: 1000 },
+      ],
+    }, null);
+    expect(text(html)).toContain('Promo: Preventa &lt;dic&gt; (normal $30.000)');
+    expect(html).toContain('Preventa &lt;dic&gt;');
+    expect(text(html).match(/Promo:/g)).toHaveLength(1);
   });
 });

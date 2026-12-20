@@ -12,7 +12,11 @@ export function saleToTicket(sale) {
     createdAt: sale.createdAt,
     customerName: sale.customerName || 'Cliente General',
     seller: sale.sellerUsername || '',
-    items: (sale.items || []).map((i) => ({ name: i.productName, quantity: i.quantity, unitPrice: i.unitPrice })),
+    items: (sale.items || []).map((i) => ({
+      name: i.productName, quantity: i.quantity, unitPrice: i.unitPrice,
+      // The promotion the line was sold with and the normal price it replaced (null when it had none).
+      promotionName: i.promotionName ?? null, regularUnitPrice: i.regularUnitPrice ?? null,
+    })),
     discount: Number(sale.discountAmount) || 0,
     total: sale.totalAmount,
     payments,
@@ -66,7 +70,11 @@ export function buildTicketHtml(sale, store) {
   const row = (label, value, cls = '') => `<tr class="${cls}"><td>${escapeHtml(label)}</td><td class="r">${value}</td></tr>`;
   const items = (sale.items || [])
     .map((i) => `<tr class="item"><td colspan="2">${escapeHtml(i.name)}</td></tr>`
-      + `<tr class="s"><td>${escapeHtml(i.quantity)} x ${money(i.unitPrice)}</td><td class="r">${money(i.quantity * i.unitPrice)}</td></tr>`)
+      + `<tr class="s"><td>${escapeHtml(i.quantity)} x ${money(i.unitPrice)}</td><td class="r">${money(i.quantity * i.unitPrice)}</td></tr>`
+      + (i.promotionName
+        ? `<tr class="s"><td colspan="2">Promo: ${escapeHtml(i.promotionName)}${
+          i.regularUnitPrice != null ? ` (normal ${money(i.regularUnitPrice)})` : ''}</td></tr>`
+        : ''))
     .join('');
   const discount = Number(sale.discount) || 0;
   const subtotal = discount > 0 ? row('Subtotal', money(Number(sale.total) + discount)) + row('Descuento', `-${money(discount)}`) : '';

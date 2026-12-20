@@ -92,7 +92,10 @@ public class SaleMapper {
                 item.getPresentationId(),
                 item.getUnits(),
                 item.getComboId(),
-                item.isSoldByWeight()
+                item.isSoldByWeight(),
+                item.getProductPromotionId(),
+                item.getPromotionName(),
+                item.getRegularUnitPrice()
         );
     }
 

@@ -84,6 +84,18 @@ public class SaleItem {
     @Column(name = "combo_id")
     private Long comboId;
 
+    /** Product promotion this line was sold with (copy, no link: deleting the promotion leaves the sale as it was); null = regular price. */
+    @Column(name = "product_promotion_id")
+    private Long productPromotionId;
+
+    /** Name of that promotion when the line was sold. */
+    @Column(name = "promotion_name", length = 60)
+    private String promotionName;
+
+    /** Price per unit (or pack) the promotion replaced; unitPrice is the promo price. Null when there was no promotion. */
+    @Column(name = "regular_unit_price", precision = 12, scale = 2)
+    private BigDecimal regularUnitPrice;
+
     /** Productos que movió la línea de combo (copia al vender); vacío en las demás líneas. */
     @OneToMany(mappedBy = "saleItem", cascade = CascadeType.ALL, orphanRemoval = true)
     private java.util.List<SaleItemComponent> components = new java.util.ArrayList<>();

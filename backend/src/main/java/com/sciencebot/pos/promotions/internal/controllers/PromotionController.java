@@ -1,5 +1,7 @@
 package com.sciencebot.pos.promotions.internal.controllers;
 
+import com.sciencebot.pos.promotions.ProductPromotionDto;
+import com.sciencebot.pos.promotions.SaveProductPromotionCommand;
 import com.sciencebot.pos.promotions.PromotionCatalogDto;
 import com.sciencebot.pos.promotions.PromotionDto;
 import com.sciencebot.pos.promotions.PromotionFacade;
@@ -11,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -59,6 +62,47 @@ public class PromotionController {
     @Operation(summary = "Eliminar una promoción", description = "Las ventas ya hechas conservan su descuento.")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         promotionFacade.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/products")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Listar promociones de producto",
+            description = "Promociones de precio fijo ligadas a un producto o presentación, vigentes o no.")
+    public ResponseEntity<List<ProductPromotionDto>> listProductPromotions() {
+        return ResponseEntity.ok(promotionFacade.listProductPromotions());
+    }
+
+    @GetMapping("/products/pos")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR', 'SELLER')")
+    @Operation(summary = "Promociones de producto para la pantalla de ventas",
+            description = "Solo las vigentes hoy; ninguna si el interruptor del local está apagado.")
+    public ResponseEntity<List<ProductPromotionDto>> listProductPromotionsForPos() {
+        return ResponseEntity.ok(promotionFacade.listProductPromotionsForPos());
+    }
+
+    @PostMapping("/products")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Crear una promoción de producto",
+            description = "Precio fijo para un producto o una de sus presentaciones, desde un día y por N días. Queda en auditoría.")
+    public ResponseEntity<ProductPromotionDto> createProductPromotion(@RequestBody SaveProductPromotionCommand command) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(promotionFacade.createProductPromotion(command));
+    }
+
+    @PutMapping("/products/{id}")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Editar una promoción de producto", description = "Las ventas ya hechas no cambian. Queda en auditoría.")
+    public ResponseEntity<ProductPromotionDto> updateProductPromotion(@PathVariable Long id,
+                                                                      @RequestBody SaveProductPromotionCommand command) {
+        return ResponseEntity.ok(promotionFacade.updateProductPromotion(id, command));
+    }
+
+    @DeleteMapping("/products/{id}")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Eliminar una promoción de producto",
+            description = "Las ventas ya hechas conservan el nombre y los precios en su línea. Queda en auditoría.")
+    public ResponseEntity<Void> deleteProductPromotion(@PathVariable Long id) {
+        promotionFacade.deleteProductPromotion(id);
         return ResponseEntity.noContent().build();
     }
 

@@ -17,6 +17,7 @@ import com.sciencebot.pos.cashregister.CashRegisterFacade;
 import com.sciencebot.pos.combos.ComboComponentDto;
 import com.sciencebot.pos.combos.ComboDto;
 import com.sciencebot.pos.combos.ComboFacade;
+import com.sciencebot.pos.promotions.ProductPromotionPriceDto;
 import com.sciencebot.pos.promotions.PromotionFacade;
 import com.sciencebot.pos.sales.internal.entities.SaleItemComponent;
 import com.sciencebot.pos.credit.CreditFacade;
@@ -55,6 +56,8 @@ public class SaleServiceImpl implements SaleFacade {
     private static final String MIXED_PAYMENT_METHOD = "MIXED";
     /** As many parts as a store has payment methods to split a sale between, with a safe ceiling. */
     private static final int MAX_PAYMENT_PARTS = 5;
+    /** sale_items.item_name length: the promotion name is added to the line name only when it fits. */
+    private static final int ITEM_NAME_MAX_LENGTH = 150;
 
     private final SaleRepository saleRepository;
     private final SaleItemRepository saleItemRepository;
@@ -210,6 +213,9 @@ public class SaleServiceImpl implements SaleFacade {
             if (itemCommand.quantity() <= 0) {
                 throw new IllegalArgumentException("La cantidad debe ser mayor a cero");
             }
+            if (itemCommand.productPromotionId() != null && itemCommand.productId() == null) {
+                throw new IllegalArgumentException("Una promoción de producto solo se aplica a una línea de producto");
+            }
 
             SaleItem saleItem;
             if (itemCommand.serviceId() != null) {
@@ -358,10 +364,32 @@ public class SaleServiceImpl implements SaleFacade {
 
         BigDecimal unitPrice = presentation == null ? product.salePrice() : presentation.salePrice();
         String itemName = presentation == null ? product.name() : product.name() + " — " + presentation.name();
+        // Product promotion: a fixed price valid today for exactly this product and presentation. The server takes the
+        // price from it and the line keeps its name and the regular price it replaced (receipt and invoice show it).
+        ProductPromotionPriceDto promotion = null;
+        BigDecimal regularPrice = null;
+        if (itemCommand.productPromotionId() != null) {
+            if (product.soldByWeight()) {
+                throw new IllegalArgumentException("Un producto por peso no admite promociones de precio fijo");
+            }
+            promotion = promotionFacade.priceForSale(itemCommand.productPromotionId(), product.id(),
+                    presentation == null ? null : presentation.id());
+            regularPrice = unitPrice;
+            unitPrice = promotion.price();
+            String tagged = itemName + " (" + promotion.name() + ")";
+            if (tagged.length() <= ITEM_NAME_MAX_LENGTH) {
+                itemName = tagged;
+            }
+        }
         SaleItem saleItem = priced(SaleItemType.PRODUCT, itemName, unitPrice, product.taxRate(), itemCommand.quantity(),
                 product.soldByWeight());
         saleItem.setProductId(itemCommand.productId());
         saleItem.setUnits(units);
+        if (promotion != null) {
+            saleItem.setProductPromotionId(promotion.id());
+            saleItem.setPromotionName(promotion.name());
+            saleItem.setRegularUnitPrice(regularPrice);
+        }
         if (presentation != null) {
             saleItem.setPresentationId(presentation.id());
             saleItem.setPresentationName(presentation.name());
@@ -561,10 +589,11 @@ public class SaleServiceImpl implements SaleFacade {
         }
         List<String> recorded = sale.getItems().stream()
                 .map(i -> i.getProductId() + "/" + i.getServiceId() + "/" + i.getPresentationId() + "/" + i.getComboId()
-                        + "x" + i.getQuantity())
+                        + "/" + i.getProductPromotionId() + "x" + i.getQuantity())
                 .sorted().toList();
         List<String> requested = command.items().stream()
-                .map(i -> i.productId() + "/" + i.serviceId() + "/" + i.presentationId() + "/" + i.comboId() + "x" + i.quantity())
+                .map(i -> i.productId() + "/" + i.serviceId() + "/" + i.presentationId() + "/" + i.comboId()
+                        + "/" + i.productPromotionId() + "x" + i.quantity())
                 .sorted().toList();
         return recorded.equals(requested);
     }

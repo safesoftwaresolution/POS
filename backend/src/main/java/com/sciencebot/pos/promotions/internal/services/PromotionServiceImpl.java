@@ -1,6 +1,9 @@
 package com.sciencebot.pos.promotions.internal.services;
 
 import com.sciencebot.pos.config.tenant.TenantContext;
+import com.sciencebot.pos.promotions.ProductPromotionDto;
+import com.sciencebot.pos.promotions.ProductPromotionPriceDto;
+import com.sciencebot.pos.promotions.SaveProductPromotionCommand;
 import com.sciencebot.pos.promotions.PromotionCatalogDto;
 import com.sciencebot.pos.promotions.PromotionDto;
 import com.sciencebot.pos.promotions.PromotionFacade;
@@ -27,11 +30,14 @@ public class PromotionServiceImpl implements PromotionFacade {
     private final PromotionMapper mapper;
     private final SettingsFacade settingsFacade;
 
+    private final ProductPromotionService productPromotions;
+
     public PromotionServiceImpl(PromotionRepository promotionRepository, PromotionMapper mapper,
-                                SettingsFacade settingsFacade) {
+                                SettingsFacade settingsFacade, ProductPromotionService productPromotions) {
         this.promotionRepository = promotionRepository;
         this.mapper = mapper;
         this.settingsFacade = settingsFacade;
+        this.productPromotions = productPromotions;
     }
 
     @Override
@@ -92,6 +98,39 @@ public class PromotionServiceImpl implements PromotionFacade {
             throw new IllegalArgumentException("Las promociones están apagadas en este local");
         }
         return requirePromotion(id).getAmount();
+    }
+
+    @Override
+    public List<ProductPromotionDto> listProductPromotions() {
+        return productPromotions.list();
+    }
+
+    @Override
+    public List<ProductPromotionDto> listProductPromotionsForPos() {
+        return productPromotions.listForPos();
+    }
+
+    @Override
+    @Transactional
+    public ProductPromotionDto createProductPromotion(SaveProductPromotionCommand command) {
+        return productPromotions.create(command);
+    }
+
+    @Override
+    @Transactional
+    public ProductPromotionDto updateProductPromotion(Long id, SaveProductPromotionCommand command) {
+        return productPromotions.update(id, command);
+    }
+
+    @Override
+    @Transactional
+    public void deleteProductPromotion(Long id) {
+        productPromotions.delete(id);
+    }
+
+    @Override
+    public ProductPromotionPriceDto priceForSale(Long promotionId, Long productId, Long presentationId) {
+        return productPromotions.priceForSale(promotionId, productId, presentationId);
     }
 
     private List<PromotionDto> all() {

@@ -1,4 +1,4 @@
-<!-- spec-version: 1.0.1 | last-updated: 2026-12-12 -->
+<!-- spec-version: 1.1.0 | last-updated: 2026-12-20 -->
 # Módulo: Promociones
 
 Una promoción es un **monto fijo en pesos** que se descuenta del total de un tiquete. El administrador las crea desde la pestaña **Promociones** de la página de Productos y las enciende o apaga para todo el local con un interruptor. Ejemplo: "Cliente frecuente" = $2.000 menos.
@@ -58,5 +58,35 @@ Una promoción es un **monto fijo en pesos** que se descuenta del total de un ti
 - Gestión e interruptor: solo `ADMINISTRATOR`. Lectura para el POS: los tres roles de un local.
 - Todo se filtra por `TenantContext.getStoreId()`; una promoción de otro local responde 404.
 
+## Promociones de producto (V81)
+
+Un **precio fijo** ligado a un producto o a **una** de sus presentaciones (sin presentación = la unidad suelta), con la fecha en que arranca y cuántos días dura. Conviven con las promociones de tiquete y usan el mismo interruptor del local.
+
+### RN-PROMO-010 — Datos
+- `name` (único en el local sin distinguir mayúsculas, máximo 60), `productId` (activo, no por peso), `presentationId` opcional (activa, del mismo producto), `promoPrice` mayor que cero con máximo 2 decimales, `startsOn` y `durationDays` (1 a 366). `ends_on = startsOn + durationDays - 1`: el primer y el último día cuentan.
+- Vigente hoy = `starts_on <= hoy <= ends_on` (fecha del servidor).
+
+### RN-PROMO-011 — Venta
+- La línea manda `productPromotionId`; `priceForSale` exige interruptor encendido, promoción del local (404 si no), vigente (400) y ligada a **ese** producto y **esa** presentación (400). El precio sale de la promoción; la línea guarda promoción, nombre y precio normal (`V81`, sin FK). Detalle en `modules/sales/spec.md`.
+- El POS ofrece por línea un check "Precio normal" / una opción por promoción vigente; por defecto va el precio normal. Una promoción que termina o se borra con el ticket abierto vuelve la línea al precio normal.
+
+### RN-PROMO-012 — Auditoría y constancia
+- Crear, editar y eliminar quedan en la bitácora (`entityType = PRODUCT_PROMOTION`, `GET /api/v1/audit?entityType=PRODUCT_PROMOTION&entityId=`) con usuario y campos antes/después.
+- El tiquete imprime bajo la línea `Promo: <nombre> (normal $X)`; el nombre de la línea (y por tanto la factura) lleva `(<nombre>)`.
+
+### API
+| Método | Ruta | Rol | Descripción |
+|---|---|---|---|
+| GET | `/api/v1/promotions/products` | ADMINISTRATOR | Todas, vigentes o no |
+| GET | `/api/v1/promotions/products/pos` | ADMINISTRATOR, SUPERVISOR, SELLER | Solo las vigentes hoy; vacío si el interruptor está apagado |
+| POST | `/api/v1/promotions/products` | ADMINISTRATOR | Crea (`SaveProductPromotionCommand`) → 201 |
+| PUT | `/api/v1/promotions/products/{id}` | ADMINISTRATOR | Edita |
+| DELETE | `/api/v1/promotions/products/{id}` | ADMINISTRATOR | Elimina → 204 (las ventas hechas conservan su copia) |
+
+`SaveProductPromotionCommand`: `{ name, productId, presentationId?, promoPrice, startsOn, durationDays }`. `ProductPromotionDto`: `{ id, name, productId, productName, presentationId, presentationName, promoPrice, startsOn, endsOn, durationDays, validToday }`.
+
+### Modelo de datos (`V81`)
+`product_promotions` y las columnas `sale_items.product_promotion_id`, `promotion_name`, `regular_unit_price`. `StorePurgeDao` la borra al eliminar un local y al vaciar el catálogo.
+
 ## Fuera de alcance (por ahora)
-- Promociones en porcentaje, por producto, con fechas de vigencia o con tope de usos.
+- Promociones en porcentaje o con tope de usos; elegir precios distintos del mismo producto dentro de una misma línea del ticket; el asistente de voz vende siempre al precio normal.

@@ -1,6 +1,23 @@
-import { formatDateTimeFull } from './format';
+import { formatDateTimeFull, formatNumber, paymentLabel } from './format';
 import { escapeHtml, money, printHtml, storeHeaderHtml, TICKET_CSS } from './printTicket';
 import { quantityLabel, shortDate, summarizeTracked } from './trackedProducts';
+
+/** Filas "Método (ventas) valor" de lo generado por un producto, del método que más generó al que menos. */
+function paymentRows(product) {
+  return (product.payments || [])
+    .filter((p) => Number(p.amount) !== 0 || Number(p.salesCount) > 0)
+    .map((p) => `<tr><td>${escapeHtml(paymentLabel(p.method))} (${escapeHtml(Number(p.salesCount) || 0)})</td>`
+      + `<td class="r">${money(p.amount)}</td></tr>`)
+    .join('');
+}
+
+/** Filas "Presentación cantidad": cuántas de cada una se vendieron; la unidad suelta (sin nombre) va como "Sueltas". */
+function presentationRows(product) {
+  return (product.presentations || [])
+    .filter((p) => Number(p.quantity) !== 0)
+    .map((p) => `<tr><td>${escapeHtml(p.name || 'Sueltas')}</td><td class="r">${escapeHtml(formatNumber(p.quantity))}</td></tr>`)
+    .join('');
+}
 
 /**
  * HTML de la tirilla (80 mm) de los productos seguidos en un rango de fechas: por producto lo vendido, las
@@ -20,8 +37,12 @@ export function buildTrackedProductsHtml(rows, range, store, printedAt = new Dat
       row('Generado', `<b>${money(r.netAmount)}</b>`),
       sales > 0 && row('Promedio por venta', money(r.averagePerSale)),
     ].filter(Boolean).join('');
+    const byMethod = paymentRows(r);
+    const byPresentation = presentationRows(r);
     return `<div class="item"><b>${escapeHtml(r.productName)}</b></div>
-<div class="s">${escapeHtml(quantityLabel(r))} · ${r.share}% del total</div><table>${figures}</table>`;
+<div class="s">${escapeHtml(quantityLabel(r))} · ${r.share}% del total</div>${
+  byPresentation ? `<table>${byPresentation}</table>` : ''}<table>${figures}</table>${
+  byMethod ? `<div class="s">Por medio de pago</div><table>${byMethod}</table>` : ''}`;
   }).join('<hr>');
 
   const totals = [
@@ -71,6 +92,8 @@ export function buildProductReceiptHtml(product, range, store, printedAt = new D
     sales > 0 && row('Promedio por venta', money(Math.round(net / sales))),
     perUnit > 0 && row(`Precio promedio por ${product.soldByWeight ? 'kg' : 'und'}`, money(Math.round(net / perUnit))),
   ].filter(Boolean).join('');
+  const byMethod = paymentRows(product);
+  const byPresentation = presentationRows(product);
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(product.productName)}</title>
 <style>${TICKET_CSS}</style></head>
@@ -80,6 +103,9 @@ export function buildProductReceiptHtml(product, range, store, printedAt = new D
 <table>${figures}</table>
 <div class="sec">GENERADO</div><div class="grand">${money(net)}</div>
 ${averages ? `<table>${averages}</table>` : '<div class="c s">Sin ventas en el período</div>'}<hr>
+${byPresentation ? `<div class="sec">POR PRESENTACIÓN</div><table>${byPresentation}</table><hr>` : ''}
+${byMethod ? `<div class="sec">POR MEDIO DE PAGO</div><table>${byMethod}</table>
+<div class="c s">Una venta mixta se reparte según lo pagado con cada medio</div><hr>` : ''}
 <div class="c s">No incluye lo vendido dentro de combos</div>
 <div class="c s">Impreso: ${escapeHtml(formatDateTimeFull(printedAt))}</div>
 </body></html>`;

@@ -4,7 +4,9 @@ import { quantityLabel, summarizeTracked } from './trackedProducts';
 
 const ROWS = [
   { productId: 1, productName: 'Volador', soldByWeight: false, quantitySold: 7, salesCount: 2,
-    grossAmount: 7000, returnedAmount: 1000, netAmount: 6000 },
+    grossAmount: 7000, returnedAmount: 1000, netAmount: 6000,
+    payments: [{ method: 'CASH', salesCount: 1, amount: 4000 }, { method: 'NEQUI', salesCount: 1, amount: 2000 }],
+    presentations: [{ name: 'Caja x20', quantity: 3 }, { name: null, quantity: 1 }] },
   { productId: 2, productName: 'Mango <fresco>', soldByWeight: true, quantitySold: 1500, salesCount: 1,
     grossAmount: 4000, returnedAmount: 0, netAmount: 4000 },
   { productId: 3, productName: 'Chicle', soldByWeight: false, quantitySold: 0, salesCount: 0,
@@ -61,6 +63,8 @@ describe('buildTrackedProductsHtml', () => {
     expect(out).toContain('Total devoluciones -$1.000');
     expect(out).toContain('TOTAL GENERADO $10.000');
     expect(out).toContain('Más vendido: Volador');
+    expect(out).toContain('Efectivo (1) $4.000');
+    expect(out).toContain('Nequi (1) $2.000');
     expect(out).toContain('No incluye lo vendido dentro de combos');
   });
 
@@ -96,6 +100,28 @@ describe('buildProductReceiptHtml', () => {
     expect(out).toContain('Precio promedio por und $857');
     expect(out).toContain('No incluye lo vendido dentro de combos');
     expect(out).not.toContain('Mango');
+  });
+
+  it('details what was generated with each payment method', () => {
+    const out = text(buildProductReceiptHtml(ROWS[0], { from: '2026-10-01', to: '2026-10-31' }, null));
+    expect(out).toContain('POR MEDIO DE PAGO');
+    expect(out).toContain('Efectivo (1) $4.000');
+    expect(out).toContain('Nequi (1) $2.000');
+    expect(out.indexOf('Efectivo')).toBeLessThan(out.indexOf('Nequi'));
+  });
+
+  it('details how many of each presentation were sold, loose units last', () => {
+    const out = text(buildProductReceiptHtml(ROWS[0], { from: '2026-10-01', to: '2026-10-31' }, null));
+    expect(out).toContain('POR PRESENTACIÓN');
+    expect(out).toContain('Caja x20 3');
+    expect(out).toContain('Sueltas 1');
+    expect(text(buildProductReceiptHtml(ROWS[1], { from: '2026-10-01', to: '2026-10-01' }, null)))
+      .not.toContain('POR PRESENTACIÓN');
+  });
+
+  it('leaves out the payment section when there are no payments', () => {
+    expect(text(buildProductReceiptHtml(ROWS[1], { from: '2026-10-01', to: '2026-10-01' }, null)))
+      .not.toContain('POR MEDIO DE PAGO');
   });
 
   it('gives the average price per kilo for a product sold by weight and escapes its name', () => {

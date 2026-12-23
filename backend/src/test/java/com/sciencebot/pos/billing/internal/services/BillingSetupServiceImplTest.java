@@ -596,6 +596,19 @@ class BillingSetupServiceImplTest {
         assertTrue(dian.message().contains("set de pruebas inválido"), dian.message());
     }
 
+    @Test
+    void aTestSetAlreadyWaitingForTheDianIsShownAsUnderReview() {
+        storeWithCompany(BillingActivationStatus.IN_SETUP);
+        dianSays(null);
+        doThrow(new com.sciencebot.pos.billing.exception.DianTestSetPendingException(null))
+                .when(onboarding).startDianEnablement(any(), any(), any());
+
+        BillingSetupStepDto dian = step(service.startDianEnablement(STORE, TEST_SET, ADMIN), Key.DIAN_ENABLEMENT);
+
+        assertEquals(State.CURRENT, dian.state());
+        assertTrue(dian.message().contains("revisando"), dian.message());
+    }
+
     // --- POST /billing/setup/numbering/import ---
 
     @Test

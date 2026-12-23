@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.sciencebot.pos.billing.dto.BillingEnvironment;
 import com.sciencebot.pos.billing.exception.AlegraApiException;
 import com.sciencebot.pos.billing.exception.BillingNotEnabledException;
+import com.sciencebot.pos.billing.exception.DianTestSetPendingException;
 import com.sciencebot.pos.billing.internal.adapters.BillingOnboardingProvider;
 import com.sciencebot.pos.billing.internal.adapters.dto.CompanyProfileData;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianEnablementStatus;
@@ -101,9 +102,19 @@ public class AlegraOnboardingClient implements BillingOnboardingProvider {
                     .body(body)
                     .retrieve()
                     .toBodilessEntity();
+        } catch (RestClientResponseException ex) {
+            if (isTestSetAwaitingDian(ex.getResponseBodyAsString())) {
+                throw new DianTestSetPendingException(ex);
+            }
+            throw helper.translate("No se pudo iniciar la habilitación ante la DIAN en Alegra", ex);
         } catch (Exception ex) {
             throw helper.translate("No se pudo iniciar la habilitación ante la DIAN en Alegra", ex);
         }
+    }
+
+    /** AEP4001 alone is not enough: the text tells that this test set is still waiting for the DIAN. */
+    private static boolean isTestSetAwaitingDian(String body) {
+        return body != null && body.contains("AEP4001") && body.contains("waiting for a response");
     }
 
     @Override

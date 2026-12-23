@@ -165,6 +165,17 @@ class AlegraOnboardingClientTest {
     }
 
     @Test
+    void startDianEnablement_ReportsATestSetAlreadyWaitingForTheDian() {
+        server.expect(requestTo(PRODUCTION_URL + "/test-sets"))
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"errors\":[{\"code\":\"AEP4001\",\"message\":\"The test set with this governmentId "
+                                + "has already been sent and is waiting for a response\"}]}"));
+
+        assertThrows(com.sciencebot.pos.billing.exception.DianTestSetPendingException.class,
+                () -> client.startDianEnablement(BillingEnvironment.PRODUCTION, COMPANY_ID, "a1b2c3d4-test-set"));
+    }
+
+    @Test
     void readEnablement_ReadsTheInvoicesGovernmentStatus() {
         server.expect(requestTo(PRODUCTION_URL + "/companies/" + COMPANY_ID))
                 .andExpect(method(HttpMethod.GET))

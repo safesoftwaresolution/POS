@@ -4,6 +4,7 @@ import com.sciencebot.pos.billing.dto.BillingEnvironment;
 import com.sciencebot.pos.billing.dto.DocumentQuotaDto;
 import com.sciencebot.pos.billing.dto.ElectronicInvoiceDto;
 import com.sciencebot.pos.billing.dto.ElectronicInvoiceStatus;
+import com.sciencebot.pos.billing.exception.BillingNotEnabledException;
 import com.sciencebot.pos.billing.internal.adapters.dto.InvoiceRequest;
 import com.sciencebot.pos.billing.internal.adapters.dto.InvoiceResult;
 import com.sciencebot.pos.billing.internal.adapters.mock.MockBillingAdapter;
@@ -183,6 +184,33 @@ class DocumentQuotaEmissionTest {
         doCallRealMethod().when(provider).emitInvoice(any());
 
         assertEquals("VALIDATED", emit(newProductionInvoice()).status());
+        assertEquals(1, documentQuota.status(storeId).usedDocuments());
+    }
+
+    @Test
+    void anInvoiceThatNeverReachedTheProviderGivesItsDocumentBack() {
+        planWith(true, 1);
+        doThrow(new BillingNotEnabledException("Sin empresa en el proveedor")).when(provider).emitInvoice(any());
+        Long unsent = newProductionInvoice();
+        assertEquals("ERROR", emit(unsent).status());
+        assertNull(invoices.findBySaleId(unsent).orElseThrow().getQuotaCountedAt());
+        assertEquals(0, documentQuota.status(storeId).usedDocuments());
+
+        doCallRealMethod().when(provider).emitInvoice(any());
+        assertEquals("VALIDATED", emit(newProductionInvoice()).status());
+    }
+
+    @Test
+    void aDocumentTakenByAnAttemptThatReachedTheProviderIsKeptWhenTheRetryCannotBeSent() {
+        planWith(true, 1);
+        doReturn(InvoiceResult.error("Tiempo de espera agotado")).when(provider).emitInvoice(any());
+        Long sent = newProductionInvoice();
+        assertEquals("ERROR", emit(sent).status());
+
+        doThrow(new BillingNotEnabledException("La facturación no está activa")).when(provider).emitInvoice(any());
+        TenantContext.setStoreId(storeId);
+        assertEquals("ERROR", invoiceService.retryInvoice(sent).status());
+
         assertEquals(1, documentQuota.status(storeId).usedDocuments());
     }
 

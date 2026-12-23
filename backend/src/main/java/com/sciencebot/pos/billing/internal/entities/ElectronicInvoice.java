@@ -128,6 +128,16 @@ public class ElectronicInvoice {
         this.quotaCountedAt = Objects.requireNonNull(now, "La fecha es obligatoria");
     }
 
+    /**
+     * The current attempt never reached the provider, so the unit it took goes back. A unit taken by an earlier
+     * attempt stays: that document may exist at the provider. Both timestamps match only for the reserving attempt.
+     */
+    public void releaseQuotaOfUnsentAttempt() {
+        if (this.processingStartedAt != null && this.processingStartedAt.equals(this.quotaCountedAt)) {
+            this.quotaCountedAt = null;
+        }
+    }
+
     /** The quota is used up: the invoice is not sent and is not retried on its own (a manual retry can emit it later). */
     public void blockByQuota(String message) {
         markAsError(message);

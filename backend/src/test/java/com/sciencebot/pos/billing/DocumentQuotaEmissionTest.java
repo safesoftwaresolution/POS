@@ -230,6 +230,19 @@ class DocumentQuotaEmissionTest {
     }
 
     @Test
+    void anUnsentInvoiceStampedAtTheAnchorAlsoGivesItsDocumentBack() {
+        planWith(true, 1);
+        quotas.saveAndFlush(BillingDocumentQuota.anchoredAt(storeId, LocalDateTime.now().plusMinutes(1).withNano(0)));
+        doThrow(new BillingNotEnabledException("Sin empresa en el proveedor")).when(provider).emitInvoice(any());
+        Long unsent = newProductionInvoice();
+
+        assertEquals("ERROR", emit(unsent).status());
+
+        assertNull(invoices.findBySaleId(unsent).orElseThrow().getQuotaCountedAt());
+        assertEquals(0, documentQuota.status(storeId).usedDocuments());
+    }
+
+    @Test
     void aPlanWithoutElectronicInvoicingCannotEmit() {
         planWith(false, 300);
 

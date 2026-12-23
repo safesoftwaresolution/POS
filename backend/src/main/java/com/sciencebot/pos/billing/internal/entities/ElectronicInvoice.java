@@ -130,10 +130,12 @@ public class ElectronicInvoice {
 
     /**
      * The current attempt never reached the provider, so the unit it took goes back. A unit taken by an earlier
-     * attempt stays: that document may exist at the provider. Both timestamps match only for the reserving attempt.
+     * attempt stays: that document may exist at the provider. An earlier unit is stamped before this attempt started;
+     * this attempt's is stamped at its start, or at the pool's anchor when that is later.
      */
     public void releaseQuotaOfUnsentAttempt() {
-        if (this.processingStartedAt != null && this.processingStartedAt.equals(this.quotaCountedAt)) {
+        if (this.processingStartedAt != null && this.quotaCountedAt != null
+                && !this.quotaCountedAt.isBefore(this.processingStartedAt)) {
             this.quotaCountedAt = null;
         }
     }

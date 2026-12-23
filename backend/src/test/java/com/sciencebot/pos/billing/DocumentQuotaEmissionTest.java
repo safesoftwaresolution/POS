@@ -156,6 +156,21 @@ class DocumentQuotaEmissionTest {
         assertEquals(3, documentQuota.status(storeId).usedDocuments());
     }
 
+    /**
+     * The race without threads: with no pool row, the invoice that creates it anchors the year at its own time, which
+     * can be later than the time of an invoice that started earlier and waited for the lock.
+     */
+    @Test
+    void anInvoiceThatStartedBeforeThePoolWasAnchoredStillCounts() {
+        planWith(true, 1);
+        LocalDateTime anchor = LocalDateTime.now().plusMinutes(1).withNano(0);
+        documentQuota.startQuotaYear(storeId, anchor);
+
+        assertEquals("VALIDATED", emit(newProductionInvoice()).status());
+        assertEquals("ERROR", emit(newProductionInvoice()).status());
+        assertEquals(1, documentQuota.status(storeId).usedDocuments());
+    }
+
     @Test
     void extraDocumentsLetAManualRetryEmitTheBlockedInvoice() {
         planWith(true, 1);

@@ -87,7 +87,9 @@ public class DocumentQuotaService {
                     pool.planStoreId(), used, limit, invoice.getSaleId());
             return new Decision(false, exhaustedMessage(used, limit, start.plusYears(1)));
         }
-        invoice.countAgainstQuota(now);
+        // `now` was read before waiting for the lock, so the pool may have been anchored after it by an invoice that
+        // started later. A unit stamped before the anchor belongs to no quota year and would never be counted.
+        invoice.countAgainstQuota(now.isBefore(quota.getPeriodAnchor()) ? quota.getPeriodAnchor() : now);
         return Decision.ALLOWED;
     }
 

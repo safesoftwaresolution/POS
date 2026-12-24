@@ -1,6 +1,7 @@
 export const CORRECTION_TYPES = [
   { id: 'PAYMENT_METHOD', label: 'Cambiar método de pago' },
   { id: 'CUSTOMER', label: 'Cambiar el cliente' },
+  { id: 'ITEMS', label: 'Corregir los productos' },
   { id: 'VOID', label: 'Eliminar la venta' },
 ];
 

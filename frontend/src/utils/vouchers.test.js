@@ -27,6 +27,15 @@ describe('voucherNotice', () => {
   });
 });
 
+describe('voucher first day', () => {
+  const later = { ...small, validFrom: '2026-12-27' };
+
+  it('is not offered before it and is from it on', () => {
+    expect(voucherNotice([later], 60000, day).message).toBe('No aplica bono: aún no empieza');
+    expect(voucherNotice([later], 60000, { today: '2026-12-27' }).ok).toBe(true);
+  });
+});
+
 describe('appliedPromotion with a voucher', () => {
   it('drops the chosen voucher once the ticket stops qualifying', () => {
     expect(appliedPromotion(vouchers, 1, 50000, day)).toBe(small);
@@ -36,17 +45,19 @@ describe('appliedPromotion with a voucher', () => {
 });
 
 describe('voucher configuration', () => {
-  const form = { id: null, name: 'Bono', amount: '5000', minPurchase: '50000', validUntil: '2027-01-15', blockedDates: '2026-12-24, 2026-12-31' };
+  const form = { id: null, name: 'Bono', amount: '5000', minPurchase: '50000', validFrom: '2026-12-20', validUntil: '2027-01-15', blockedDates: '2026-12-24, 2026-12-31' };
 
   it('sends the terms and reads them back', () => {
     expect(promotionProblem(form)).toBeNull();
     expect(promotionCommand(form)).toEqual({
-      name: 'Bono', amount: 5000, minPurchase: 50000, validUntil: '2027-01-15', blockedDates: ['2026-12-24', '2026-12-31'],
+      name: 'Bono', amount: 5000, minPurchase: 50000, validFrom: '2026-12-20', validUntil: '2027-01-15', blockedDates: ['2026-12-24', '2026-12-31'],
     });
     expect(promotionForm({ id: 1, ...small }).blockedDates).toBe('2026-12-24');
   });
 
   it('refuses terms the server would refuse', () => {
+    expect(promotionProblem({ ...form, validFrom: '2027-01-16' }))
+      .toBe('La fecha inicial no puede ser posterior a la final.');
     expect(promotionProblem({ ...form, minPurchase: '5000' })).toBe('La compra mínima debe ser mayor que el valor del bono.');
     expect(promotionProblem({ ...form, minPurchase: '' })).toBe('La vigencia y los días sin bono necesitan una compra mínima.');
     expect(promotionProblem({ ...form, blockedDates: '24/12/2026' })).toBe('Escribe los días como AAAA-MM-DD, separados por comas.');

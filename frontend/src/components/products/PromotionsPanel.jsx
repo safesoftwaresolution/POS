@@ -128,9 +128,11 @@ export default function PromotionsPanel() {
             placeholder="0" value={form.amount} onChange={(e) => change({ amount: e.target.value })} />
           <Input label="Compra mínima (solo bonos)" type="text" inputMode="decimal" placeholder="Vacío = promoción normal"
             value={form.minPurchase ?? ''} onChange={(e) => change({ minPurchase: e.target.value })} />
+          <Input label="Bono válido desde" type="date" value={form.validFrom ?? ''}
+            onChange={(e) => change({ validFrom: e.target.value })} />
           <Input label="Bono válido hasta" type="date" value={form.validUntil ?? ''}
             onChange={(e) => change({ validUntil: e.target.value })} />
-          <Input label="Días sin bono" placeholder="2026-12-24, 2026-12-31" value={form.blockedDates ?? ''}
+          <Input label="Días sin bono" placeholder="2026-12-31" value={form.blockedDates ?? ''}
             onChange={(e) => change({ blockedDates: e.target.value })} />
           <div className="flex gap-2">
             <Button type="submit" loading={saving} disabled={Boolean(problem)}>{editing ? 'Guardar' : 'Crear'}</Button>

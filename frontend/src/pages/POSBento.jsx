@@ -39,7 +39,7 @@ import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLi
 import { defaultCreditDueDate, isGeneralCustomer } from '../utils/credit';
 import { repriceCart, ticketTotal } from '../utils/cartPricing';
 import { checkoutAmounts } from '../utils/checkout';
-import { appliedPromotion } from '../utils/promotions';
+import { isVoucher, appliedPromotion } from '../utils/promotions';
 import { permissionsFor } from '../hooks/usePermissions';
 import { comboShortage, stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
 import { COMBOS_CATEGORY, catalogEntries, comboCatalogItem, findByCode, withComboStock } from '../utils/posCatalog';
@@ -426,9 +426,13 @@ export default function POSBento() {
   const { data: voice } = useLoad(getVoiceAvailabilityApi, [], { initial: null });
 
   const subtotal = ticketTotal(cart);
-  const promotion = appliedPromotion(promotions, promotionId, subtotal);
+  const promotion = appliedPromotion(promotions, promotionId, subtotal, {
+    hasLinePromotion: cart.some((line) => line.promotion),
+  });
+  // A voucher does not add up with any discount: while it is on, the manual one is closed.
+  const discountCap = isVoucher(promotion) ? 0 : maxDiscountPercent;
   const amounts = checkoutAmounts({
-    subtotal, discountPercent, maxDiscountPercent, promotionAmount: promotion?.amount ?? 0, method: selectedPaymentMethod, split,
+    subtotal, discountPercent, maxDiscountPercent: discountCap, promotionAmount: promotion?.amount ?? 0, method: selectedPaymentMethod, split,
     cashGiven: parseFloat(cashTendered) || 0,
   });
   const { total, discount, manualDiscount, promotionDiscount, payments, splitValid, cashDue } = amounts;
@@ -523,6 +527,7 @@ export default function POSBento() {
       })),
       change: cashDue > 0 ? Math.max(0, change) : 0,
       discount,
+      ...(result?.voucherName && { voucherName: result.voucherName }),
       payments: payments?.map((p) => ({
         label: paymentMethods.find((m) => m.code === p.paymentMethod)?.label ?? p.paymentMethod, amount: p.amount,
       })),
@@ -713,7 +718,7 @@ export default function POSBento() {
           discount={manualDiscount}
           promotion={promotion}
           discountPercent={discountPercent}
-          maxDiscountPercent={maxDiscountPercent}
+          maxDiscountPercent={discountCap}
           onDiscountPercentChange={setDiscountPercent}
           split={split}
           onSplitChange={(next) => {

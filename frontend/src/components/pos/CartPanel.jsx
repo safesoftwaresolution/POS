@@ -5,6 +5,7 @@ import { isGeneralCustomer } from '../../utils/credit';
 import { daysLeft, linePrice, offersFor } from '../../utils/productPromotions';
 import CustomerSearch from './CustomerSearch';
 import QuantityInput from './QuantityInput';
+import { isVoucher, voucherBlock, voucherNotice } from '../../utils/promotions';
 
 const money = (n) => n.toLocaleString('es-CO');
 
@@ -26,6 +27,9 @@ export default function CartPanel({
   productPromotions = [], onLinePromotion,
 }) {
   const hasShortage = Object.keys(shortages).length > 0;
+  const voucherContext = { hasLinePromotion: cart.some((line) => line.promotion) };
+  const notice = voucherNotice(promotions, subtotal, voucherContext);
+  const selectedVoucher = isVoucher(promotions.find((p) => p.id === selectedPromotionId));
   return (
     <div className={
       mobileOpen
@@ -218,7 +222,8 @@ export default function CartPanel({
                   {promotions.map((p) => {
                     const selected = p.id === selectedPromotionId;
                     // A promotion that would take the whole ticket is not offered (the server refuses it too).
-                    const fits = Number(p.amount) < subtotal;
+                    const fits = Number(p.amount) < subtotal
+                      && !(isVoucher(p) && voucherBlock(p, subtotal, voucherContext));
                     return (
                       <button
                         key={p.id}
@@ -241,9 +246,14 @@ export default function CartPanel({
                 </div>
               </div>
             )}
+            {notice && (
+              <p role="status" className={`rounded-xl px-3 py-2 text-xs font-extrabold ${notice.ok ? 'bg-brand/10 text-brand' : 'border border-line text-ink-muted'}`}>
+                {selectedVoucher ? 'Bono aplicado' : notice.message}
+              </p>
+            )}
             {promotionDiscount > 0 && (
               <div className="flex justify-between text-brand">
-                <span>Promoción:</span>
+                <span>{selectedVoucher ? 'Bono:' : 'Promoción:'}</span>
                 <span className="font-bold tabular-nums">−${money(promotionDiscount)} COP</span>
               </div>
             )}

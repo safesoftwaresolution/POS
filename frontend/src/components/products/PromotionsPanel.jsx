@@ -116,7 +116,7 @@ export default function PromotionsPanel() {
       </Card>
 
       <Card className="space-y-4">
-        <form onSubmit={save} className="grid gap-3 sm:grid-cols-[1fr_200px_auto] sm:items-end">
+        <form onSubmit={save} className="grid gap-3 sm:grid-cols-2 sm:items-end">
           <Input
             label={editing ? 'Editar promoción' : 'Nueva promoción'}
             placeholder="Ej: Cliente frecuente"
@@ -126,6 +126,12 @@ export default function PromotionsPanel() {
           />
           <Input label="Valor a descontar" type="number" min="0.01" step="0.01" inputMode="decimal"
             placeholder="0" value={form.amount} onChange={(e) => change({ amount: e.target.value })} />
+          <Input label="Compra mínima (solo bonos)" type="text" inputMode="decimal" placeholder="Vacío = promoción normal"
+            value={form.minPurchase ?? ''} onChange={(e) => change({ minPurchase: e.target.value })} />
+          <Input label="Bono válido hasta" type="date" value={form.validUntil ?? ''}
+            onChange={(e) => change({ validUntil: e.target.value })} />
+          <Input label="Días sin bono" placeholder="2026-12-24, 2026-12-31" value={form.blockedDates ?? ''}
+            onChange={(e) => change({ blockedDates: e.target.value })} />
           <div className="flex gap-2">
             <Button type="submit" loading={saving} disabled={Boolean(problem)}>{editing ? 'Guardar' : 'Crear'}</Button>
             {(editing || touched) && <Button variant="ghost" onClick={cancel}>Cancelar</Button>}
@@ -145,7 +151,7 @@ export default function PromotionsPanel() {
               <li key={promotion.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <p className="text-xs font-extrabold text-ink truncate">{promotion.name}</p>
-                  <p className="text-[11px] font-semibold text-ink-soft tabular-nums">−{money(promotion.amount)} del total</p>
+                  <p className="text-[11px] font-semibold text-ink-soft tabular-nums">−{money(promotion.amount)} del total{promotion.minPurchase != null && ` · bono desde ${money(promotion.minPurchase)}`}</p>
                 </div>
                 <div className="flex gap-1 shrink-0">
                   <Button variant="ghost" size="sm" icon={Pencil} aria-label={`Editar ${promotion.name}`}

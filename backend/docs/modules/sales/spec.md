@@ -91,7 +91,7 @@
 - La venta original no se modifica; la devolución queda como registro propio (`sale_returns` / `sale_return_items`) con motivo (`reason`) opcional.
 
 ### RF-SALE-006 — Revisión de ventas (correcciones)
-- Quien vende **reporta** una venta: cambiar el método de pago, cambiar el cliente o eliminarla, con un motivo. La venta no cambia hasta que se aprueba.
+- Quien vende **reporta** una venta: cambiar el método de pago, cambiar el cliente, corregir sus productos o eliminarla, con un motivo. La venta no cambia hasta que se aprueba.
 - Solo el `ADMINISTRATOR` ve las solicitudes (pestaña *Revisión* de Ventas), puede ajustar el valor pedido y **aprobar** o **rechazar**.
 - Solo se corrige una venta si: su turno de caja **sigue abierto** (una venta sin turno no se puede corregir), no tiene devoluciones y no tiene factura electrónica en ningún estado. Se comprueba al solicitar y al aprobar.
 - Una sola solicitud pendiente por venta.
@@ -102,6 +102,13 @@
 - Facturación bloquea la venta mientras reserva la factura y rechaza las anuladas; el tiquete de una venta anulada se imprime con *VENTA ANULADA*.
 - La aprobación bloquea el turno de caja **al final**, en el mismo orden que una venta (productos y luego turno), para que no se crucen.
 - Cada corrección aprobada queda en la auditoría (`Sale`).
+- **Corregir productos** (`ITEMS`): la solicitud lleva todas las líneas que la venta debe tener (`items`, hasta 50; `requested_items`, `V82`). El administrador puede ajustarlas al aprobar. El total nunca se escribe a mano:
+  - una línea que ya estaba conserva el precio al que se vendió; una nueva toma el precio de hoy del catálogo;
+  - se conserva el valor del descuento del tiquete y se reparte otra vez; si ya no es menor que el total, se rechaza;
+  - el inventario se mueve solo por la diferencia; en fiado se revierte el cargo y se crea por el nuevo total;
+  - el efectivo recibido pasa a ser el nuevo total, sin cambio;
+  - no aplica a ventas con pago mixto ni para dejar la venta sin líneas (para eso se elimina).
+- Una solicitud **rechazada** se puede revisar de nuevo y aprobar, salvo que la venta tenga otra pendiente; las reglas anteriores (caja abierta, sin devoluciones ni factura) siguen aplicando. El rechazo anterior queda en la auditoría.
 
 ## Requerimientos No Funcionales
 
@@ -151,19 +158,19 @@
 
 ### POST /api/v1/sales/{id}/corrections
 - **Permisos**: Admin, Supervisor, Vendedor (el vendedor solo sobre sus ventas).
-- **Request**: `{ type: PAYMENT_METHOD | CUSTOMER | VOID, paymentMethod?, customerId?, reason }`.
+- **Request**: `{ type: PAYMENT_METHOD | CUSTOMER | ITEMS | VOID, paymentMethod?, customerId?, items?, reason }`; `items` usa la forma de las líneas de `POST /sales`.
 
 ### GET /api/v1/sales/corrections?status=&page=&size=
 - **Permisos**: Admin. Solicitudes del local, más recientes primero.
 
 ### POST /api/v1/sales/corrections/{id}/approve · /reject
-- **Permisos**: Admin. **Request**: `{ paymentMethod?, customerId?, note? }`; al aprobar, el valor enviado reemplaza al pedido.
+- **Permisos**: Admin. **Request**: `{ paymentMethod?, customerId?, items?, note? }`; al aprobar, el valor enviado reemplaza al pedido. Aprobar acepta solicitudes `PENDING` o `REJECTED`; rechazar, solo `PENDING`.
 - **Errores**: 400 (no se cumplen las condiciones de RF-SALE-006 o ya fue revisada), 404.
 
 ## Modelo de Datos
 
 ### Tabla: `sale_correction_requests` (`V72`)
-`store_id`, `sale_id`, `pending_sale_id` (único mientras está pendiente), `type`, `requested_payment_method`, `requested_customer_id`, `reason`, `status` (`PENDING`, `APPROVED`, `REJECTED`), quién y cuándo la pidió y la revisó, `review_note`. `sales` gana `voided_at` y `voided_by`.
+`store_id`, `sale_id`, `pending_sale_id` (único mientras está pendiente), `type`, `requested_payment_method`, `requested_customer_id`, `requested_items` (JSON, `V82`), `reason`, `status` (`PENDING`, `APPROVED`, `REJECTED`), quién y cuándo la pidió y la revisó, `review_note`. `sales` gana `voided_at` y `voided_by`.
 
 ### Tabla: `sales`
 | Campo | Tipo | Restricciones |

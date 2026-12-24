@@ -63,11 +63,17 @@ Este módulo no define reglas de negocio propias. Solo consulta datos de otros m
 - El período filtra por la fecha de la venta; la devolución resta aunque se haya hecho después. `quantitySold` son unidades sueltas vendidas menos devueltas (gramos si se vende por peso). `salesCount` son ventas distintas.
 - Un producto marcado sin ventas sale en 0. Orden: total generado de mayor a menor, luego nombre. Sin fechas: los últimos 30 días.
 - UI: Ventas → pestaña "Por producto" (solo Administrator), con atajos Hoy / 7 días / Este mes y botón "Imprimir tirilla" (80 mm: por producto vendido, devoluciones, generado, cantidad, % del total y promedio por venta; totales y el que más generó). Cada fila tiene además su propia tirilla de un solo producto: cantidad, ventas, vendido, devoluciones, generado, promedio por venta y precio promedio por unidad (por kilo si se vende por peso). `TrackedProductsRevenueReportTest` ejecuta la consulta real contra el esquema Flyway.
+- Vendedor: Mis ventas → botón "Imprimir tirilla", que imprime la misma tirilla general **solo del día de hoy**, sin tabla, sin elegir productos ni fechas. Aplica a todos los vendedores e incluye las ventas de todo el local de los productos marcados, no solo las propias. Si no hay productos marcados, avisa y no imprime.
 
 ### GET /api/v1/reports/tracked-products
 - **Permisos**: Admin
 - **Query params**: dateFrom, dateTo
 - **Respuesta**: `[{ productId, productName, soldByWeight, quantitySold, salesCount, grossAmount, returnedAmount, netAmount }]`
+
+### GET /api/v1/reports/tracked-products/today
+- **Permisos**: Seller
+- **Query params**: ninguno. El día lo fija el servidor (zona del JVM); cualquier parámetro se ignora.
+- **Respuesta**: igual que `/tracked-products`.
 
 ### GET /api/v1/reports/stock
 - **Permisos**: Admin, Supervisor

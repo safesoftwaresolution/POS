@@ -121,6 +121,7 @@ public class StorePurgeDao {
         delete("DELETE FROM combo_items WHERE combo_id IN (SELECT id FROM combos WHERE store_id = :storeId)", storeId);
         delete("DELETE FROM combos WHERE store_id = :storeId", storeId);
         delete("DELETE FROM promotions WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_promotions WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_presentations WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
         delete("DELETE FROM products WHERE store_id = :storeId", storeId);
@@ -223,6 +224,7 @@ public class StorePurgeDao {
         delete("DELETE FROM purchase_line_aliases WHERE store_id = :storeId", storeId);
         delete("DELETE FROM combo_items WHERE combo_id IN (SELECT id FROM combos WHERE store_id = :storeId)", storeId);
         delete("DELETE FROM combos WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_promotions WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_presentations WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
         delete("DELETE FROM products WHERE store_id = :storeId", storeId);

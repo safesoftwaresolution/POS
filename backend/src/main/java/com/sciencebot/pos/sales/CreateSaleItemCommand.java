@@ -16,8 +16,17 @@ public record CreateSaleItemCommand(
         Long presentationId,
         @Schema(description = "ID del combo a vender (omitir si es un producto o un servicio). La cantidad se cuenta en combos; "
                 + "el precio y el IVA salen del combo", example = "4", nullable = true)
-        Long comboId
+        Long comboId,
+        @Schema(description = "Promoción de producto (precio fijo) con que se vende esta línea; omitir para el precio normal. "
+                + "Debe estar vigente hoy y ligada a este producto y presentación: el servidor toma el precio de ella",
+                example = "9", nullable = true)
+        Long productPromotionId
 ) {
+    /** Línea sin promoción de producto (forma anterior a ellas). */
+    public CreateSaleItemCommand(Long productId, Long serviceId, int quantity, Long presentationId, Long comboId) {
+        this(productId, serviceId, quantity, presentationId, comboId, null);
+    }
+
     /** Línea de producto o servicio (forma anterior a los combos). */
     public CreateSaleItemCommand(Long productId, Long serviceId, int quantity, Long presentationId) {
         this(productId, serviceId, quantity, presentationId, null);

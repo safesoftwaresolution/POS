@@ -4,6 +4,7 @@ import { requestSaleCorrectionApi } from '../../services/salesApi';
 import { money, paymentLabel } from '../../utils/format';
 import { CORRECTION_TYPES } from '../../constants/saleCorrections';
 import CorrectionValueField from './CorrectionValueField';
+import { toItemCommands, toLines, validLines } from '../../utils/correctionLines';
 
 /** Asks the administrator to correct a sale; nothing changes until the request is approved. */
 export default function ReportSaleModal({ sale, onClose, onSent }) {
@@ -13,8 +14,10 @@ export default function ReportSaleModal({ sale, onClose, onSent }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const changeType = (next) => { setType(next); setValue(''); setError(''); };
-  const invalid = !reason.trim() || (type !== 'VOID' && !value);
+  const changeType = (next) => { setType(next); setValue(next === 'ITEMS' ? toLines(sale.items) : ''); setError(''); };
+  const invalid = !reason.trim() || (type === 'ITEMS' ? !validLines(value || []) : type !== 'VOID' && !value);
+  // The parts of a split sale cannot follow a new total: it is voided and rung up again.
+  const types = CORRECTION_TYPES.filter((t) => t.id !== 'ITEMS' || sale.paymentMethod !== 'MIXED');
 
   const submit = async (e) => {
     e.preventDefault();
@@ -27,6 +30,7 @@ export default function ReportSaleModal({ sale, onClose, onSent }) {
         reason: reason.trim(),
         paymentMethod: type === 'PAYMENT_METHOD' ? value : null,
         customerId: type === 'CUSTOMER' ? Number(value) : null,
+        items: type === 'ITEMS' ? toItemCommands(value) : null,
       });
       onSent();
     } catch (err) {
@@ -44,7 +48,7 @@ export default function ReportSaleModal({ sale, onClose, onSent }) {
     >
       <form onSubmit={submit} className="space-y-4">
         <Select label="¿Qué hay que hacer?" value={type} onChange={(e) => changeType(e.target.value)}>
-          {CORRECTION_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+          {types.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
         </Select>
 
         <CorrectionValueField type={type} value={value} onChange={setValue} sale={sale} />

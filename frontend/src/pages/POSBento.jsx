@@ -9,7 +9,8 @@ import { getCashAccessApi, getCurrentCashSessionApi } from '../services/cashRegi
 import OpenCashModal from '../components/cash/OpenCashModal';
 import { getBillingSummaryApi, getSaleInvoiceApi } from '../services/billingApi';
 import { getPosSettingsApi } from '../services/settingsApi';
-import { getPosPromotionsApi } from '../services/promotionsApi';
+import { getPosProductPromotionsApi, getPosPromotionsApi } from '../services/promotionsApi';
+import { chooseOffer, linePrice, syncLinePromotions } from '../utils/productPromotions';
 import CheckoutModal, { SaleResultModal } from '../components/pos/CheckoutModal';
 import ScanToasts from '../components/pos/ScanToasts';
 import ProductCatalog from '../components/pos/ProductCatalog';
@@ -38,7 +39,7 @@ import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLi
 import { defaultCreditDueDate, isGeneralCustomer } from '../utils/credit';
 import { repriceCart, ticketTotal } from '../utils/cartPricing';
 import { checkoutAmounts } from '../utils/checkout';
-import { appliedPromotion } from '../utils/promotions';
+import { isVoucher, appliedPromotion } from '../utils/promotions';
 import { permissionsFor } from '../hooks/usePermissions';
 import { comboShortage, stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
 import { COMBOS_CATEGORY, catalogEntries, comboCatalogItem, findByCode, withComboStock } from '../utils/posCatalog';
@@ -91,22 +92,24 @@ export default function POSBento() {
   const { data: catalog, loading: catalogLoading } = useLoad(
     async () => {
       // La preferencia de imágenes llega antes de dibujar la grilla: con ellas apagadas no se pide ninguna foto.
-      const [cats, methods, posSettings, posPromotions] = await Promise.all([
+      const [cats, methods, posSettings, posPromotions, posProductPromotions] = await Promise.all([
         asList(getCategoriesApi()).catch(() => []),
         asList(getParameterValuesApi('PAYMENT_METHODS')).catch(() => []),
         getPosSettingsApi().catch(() => null),
         // Promotions are optional: if they cannot be read, the ticket simply offers none.
         getPosPromotionsApi().catch(() => null),
+        // Fixed-price promotions of products and presentations valid today (none while the switch is off).
+        getPosProductPromotionsApi().catch(() => []),
       ]);
-      return { categories: ['Todos', ...cats.map((c) => c.name)], paymentMethods: methods.filter((m) => m.active), showImages: posSettings?.showProductImages !== false, sellerMaxDiscount: Number(posSettings?.maxSellerDiscountPercent) || 0, promotions: posPromotions?.enabled ? posPromotions.promotions ?? [] : [] };
+      return { categories: ['Todos', ...cats.map((c) => c.name)], paymentMethods: methods.filter((m) => m.active), showImages: posSettings?.showProductImages !== false, sellerMaxDiscount: Number(posSettings?.maxSellerDiscountPercent) || 0, promotions: posPromotions?.enabled ? posPromotions.promotions ?? [] : [], productPromotions: Array.isArray(posProductPromotions) ? posProductPromotions : [] };
     },
     [],
     // Other terminals can switch promotions off while this ticket stays open; keep its offers current.
-    { initial: { categories: ['Todos'], paymentMethods: [], showImages: false, promotions: [] }, autoRefresh: 30000 },
+    { initial: { categories: ['Todos'], paymentMethods: [], showImages: false, promotions: [], productPromotions: [] }, autoRefresh: 30000 },
   );
   const user = useAuth()?.user;
   const role = user?.role;
-  const { categories: categoriesList, paymentMethods, showImages, sellerMaxDiscount, promotions } = catalog;
+  const { categories: categoriesList, paymentMethods, showImages, sellerMaxDiscount, promotions, productPromotions } = catalog;
   const maxDiscountPercent = permissionsFor(role).isStoreManager ? 100 : sellerMaxDiscount ?? 0;
   // Si no se puede saber, se asume que el local no factura: mejor no ofrecer una factura que no saldría.
   const { data: billing } = useLoad(
@@ -123,7 +126,15 @@ export default function POSBento() {
   // El ticket sobrevive a una recarga: se guarda en la pestaña, por local y usuario.
   const storageKey = `pos:${user?.storeId ?? ''}:${user?.username ?? ''}`;
   const [cartLines, setCart] = useSessionState(`${storageKey}:cart`, []);
-  const cart = useMemo(() => repriceCart(cartLines, productsList), [cartLines, productsList]);
+  // A chosen product promotion that ended (or was deleted) goes back to the normal price before anything is charged.
+  const cart = useMemo(
+    () => syncLinePromotions(repriceCart(cartLines, productsList), productPromotions),
+    [cartLines, productsList, productPromotions],
+  );
+  // Pick the normal price or one of the line's promotions (`offer` null = normal price).
+  const handleLinePromotion = useCallback((key, offer) => {
+    setCart((prev) => prev.map((line) => (cartKey(line) === key ? chooseOffer(line, offer) : line)));
+  }, [setCart]);
   const [heldTickets, setHeldTickets] = useSessionState(`${storageKey}:held`, []);
   // El cliente de un ticket en espera solo vive en memoria: es un dato personal.
   const heldCustomersRef = useRef(new Map());
@@ -415,9 +426,13 @@ export default function POSBento() {
   const { data: voice } = useLoad(getVoiceAvailabilityApi, [], { initial: null });
 
   const subtotal = ticketTotal(cart);
-  const promotion = appliedPromotion(promotions, promotionId, subtotal);
+  const promotion = appliedPromotion(promotions, promotionId, subtotal, {
+    hasLinePromotion: cart.some((line) => line.promotion),
+  });
+  // A voucher does not add up with any discount: while it is on, the manual one is closed.
+  const discountCap = isVoucher(promotion) ? 0 : maxDiscountPercent;
   const amounts = checkoutAmounts({
-    subtotal, discountPercent, maxDiscountPercent, promotionAmount: promotion?.amount ?? 0, method: selectedPaymentMethod, split,
+    subtotal, discountPercent, maxDiscountPercent: discountCap, promotionAmount: promotion?.amount ?? 0, method: selectedPaymentMethod, split,
     cashGiven: parseFloat(cashTendered) || 0,
   });
   const { total, discount, manualDiscount, promotionDiscount, payments, splitValid, cashDue } = amounts;
@@ -506,9 +521,13 @@ export default function POSBento() {
       number: result?.invoiceNumber || (result?.id ? `#${result.id}` : ''),
       createdAt: result?.createdAt,
       total,
-      items: cart.map(i => ({ name: i.name, quantity: i.quantity, unitPrice: i.price })),
+      items: cart.map(i => ({
+        name: i.name, quantity: i.quantity, unitPrice: linePrice(i),
+        ...(i.promotion && { promotionName: i.promotion.name, regularUnitPrice: i.price }),
+      })),
       change: cashDue > 0 ? Math.max(0, change) : 0,
       discount,
+      ...(result?.voucherName && { voucherName: result.voucherName }),
       payments: payments?.map((p) => ({
         label: paymentMethods.find((m) => m.code === p.paymentMethod)?.label ?? p.paymentMethod, amount: p.amount,
       })),
@@ -607,6 +626,8 @@ export default function POSBento() {
           onNewCustomer={() => setNewCustomerOpen(true)}
           subtotal={subtotal}
           total={total}
+          productPromotions={productPromotions}
+          onLinePromotion={handleLinePromotion}
           promotions={promotions}
           selectedPromotionId={promotion?.id ?? null}
           promotionDiscount={promotionDiscount}
@@ -697,7 +718,7 @@ export default function POSBento() {
           discount={manualDiscount}
           promotion={promotion}
           discountPercent={discountPercent}
-          maxDiscountPercent={maxDiscountPercent}
+          maxDiscountPercent={discountCap}
           onDiscountPercentChange={setDiscountPercent}
           split={split}
           onSplitChange={(next) => {

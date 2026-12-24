@@ -27,7 +27,8 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
            "(:userId IS NULL OR s.userId = :userId) AND " +
            "(:customerId IS NULL OR s.customerId = :customerId) AND " +
            "(cast(:dateFrom as timestamp) IS NULL OR s.createdAt >= :dateFrom) AND " +
-           "(cast(:dateTo as timestamp) IS NULL OR s.createdAt <= :dateTo)")
+           "(cast(:dateTo as timestamp) IS NULL OR s.createdAt <= :dateTo) " +
+           "ORDER BY s.createdAt DESC, s.id DESC")
     Page<Sale> searchSales(
             @Param("storeId") Long storeId,
             @Param("userId") Long userId,

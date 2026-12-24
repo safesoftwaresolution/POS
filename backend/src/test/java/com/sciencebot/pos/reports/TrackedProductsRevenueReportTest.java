@@ -33,6 +33,7 @@ class TrackedProductsRevenueReportTest {
     private static long volador;
     private static long mango;
     private static long chicle;
+    private static long bombon;
     private static int invoice = 0;
     private static int code = 0;
 
@@ -60,6 +61,7 @@ class TrackedProductsRevenueReportTest {
         volador = product(storeA, category, "Volador", true, false);
         mango = product(storeA, category, "Mango", true, true);       // sold by weight: grams
         chicle = product(storeA, category, "Chicle", true, false);    // marked, never sold
+        bombon = product(storeA, category, "Bombon", true, false);    // paid with several methods
         long arroz = product(storeA, category, "Arroz", false, false); // sold but not marked
         long other = product(storeB, category, "Volador B", true, false);
 
@@ -68,7 +70,8 @@ class TrackedProductsRevenueReportTest {
         line(s1, mango, 1500, 1500, "4000", true);
         line(s1, arroz, 1, 1, "3000", false);
         long s2 = sale(storeA, userA, customerA, "2026-10-11T10:00:00", false);
-        line(s2, volador, 1, 6, "5000", false);                        // a pack of 6: its own price
+        long packLine = line(s2, volador, 1, 6, "5000", false);        // a pack of 6: its own price
+        jdbc.sql("UPDATE sale_items SET presentation_name = 'Pack x6' WHERE id = :id").param("id", packLine).update();
         long voided = sale(storeA, userA, customerA, "2026-10-12T10:00:00", true);
         line(voided, volador, 9, 9, "9999", false);
         long before = sale(storeA, userA, customerA, "2026-09-30T23:59:00", false);
@@ -77,6 +80,15 @@ class TrackedProductsRevenueReportTest {
         line(sB, other, 1, 1, "55555", false);
 
         returnOf(s1, storeA, userA, voladorLine, volador, 1, "1000");
+
+        // Bombon: a split sale (CASH 250 + NEQUI 750 of 1000) and a cash sale of 500 with 100 returned.
+        long s3 = sale(storeA, userA, customerA, "2026-10-13T10:00:00", false);
+        line(s3, bombon, 1, 1, "1000", false);
+        splitPayment(s3, userA, "CASH", "250");
+        splitPayment(s3, userA, "NEQUI", "750");
+        long s4 = sale(storeA, userA, customerA, "2026-10-14T10:00:00", false);
+        long bombonLine = line(s4, bombon, 1, 1, "500", false);
+        returnOf(s4, storeA, userA, bombonLine, bombon, 1, "100");
     }
 
     @BeforeEach
@@ -93,7 +105,8 @@ class TrackedProductsRevenueReportTest {
     void listsOnlyTheMarkedProductsOfTheStore_netOfReturns_sortedByNetAmount() {
         List<TrackedProductRevenueDto> rows = service.getTrackedProductsRevenue(FROM, TO);
 
-        assertEquals(List.of(volador, mango, chicle), rows.stream().map(TrackedProductRevenueDto::productId).toList());
+        assertEquals(List.of(volador, mango, bombon, chicle),
+                rows.stream().map(TrackedProductRevenueDto::productId).toList());
 
         TrackedProductRevenueDto v = rows.get(0);
         assertEquals("Volador", v.productName());
@@ -112,9 +125,10 @@ class TrackedProductsRevenueReportTest {
 
     @Test
     void aMarkedProductWithoutSales_comesOutInZero() {
-        TrackedProductRevenueDto c = service.getTrackedProductsRevenue(FROM, TO).get(2);
+        TrackedProductRevenueDto c = service.getTrackedProductsRevenue(FROM, TO).get(3);
 
         assertEquals("Chicle", c.productName());
+        assertTrue(c.payments().isEmpty());
         assertEquals(0, c.quantitySold());
         assertEquals(0, c.salesCount());
         assertMoney("0", c.grossAmount());
@@ -127,8 +141,48 @@ class TrackedProductsRevenueReportTest {
         List<TrackedProductRevenueDto> rows = service.getTrackedProductsRevenue(
                 LocalDateTime.of(2026, 11, 1, 0, 0), LocalDateTime.of(2026, 11, 30, 23, 59));
 
-        assertEquals(3, rows.size());
-        assertTrue(rows.stream().allMatch(r -> r.netAmount().signum() == 0 && r.salesCount() == 0));
+        assertEquals(4, rows.size());
+        assertTrue(rows.stream().allMatch(r -> r.netAmount().signum() == 0 && r.salesCount() == 0
+                && r.payments().isEmpty()));
+    }
+
+    @Test
+    void aSingleMethodSale_goesWholeToThatMethod_netOfReturns() {
+        TrackedProductRevenueDto v = service.getTrackedProductsRevenue(FROM, TO).get(0);
+
+        assertEquals(1, v.payments().size());
+        assertEquals("CASH", v.payments().get(0).method());
+        assertEquals(2, v.payments().get(0).salesCount());
+        assertMoney("6000", v.payments().get(0).amount());
+    }
+
+    @Test
+    void presentationsSold_areCountedPerPresentation_withLooseUnitsLast_netOfReturns() {
+        List<TrackedProductRevenueDto> rows = service.getTrackedProductsRevenue(FROM, TO);
+
+        TrackedProductRevenueDto v = rows.get(0);
+        assertEquals(2, v.presentations().size());
+        assertEquals("Pack x6", v.presentations().get(0).name());
+        assertEquals(null, v.presentations().get(1).name(), "loose units come last");
+        assertEquals(1, v.presentations().get(0).quantity());
+        assertEquals(1, v.presentations().get(1).quantity(), "2 loose units - 1 returned");
+        assertTrue(rows.get(1).presentations().isEmpty(), "weighed products have none");
+        assertTrue(rows.get(2).presentations().isEmpty(), "only loose units: nothing to break down");
+    }
+
+    @Test
+    void aSplitSale_isSharedByWhatEachMethodPaid_andTheMethodsAddUpToTheNetAmount() {
+        TrackedProductRevenueDto b = service.getTrackedProductsRevenue(FROM, TO).get(2);
+
+        assertEquals("Bombon", b.productName());
+        assertMoney("1400", b.netAmount());
+        assertEquals(List.of("NEQUI", "CASH"), b.payments().stream().map(TrackedProductPaymentDto::method).toList());
+        assertMoney("750", b.payments().get(0).amount());
+        assertEquals(1, b.payments().get(0).salesCount());
+        assertMoney("650", b.payments().get(1).amount());
+        assertEquals(2, b.payments().get(1).salesCount(), "the split sale also counts for cash");
+        assertMoney("1400", b.payments().stream().map(TrackedProductPaymentDto::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     private static void assertMoney(String expected, BigDecimal actual) {
@@ -182,6 +236,13 @@ class TrackedProductsRevenueReportTest {
                 .param("sale", saleId).param("p", productId).param("q", quantity).param("u", units)
                 .param("st", new BigDecimal(subtotal)).param("w", weighed).update();
         return jdbc.sql("SELECT MAX(id) FROM sale_items WHERE sale_id = :sale").param("sale", saleId).query(Long.class).single();
+    }
+
+    private static void splitPayment(long saleId, long userId, String method, String amount) {
+        jdbc.sql("UPDATE sales SET payment_method = 'MIXED' WHERE id = :id").param("id", saleId).update();
+        jdbc.sql("INSERT INTO sale_payments (sale_id, payment_method, amount, created_at, created_by) "
+                        + "VALUES (:sale, :m, :a, CURRENT_TIMESTAMP, :u)")
+                .param("sale", saleId).param("m", method).param("a", new BigDecimal(amount)).param("u", userId).update();
     }
 
     private static void returnOf(long saleId, long storeId, long userId, long saleItemId, long productId, int units,

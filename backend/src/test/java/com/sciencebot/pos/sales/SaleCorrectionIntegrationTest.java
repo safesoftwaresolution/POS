@@ -223,7 +223,7 @@ class SaleCorrectionIntegrationTest {
 
         corrections.reject(id, asRequested());
 
-        assertThrows(IllegalArgumentException.class, () -> corrections.approve(id, asRequested()));
+        assertThrows(IllegalArgumentException.class, () -> corrections.reject(id, asRequested()));
         assertEquals(false, saleFacade.getById(sale.id()).orElseThrow().voided());
         assertEquals(18, stock());
     }
@@ -239,6 +239,154 @@ class SaleCorrectionIntegrationTest {
         corrections.approve(ask(sale, SaleCorrectionType.VOID, null, null).id(), asRequested());
 
         assertEquals(20, stock());
+    }
+
+    @Test
+    void aRejectedRequestCanBeReviewedAgainAndApproved() {
+        SaleDto sale = sell(ana, "CASH");
+        Long id = ask(sale, SaleCorrectionType.VOID, null, null).id();
+        corrections.reject(id, asRequested());
+
+        SaleCorrectionDto approved = corrections.approve(id, asRequested());
+
+        assertEquals(SaleCorrectionStatus.APPROVED, approved.status());
+        assertThrows(IllegalArgumentException.class, () -> corrections.approve(id, asRequested()));
+        assertTrue(saleFacade.getById(sale.id()).orElseThrow().voided());
+        assertEquals(20, stock());
+    }
+
+    @Test
+    void aRejectedRequestWaitsWhileTheSaleHasAnotherPendingOne() {
+        SaleDto sale = sell(ana, "CASH");
+        Long rejected = ask(sale, SaleCorrectionType.VOID, null, null).id();
+        corrections.reject(rejected, asRequested());
+        ask(sale, SaleCorrectionType.PAYMENT_METHOD, "NEQUI", null);
+
+        assertThrows(IllegalArgumentException.class, () -> corrections.approve(rejected, asRequested()));
+        assertEquals(18, stock());
+    }
+
+    private SaleCorrectionDto askLines(SaleDto sale, CreateSaleItemCommand... lines) {
+        return corrections.request(sale.id(), new RequestSaleCorrectionCommand(SaleCorrectionType.ITEMS, null, null,
+                "no era eso", List.of(lines)));
+    }
+
+    private Long otherProduct(int price, int quantity) {
+        Long id = productFacade.createProduct(new CreateProductCommand("CR-2", null, "Other",
+                categoryFacade.listAll().get(0).id(), null, BigDecimal.valueOf(100), BigDecimal.valueOf(price),
+                0, 0, null, null, BigDecimal.ZERO, null)).id();
+        inventoryFacade.registerMovement(id, "ENTRY", quantity, "stock");
+        return id;
+    }
+
+    private int stockOf(Long id) {
+        return productFacade.getById(id).orElseThrow().quantityAvailable();
+    }
+
+    @Test
+    void removingUnitsLowersTheTotalTheCashAndReturnsTheStock() {
+        SaleDto sale = sell(ana, "CASH");
+
+        corrections.approve(askLines(sale, new CreateSaleItemCommand(productId, 1)).id(), asRequested());
+
+        SaleDto after = saleFacade.getById(sale.id()).orElseThrow();
+        assertMoney(1000, after.totalAmount());
+        assertEquals(1, after.items().get(0).quantity());
+        assertEquals(19, stock());
+        assertMoney(1000, cashRegister.current().orElseThrow().expectedCash());
+    }
+
+    @Test
+    void anAddedProductTakesTheCatalogPriceAndMovesItsStock() {
+        SaleDto sale = sell(ana, "CASH");
+        Long other = otherProduct(3000, 5);
+
+        SaleCorrectionDto asked = askLines(sale, new CreateSaleItemCommand(productId, 2),
+                new CreateSaleItemCommand(other, 1));
+        assertMoney(3000, asked.requestedItems().get(1).unitPrice());
+        corrections.approve(asked.id(), asRequested());
+
+        assertMoney(5000, saleFacade.getById(sale.id()).orElseThrow().totalAmount());
+        assertEquals(18, stock());
+        assertEquals(4, stockOf(other));
+    }
+
+    @Test
+    void aReplacedProductLeavesTheSaleAndGoesBackToStock() {
+        SaleDto sale = sell(ana, "CASH");
+        Long other = otherProduct(3000, 5);
+
+        corrections.approve(askLines(sale, new CreateSaleItemCommand(other, 2)).id(), asRequested());
+
+        SaleDto after = saleFacade.getById(sale.id()).orElseThrow();
+        assertEquals(1, after.items().size());
+        assertEquals(other, after.items().get(0).productId());
+        assertMoney(6000, after.totalAmount());
+        assertEquals(20, stock());
+        assertEquals(3, stockOf(other));
+    }
+
+    @Test
+    void theDebtOfACreditSaleFollowsTheNewTotal() {
+        SaleDto sale = sell(ana, "CREDIT");
+
+        corrections.approve(askLines(sale, new CreateSaleItemCommand(productId, 3)).id(), asRequested());
+
+        assertMoney(3000, debt(ana));
+        assertEquals(17, stock());
+    }
+
+    @Test
+    void theAdministratorMayAdjustTheRequestedLines() {
+        SaleDto sale = sell(ana, "CASH");
+        Long id = askLines(sale, new CreateSaleItemCommand(productId, 1)).id();
+
+        corrections.approve(id, new ReviewSaleCorrectionCommand(null, null, null,
+                List.of(new CreateSaleItemCommand(productId, 4))));
+
+        assertMoney(4000, saleFacade.getById(sale.id()).orElseThrow().totalAmount());
+        assertEquals(16, stock());
+    }
+
+    @Test
+    void aLineChangeWithoutStockChangesNothing() {
+        SaleDto sale = sell(ana, "CASH");
+        Long id = askLines(sale, new CreateSaleItemCommand(productId, 21)).id();
+
+        assertThrows(IllegalArgumentException.class, () -> corrections.approve(id, asRequested()));
+        assertMoney(2000, saleFacade.getById(sale.id()).orElseThrow().totalAmount());
+        assertEquals(18, stock());
+    }
+
+    @Test
+    void theSameLinesOrNoLinesAreNotACorrection() {
+        SaleDto sale = sell(ana, "CASH");
+
+        assertThrows(IllegalArgumentException.class, () -> askLines(sale, new CreateSaleItemCommand(productId, 2)));
+        assertThrows(IllegalArgumentException.class, () -> askLines(sale));
+    }
+
+    @Test
+    void theLinesOfASplitSaleAreNotChanged() {
+        SaleDto sale = saleFacade.registerSale(new CreateSaleCommand(null, BigDecimal.valueOf(500), false,
+                List.of(new CreateSaleItemCommand(productId, 2)), "CASH", null, null, null,
+                List.of(new SalePaymentCommand("CASH", BigDecimal.valueOf(500)),
+                        new SalePaymentCommand("NEQUI", BigDecimal.valueOf(1500)))), null);
+
+        assertThrows(IllegalArgumentException.class, () -> askLines(sale, new CreateSaleItemCommand(productId, 1)));
+    }
+
+    @Test
+    void changingComboQuantityMovesTheStockOfItsProducts() {
+        Long comboId = comboFacade.create(new SaveComboCommand("Trio", BigDecimal.valueOf(2500), null,
+                List.of(new SaveComboComponentCommand(productId, null, 3)))).id();
+        SaleDto sale = saleFacade.registerSale(new CreateSaleCommand(ana, BigDecimal.valueOf(50000), false,
+                List.of(new CreateSaleItemCommand(null, null, 2, null, comboId)), "CASH", null, null), null);
+
+        corrections.approve(askLines(sale, new CreateSaleItemCommand(null, null, 1, null, comboId)).id(), asRequested());
+
+        assertEquals(17, stock());
+        assertMoney(2500, saleFacade.getById(sale.id()).orElseThrow().totalAmount());
     }
 
     /** The global catalog that Flyway seeds in a real database. */

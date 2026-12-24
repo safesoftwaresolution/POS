@@ -29,6 +29,11 @@ export async function getTrackedProductsRevenueApi(dateFrom, dateTo) {
   return await fetchApi(`/reports/tracked-products?${dateParams(dateFrom, dateTo)}`);
 }
 
+/** La tirilla del vendedor: los productos seguidos, solo de hoy (el servidor fija el día). */
+export async function getTodayTrackedProductsApi() {
+  return await fetchApi('/reports/tracked-products/today');
+}
+
 export async function getStockReportApi(belowMinStock = false) {
   return await fetchApi(`/reports/stock?belowMinStock=${belowMinStock}`);
 }

@@ -2,6 +2,7 @@ package com.sciencebot.pos.sales;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** A review request next to what the sale says today. */
 public record SaleCorrectionDto(
@@ -22,5 +23,7 @@ public record SaleCorrectionDto(
         LocalDateTime requestedAt,
         String reviewedBy,
         LocalDateTime reviewedAt,
-        String reviewNote) {
+        String reviewNote,
+        List<SaleCorrectionLineDto> currentItems,
+        List<SaleCorrectionLineDto> requestedItems) {
 }

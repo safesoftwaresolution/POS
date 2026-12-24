@@ -1,3 +1,5 @@
+import { linePrice } from './productPromotions';
+
 // Una línea del ticket es un producto, un servicio o un combo. Los ids de los tres catálogos son independientes
 // (un producto 3 y un servicio 3 pueden convivir), así que la línea se identifica por tipo + id.
 
@@ -32,8 +34,10 @@ export function toSaleLine(item) {
     presentationId: kind === ITEM_PRODUCT ? item.presentationId ?? null : null,
     serviceId: kind === ITEM_SERVICE ? item.id : null,
     ...(kind === ITEM_COMBO && { comboId: item.id }),
+    // A product promotion travels as its id only: the server checks it and takes the price from it.
+    ...(item.promotion && kind === ITEM_PRODUCT && { productPromotionId: item.promotion.id }),
     quantity: item.quantity,
-    unitPrice: item.price,
+    unitPrice: linePrice(item),
   };
 }
 

@@ -110,6 +110,9 @@ public class InvoiceEmissionTransactions {
             invoice.markAsError("Respuesta incompleta del proveedor de facturación: " + incomplete.getMessage());
             retryAt = EmissionRetryPolicy.nextRetryAt(invoice.getAttempts(), now);
         }
+        if (result != null && InvoiceResult.NOT_ENABLED.equals(result.status())) {
+            invoice.releaseQuotaOfUnsentAttempt();
+        }
         invoice.completeAttempt(retryAt);
         repository.save(invoice);
         return mapper.toDto(invoice);

@@ -57,3 +57,41 @@ describe('CartPanel promotions', () => {
     expect(screen.getByText('$8.000 COP')).toBeTruthy();
   });
 });
+
+describe('CartPanel product promotions', () => {
+  const offers = [
+    { id: 5, name: 'Preventa', productId: 1, presentationId: null, promoPrice: '7000.00', endsOn: '2099-12-31' },
+    { id: 6, name: 'Otro producto', productId: 2, presentationId: null, promoPrice: '1.00', endsOn: '2099-12-31' },
+  ];
+
+  it('lets the cashier choose the normal price or the promotion of a line that has one', () => {
+    const onLinePromotion = vi.fn();
+    setup({ productPromotions: offers, onLinePromotion });
+
+    const normal = screen.getByLabelText(/Precio normal \$9\.000/);
+    const promo = screen.getByLabelText(/Preventa \$7\.000/);
+    expect(normal.checked).toBe(true);
+    expect(screen.queryByLabelText(/Otro producto/)).toBeNull();
+
+    fireEvent.click(promo);
+    expect(onLinePromotion).toHaveBeenCalledWith('PRODUCT-1', offers[0]);
+  });
+
+  it('charges the promo price once chosen and can go back to the normal price', () => {
+    const onLinePromotion = vi.fn();
+    const chosen = [{ ...cart[0], quantity: 2, promotion: { id: 5, name: 'Preventa', price: 7000 } }];
+    setup({ cart: chosen, productPromotions: offers, onLinePromotion });
+
+    expect(screen.getByText('$7.000 c/u')).toBeTruthy();
+    expect(screen.getByText('$14.000')).toBeTruthy();
+    expect(screen.getByLabelText(/Preventa \$7\.000/).checked).toBe(true);
+
+    fireEvent.click(screen.getByLabelText(/Precio normal/));
+    expect(onLinePromotion).toHaveBeenCalledWith('PRODUCT-1', null);
+  });
+
+  it('shows no price choice when the line has no promotion offered', () => {
+    setup({ productPromotions: [offers[1]], onLinePromotion: vi.fn() });
+    expect(screen.queryByLabelText(/Precio normal/)).toBeNull();
+  });
+});

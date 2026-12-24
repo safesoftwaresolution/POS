@@ -91,7 +91,7 @@
 - La venta original no se modifica; la devolución queda como registro propio (`sale_returns` / `sale_return_items`) con motivo (`reason`) opcional.
 
 ### RF-SALE-006 — Revisión de ventas (correcciones)
-- Quien vende **reporta** una venta: cambiar el método de pago, cambiar el cliente o eliminarla, con un motivo. La venta no cambia hasta que se aprueba.
+- Quien vende **reporta** una venta: cambiar el método de pago, cambiar el cliente, corregir sus productos o eliminarla, con un motivo. La venta no cambia hasta que se aprueba.
 - Solo el `ADMINISTRATOR` ve las solicitudes (pestaña *Revisión* de Ventas), puede ajustar el valor pedido y **aprobar** o **rechazar**.
 - Solo se corrige una venta si: su turno de caja **sigue abierto** (una venta sin turno no se puede corregir), no tiene devoluciones y no tiene factura electrónica en ningún estado. Se comprueba al solicitar y al aprobar.
 - Una sola solicitud pendiente por venta.
@@ -102,6 +102,13 @@
 - Facturación bloquea la venta mientras reserva la factura y rechaza las anuladas; el tiquete de una venta anulada se imprime con *VENTA ANULADA*.
 - La aprobación bloquea el turno de caja **al final**, en el mismo orden que una venta (productos y luego turno), para que no se crucen.
 - Cada corrección aprobada queda en la auditoría (`Sale`).
+- **Corregir productos** (`ITEMS`): la solicitud lleva todas las líneas que la venta debe tener (`items`, hasta 50; `requested_items`, `V82`). El administrador puede ajustarlas al aprobar. El total nunca se escribe a mano:
+  - una línea que ya estaba conserva el precio al que se vendió; una nueva toma el precio de hoy del catálogo;
+  - se conserva el valor del descuento del tiquete y se reparte otra vez; si ya no es menor que el total, se rechaza;
+  - el inventario se mueve solo por la diferencia; en fiado se revierte el cargo y se crea por el nuevo total;
+  - el efectivo recibido pasa a ser el nuevo total, sin cambio;
+  - no aplica a ventas con pago mixto ni para dejar la venta sin líneas (para eso se elimina).
+- Una solicitud **rechazada** se puede revisar de nuevo y aprobar, salvo que la venta tenga otra pendiente; las reglas anteriores (caja abierta, sin devoluciones ni factura) siguen aplicando. El rechazo anterior queda en la auditoría.
 
 ## Requerimientos No Funcionales
 
@@ -151,19 +158,19 @@
 
 ### POST /api/v1/sales/{id}/corrections
 - **Permisos**: Admin, Supervisor, Vendedor (el vendedor solo sobre sus ventas).
-- **Request**: `{ type: PAYMENT_METHOD | CUSTOMER | VOID, paymentMethod?, customerId?, reason }`.
+- **Request**: `{ type: PAYMENT_METHOD | CUSTOMER | ITEMS | VOID, paymentMethod?, customerId?, items?, reason }`; `items` usa la forma de las líneas de `POST /sales`.
 
 ### GET /api/v1/sales/corrections?status=&page=&size=
 - **Permisos**: Admin. Solicitudes del local, más recientes primero.
 
 ### POST /api/v1/sales/corrections/{id}/approve · /reject
-- **Permisos**: Admin. **Request**: `{ paymentMethod?, customerId?, note? }`; al aprobar, el valor enviado reemplaza al pedido.
+- **Permisos**: Admin. **Request**: `{ paymentMethod?, customerId?, items?, note? }`; al aprobar, el valor enviado reemplaza al pedido. Aprobar acepta solicitudes `PENDING` o `REJECTED`; rechazar, solo `PENDING`.
 - **Errores**: 400 (no se cumplen las condiciones de RF-SALE-006 o ya fue revisada), 404.
 
 ## Modelo de Datos
 
 ### Tabla: `sale_correction_requests` (`V72`)
-`store_id`, `sale_id`, `pending_sale_id` (único mientras está pendiente), `type`, `requested_payment_method`, `requested_customer_id`, `reason`, `status` (`PENDING`, `APPROVED`, `REJECTED`), quién y cuándo la pidió y la revisó, `review_note`. `sales` gana `voided_at` y `voided_by`.
+`store_id`, `sale_id`, `pending_sale_id` (único mientras está pendiente), `type`, `requested_payment_method`, `requested_customer_id`, `requested_items` (JSON, `V82`), `reason`, `status` (`PENDING`, `APPROVED`, `REJECTED`), quién y cuándo la pidió y la revisó, `review_note`. `sales` gana `voided_at` y `voided_by`.
 
 ### Tabla: `sales`
 | Campo | Tipo | Restricciones |
@@ -248,7 +255,9 @@ Copia de los productos que movió una línea de combo: `id`, `sale_item_id` (FK,
 
 **Descuento.** `discountAmount` es un valor en dinero sobre todo el tiquete. El servidor lo reparte entre las líneas según su valor (acumulando, para que los centavos cuadren), así que `sale_items.subtotal` es lo cobrado y `unit_price` sigue siendo el precio de lista. Un `SELLER` no puede pasar del porcentaje de su local (`PUT /api/v1/settings/pos`, `maxSellerDiscountPercent`, 0 por defecto); `ADMINISTRATOR` y `SUPERVISOR` no tienen tope. Siempre debe quedar un total mayor que cero. `totalAmount`, si se envía, es el total ya descontado.
 
-**Promoción (V74).** `promotionId` (opcional) aplica una promoción de monto fijo del local (`modules/promotions/spec.md`). El servidor toma su valor de `PromotionFacade.amountForSale` (el POS nunca manda el monto) y lo **suma** a `discountAmount`; `sales.discount_amount` guarda el total y se reparte igual. El tope del `SELLER` aplica solo a su descuento manual: la promoción ya la aprobó el administrador. Con las promociones apagadas → 400 "Las promociones están apagadas en este local"; de otro local → 404. Descuento manual + promoción debe quedar por debajo del total (400 "El descuento total debe ser menor que el total de la venta"). La venta no guarda qué promoción se usó. Un reenvío con la misma `Idempotency-Key` compara el descuento manual más el valor actual de la promoción.
+**Promoción (V74).** `promotionId` (opcional) aplica una promoción de monto fijo del local (`modules/promotions/spec.md`). El servidor toma su valor de `PromotionFacade.amountForSale` (el POS nunca manda el monto) y lo **suma** a `discountAmount`; `sales.discount_amount` guarda el total y se reparte igual. El tope del `SELLER` aplica solo a su descuento manual: la promoción ya la aprobó el administrador. Con las promociones apagadas → 400 "Las promociones están apagadas en este local"; de otro local → 404. Descuento manual + promoción debe quedar por debajo del total (400 "El descuento total debe ser menor que el total de la venta"). La venta no guarda qué promoción de tiquete se usó. Un reenvío con la misma `Idempotency-Key` compara el descuento manual más el valor actual de la promoción.
+
+**Promoción de producto (V81).** Cada ítem de producto puede traer `productPromotionId`: una promoción de precio fijo (`modules/promotions/spec.md`, "Promociones de producto") ligada a ese producto y a esa presentación (o a la unidad suelta si no lleva `presentationId`). El servidor la valida con `PromotionFacade.priceForSale` (interruptor encendido, del local, vigente hoy, del mismo producto y presentación) y toma de ella el precio; el POS nunca manda el precio. La línea guarda `product_promotion_id`, `promotion_name` y `regular_unit_price` (el precio normal que reemplazó) y el nombre de la línea sale como `Producto — Presentación (Promoción)` cuando cabe en 150 caracteres, así el recibo y la factura dejan constancia. No aplica a servicios, combos ni productos por peso (400; no se ignora en silencio). Un reenvío con la misma `Idempotency-Key` también compara la promoción de cada línea. `SaleItemDto` expone `productPromotionId`, `promotionName` y `regularUnitPrice`.
 
 **Pago mixto.** `payments` lleva de dos a cinco medios distintos, sin `CREDIT`, que suman el total; la venta queda con `payment_method = 'MIXED'` y una fila por parte en `sale_payments` (solo las ventas mixtas tienen filas). `cashReceived` es el efectivo entregado para la parte en `CASH` y el cambio se calcula sobre esa parte. Caja, reportes, finanzas y panel del negocio suman cada parte por su medio. Es un cobro en el momento: no hay abonos posteriores a una venta.
 
@@ -259,3 +268,7 @@ Copia de los productos que movió una línea de combo: `id`, `sale_item_id` (FK,
 **Devoluciones.** Se devuelve lo cobrado por las unidades (con su descuento), de modo que devolver una línea completa suma su subtotal exacto. En una venta mixta se devuelve primero en efectivo, hasta lo que se pagó en efectivo, y el resto por el otro medio.
 
 **Facturación electrónica.** La factura sale con el precio ya descontado (no como descuento aparte) y, en una venta mixta, con **todos** sus medios de pago: `payments` lleva una entrada por código DIAN distinto, la de mayor valor primero (NEQUI y DAVIPLATA son ambos `42` y cuentan una vez). Probado en el sandbox de Alegra (el XML aceptado trae un `PaymentMeansCode` por medio); el documento no lleva el monto por medio, solo cuáles se usaron. La nota crédito de una venta mixta (`createFromSale`) también lista todos sus medios, con el monto de cada uno en la solicitud y las partes del mismo código DIAN sumadas; el XML aceptado trae un `PaymentMeansCode` por medio (probado en el sandbox). La nota débito y las notas creadas a mano siguen con un solo medio.
+
+## Bono (V83)
+
+Si `promotionId` es un bono, la venta lo valida y guarda `voucher_name`. Reglas en `modules/promotions/spec.md`, "Bonos".

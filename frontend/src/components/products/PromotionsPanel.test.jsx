@@ -6,6 +6,8 @@ import {
   createPromotionApi, deletePromotionApi, getPromotionsApi, setPromotionsEnabledApi, updatePromotionApi,
 } from '../../services/promotionsApi';
 
+vi.mock('./ProductPromotionsPanel', () => ({ default: () => null }));
+
 const modal = vi.hoisted(() => ({ confirm: vi.fn(), notify: vi.fn() }));
 
 vi.mock('../../hooks/useModal', () => ({ default: () => modal }));

@@ -9,11 +9,15 @@ import {
 import { formatDateTime, money, paymentLabel } from '../../utils/format';
 import { CORRECTION_STATUS, correctionLabel } from '../../constants/saleCorrections';
 import CorrectionValueField from './CorrectionValueField';
+import { toItemCommands, toLines, validLines } from '../../utils/correctionLines';
 
 const PAGE_SIZE = 20;
 const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0 };
 
+const linesText = (lines) => lines.map((l) => `${l.quantity}${l.soldByWeight ? ' g' : ' ×'} ${l.name}`).join(', ');
+
 const requestedChange = (r) => {
+  if (r.type === 'ITEMS') return `${linesText(r.currentItems)} → ${linesText(r.requestedItems)}`;
   if (r.type === 'PAYMENT_METHOD') return `${paymentLabel(r.currentPaymentMethod)} → ${paymentLabel(r.requestedPaymentMethod)}`;
   if (r.type === 'CUSTOMER') return `${r.currentCustomerName} → ${r.requestedCustomerName}`;
   return 'Anular la venta';
@@ -73,6 +77,9 @@ export default function CorrectionsPanel() {
                   {r.status === 'PENDING'
                     ? <Button size="sm" onClick={() => setSelected(r)}>Revisar</Button>
                     : <Badge tone={CORRECTION_STATUS[r.status].tone}>{CORRECTION_STATUS[r.status].label}</Badge>}
+                  {r.status === 'REJECTED' && (
+                    <Button size="sm" variant="outline" className="ml-2" onClick={() => setSelected(r)}>Revisar de nuevo</Button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -90,7 +97,11 @@ export default function CorrectionsPanel() {
 }
 
 function ReviewModal({ request, onClose, onDone }) {
-  const [value, setValue] = useState(String(request.requestedPaymentMethod || request.requestedCustomerId || ''));
+  const [value, setValue] = useState(() => (request.type === 'ITEMS'
+    ? toLines(request.requestedItems)
+    : String(request.requestedPaymentMethod || request.requestedCustomerId || '')));
+  const rejected = request.status === 'REJECTED';
+  const incomplete = request.type === 'ITEMS' ? !validLines(value) : request.type !== 'VOID' && !value;
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState('');
   const [error, setError] = useState('');
@@ -104,6 +115,7 @@ function ReviewModal({ request, onClose, onDone }) {
         await approveSaleCorrectionApi(request.id, {
           paymentMethod: request.type === 'PAYMENT_METHOD' ? value : null,
           customerId: request.type === 'CUSTOMER' ? Number(value) : null,
+          items: request.type === 'ITEMS' ? toItemCommands(value) : null,
           note: note.trim() || null,
         });
       } else {
@@ -124,14 +136,21 @@ function ReviewModal({ request, onClose, onDone }) {
       dismissible={false}
       footer={(
         <>
-          <Button variant="outline" loading={saving === 'reject'} disabled={Boolean(saving)} onClick={() => review('reject')}>Rechazar</Button>
-          <Button loading={saving === 'approve'} disabled={Boolean(saving) || (request.type !== 'VOID' && !value)} onClick={() => review('approve')}>Aprobar y aplicar</Button>
+          {rejected
+            ? <Button variant="outline" disabled={Boolean(saving)} onClick={onClose}>Cerrar</Button>
+            : <Button variant="outline" loading={saving === 'reject'} disabled={Boolean(saving)} onClick={() => review('reject')}>Rechazar</Button>}
+          <Button loading={saving === 'approve'} disabled={Boolean(saving) || incomplete} onClick={() => review('approve')}>Aprobar y aplicar</Button>
         </>
       )}
     >
       <p className="text-xs font-semibold text-ink-soft">
         {request.currentCustomerName} · {paymentLabel(request.currentPaymentMethod)} · {money(request.saleTotal)}
       </p>
+      {rejected && (
+        <p className="text-xs font-bold text-ink-soft">
+          Rechazada por {request.reviewedBy}{request.reviewNote ? `: ${request.reviewNote}` : ''}
+        </p>
+      )}
       <CorrectionValueField type={request.type} value={value} onChange={setValue} sale={sale}
         initialSearch={request.requestedCustomerName || ''} />
       <Field label="Nota (opcional)">

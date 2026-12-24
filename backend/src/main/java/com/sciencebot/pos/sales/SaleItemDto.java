@@ -36,8 +36,23 @@ public record SaleItemDto(
         @Schema(description = "ID del combo vendido (null si la línea no es un combo)", example = "4", nullable = true)
         Long comboId,
         @Schema(description = "Se vendió por peso: quantity y units son gramos y unitPrice es el precio por kilo", example = "false")
-        boolean soldByWeight
+        boolean soldByWeight,
+        @Schema(description = "Promoción de producto con que se vendió la línea (null = precio normal)", example = "9", nullable = true)
+        Long productPromotionId,
+        @Schema(description = "Nombre de la promoción con que se vendió la línea", example = "Preventa diciembre", nullable = true)
+        String promotionName,
+        @Schema(description = "Precio normal que reemplazó la promoción (unitPrice es el precio promocional)", example = "10000.00", nullable = true)
+        BigDecimal regularUnitPrice
 ) {
+    /** Línea sin promoción de producto (forma anterior a ellas). */
+    public SaleItemDto(Long id, Long productId, String productName, int quantity, BigDecimal unitPrice,
+                       BigDecimal subtotal, BigDecimal taxRate, BigDecimal taxAmount, SaleItemType itemType,
+                       Long serviceId, String unitMeasureCode, String unspscCode, Long presentationId, int units,
+                       Long comboId, boolean soldByWeight) {
+        this(id, productId, productName, quantity, unitPrice, subtotal, taxRate, taxAmount, itemType, serviceId,
+                unitMeasureCode, unspscCode, presentationId, units, comboId, soldByWeight, null, null, null);
+    }
+
     /** Línea anterior a la venta por peso. */
     public SaleItemDto(Long id, Long productId, String productName, int quantity, BigDecimal unitPrice,
                        BigDecimal subtotal, BigDecimal taxRate, BigDecimal taxAmount, SaleItemType itemType,

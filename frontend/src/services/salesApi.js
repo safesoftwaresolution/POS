@@ -75,6 +75,8 @@ export async function createSaleApi(saleCommand, idempotencyKey) {
         serviceId: item.serviceId ?? null,
         // A combo line carries only its id (the server reads its products, price and VAT); other lines stay as they were.
         ...(item.comboId != null && { comboId: item.comboId }),
+        // A product promotion travels as its id only: the server checks the days and takes the price from it.
+        ...(item.productPromotionId != null && { productPromotionId: item.productPromotionId }),
         quantity: item.quantity,
         unitPrice: item.unitPrice
       })),

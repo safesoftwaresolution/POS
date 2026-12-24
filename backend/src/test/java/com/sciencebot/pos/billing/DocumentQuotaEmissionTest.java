@@ -4,6 +4,7 @@ import com.sciencebot.pos.billing.dto.BillingEnvironment;
 import com.sciencebot.pos.billing.dto.DocumentQuotaDto;
 import com.sciencebot.pos.billing.dto.ElectronicInvoiceDto;
 import com.sciencebot.pos.billing.dto.ElectronicInvoiceStatus;
+import com.sciencebot.pos.billing.exception.BillingNotEnabledException;
 import com.sciencebot.pos.billing.internal.adapters.dto.InvoiceRequest;
 import com.sciencebot.pos.billing.internal.adapters.dto.InvoiceResult;
 import com.sciencebot.pos.billing.internal.adapters.mock.MockBillingAdapter;
@@ -156,6 +157,21 @@ class DocumentQuotaEmissionTest {
         assertEquals(3, documentQuota.status(storeId).usedDocuments());
     }
 
+    /**
+     * The race without threads: with no pool row, the invoice that creates it anchors the year at its own time, which
+     * can be later than the time of an invoice that started earlier and waited for the lock.
+     */
+    @Test
+    void anInvoiceThatStartedBeforeThePoolWasAnchoredStillCounts() {
+        planWith(true, 1);
+        LocalDateTime anchor = LocalDateTime.now().plusMinutes(1).withNano(0);
+        documentQuota.startQuotaYear(storeId, anchor);
+
+        assertEquals("VALIDATED", emit(newProductionInvoice()).status());
+        assertEquals("ERROR", emit(newProductionInvoice()).status());
+        assertEquals(1, documentQuota.status(storeId).usedDocuments());
+    }
+
     @Test
     void extraDocumentsLetAManualRetryEmitTheBlockedInvoice() {
         planWith(true, 1);
@@ -184,6 +200,46 @@ class DocumentQuotaEmissionTest {
 
         assertEquals("VALIDATED", emit(newProductionInvoice()).status());
         assertEquals(1, documentQuota.status(storeId).usedDocuments());
+    }
+
+    @Test
+    void anInvoiceThatNeverReachedTheProviderGivesItsDocumentBack() {
+        planWith(true, 1);
+        doThrow(new BillingNotEnabledException("Sin empresa en el proveedor")).when(provider).emitInvoice(any());
+        Long unsent = newProductionInvoice();
+        assertEquals("ERROR", emit(unsent).status());
+        assertNull(invoices.findBySaleId(unsent).orElseThrow().getQuotaCountedAt());
+        assertEquals(0, documentQuota.status(storeId).usedDocuments());
+
+        doCallRealMethod().when(provider).emitInvoice(any());
+        assertEquals("VALIDATED", emit(newProductionInvoice()).status());
+    }
+
+    @Test
+    void aDocumentTakenByAnAttemptThatReachedTheProviderIsKeptWhenTheRetryCannotBeSent() {
+        planWith(true, 1);
+        doReturn(InvoiceResult.error("Tiempo de espera agotado")).when(provider).emitInvoice(any());
+        Long sent = newProductionInvoice();
+        assertEquals("ERROR", emit(sent).status());
+
+        doThrow(new BillingNotEnabledException("La facturación no está activa")).when(provider).emitInvoice(any());
+        TenantContext.setStoreId(storeId);
+        assertEquals("ERROR", invoiceService.retryInvoice(sent).status());
+
+        assertEquals(1, documentQuota.status(storeId).usedDocuments());
+    }
+
+    @Test
+    void anUnsentInvoiceStampedAtTheAnchorAlsoGivesItsDocumentBack() {
+        planWith(true, 1);
+        quotas.saveAndFlush(BillingDocumentQuota.anchoredAt(storeId, LocalDateTime.now().plusMinutes(1).withNano(0)));
+        doThrow(new BillingNotEnabledException("Sin empresa en el proveedor")).when(provider).emitInvoice(any());
+        Long unsent = newProductionInvoice();
+
+        assertEquals("ERROR", emit(unsent).status());
+
+        assertNull(invoices.findBySaleId(unsent).orElseThrow().getQuotaCountedAt());
+        assertEquals(0, documentQuota.status(storeId).usedDocuments());
     }
 
     @Test

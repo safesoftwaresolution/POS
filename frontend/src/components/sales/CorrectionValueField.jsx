@@ -6,8 +6,9 @@ import { getCustomersApi } from '../../services/customersApi';
 import { getParameterValuesApi } from '../../services/parametersApi';
 import asList from '../../utils/asList';
 import { paymentLabel } from '../../utils/format';
+import CorrectionLinesField from './CorrectionLinesField';
 
-/** The new payment method or customer of a correction; voiding needs no value. */
+/** The new payment method, customer or lines of a correction; voiding needs no value. */
 export default function CorrectionValueField({ type, value, onChange, sale, initialSearch = '' }) {
   const [search, setSearch] = useState(initialSearch);
   const term = useDebouncedValue(search.trim(), 300);
@@ -32,6 +33,8 @@ export default function CorrectionValueField({ type, value, onChange, sale, init
       </Select>
     );
   }
+
+  if (type === 'ITEMS') return <CorrectionLinesField lines={value || []} onChange={onChange} />;
 
   if (type === 'CUSTOMER') {
     return (

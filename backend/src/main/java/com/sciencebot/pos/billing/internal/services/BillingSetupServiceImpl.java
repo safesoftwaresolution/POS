@@ -13,6 +13,7 @@ import com.sciencebot.pos.billing.dto.NumberingImportResultDto;
 import com.sciencebot.pos.billing.dto.NumberingRangeDto;
 import com.sciencebot.pos.billing.exception.BillingNotEnabledException;
 import com.sciencebot.pos.billing.exception.BillingProviderException;
+import com.sciencebot.pos.billing.exception.DianTestSetPendingException;
 import com.sciencebot.pos.billing.internal.adapters.ActiveBillingProvider;
 import com.sciencebot.pos.billing.internal.adapters.BillingOnboardingProvider;
 import com.sciencebot.pos.billing.internal.adapters.ElectronicInvoicingProvider;
@@ -236,14 +237,17 @@ public class BillingSetupServiceImpl implements BillingSetupService {
                     "Primero registra los datos fiscales de tu empresa: la habilitación ante la DIAN se hace con ella.");
         }
         Map<Key, String> errors = new EnumMap<>(Key.class);
+        boolean testSetPending = false;
         try {
             onboardingProvider.startDianEnablement(PRODUCTION, snapshot.companyId(), testSetId.trim());
+        } catch (DianTestSetPendingException ex) {
+            testSetPending = true;
         } catch (RuntimeException ex) {
             log.warn("No se pudo iniciar la habilitación DIAN del local {}: {}", storeId, ex.toString());
             errors.put(Key.DIAN_ENABLEMENT, describe(ex,
                     "No pudimos enviar el set de pruebas a la DIAN. Intenta de nuevo en unos minutos."));
         }
-        return evaluate(storeId, errors);
+        return evaluate(storeId, errors, testSetPending);
     }
 
     @Override
@@ -374,6 +378,11 @@ public class BillingSetupServiceImpl implements BillingSetupService {
      * de hacer y se muestra en su paso.
      */
     private BillingSetupDto evaluate(Long storeId, Map<Key, String> errors) {
+        return evaluate(storeId, errors, false);
+    }
+
+    /** {@code testSetPending}: the provider already holds a test set that the DIAN has not answered. */
+    private BillingSetupDto evaluate(Long storeId, Map<Key, String> errors, boolean testSetPending) {
         Snapshot snapshot = snapshot(storeId);
         boolean platformReady = onboardingProvider.isPlatformReady(PRODUCTION);
         Map<Key, String> problems = new EnumMap<>(Key.class);
@@ -398,6 +407,10 @@ public class BillingSetupServiceImpl implements BillingSetupService {
                 problems.put(Key.DIAN_ENABLEMENT, "No pudimos consultar tu habilitación ante la DIAN: "
                         + describe(ex, "intenta de nuevo en unos minutos."));
             }
+        }
+        if (testSetPending && enablement != null
+                && enablement.stage() == DianEnablementStatus.Stage.NOT_STARTED) {
+            enablement = DianEnablementStatus.of("PENDING");
         }
         if (enablement != null && enablement.stage() == DianEnablementStatus.Stage.OTHER) {
             problems.putIfAbsent(Key.DIAN_ENABLEMENT, "La DIAN respondió «" + enablement.rawValue()

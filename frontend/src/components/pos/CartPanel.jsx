@@ -2,8 +2,10 @@ import React from 'react';
 import { ShoppingCart, Trash2, Plus, Minus, Banknote, X } from 'lucide-react';
 import { cartKey, isCombo, isService } from '../../utils/cartItem';
 import { isGeneralCustomer } from '../../utils/credit';
+import { daysLeft, linePrice, offersFor } from '../../utils/productPromotions';
 import CustomerSearch from './CustomerSearch';
 import QuantityInput from './QuantityInput';
+import { isVoucher, voucherBlock, voucherNotice } from '../../utils/promotions';
 
 const money = (n) => n.toLocaleString('es-CO');
 
@@ -13,15 +15,21 @@ const money = (n) => n.toLocaleString('es-CO');
  * que se muestra arriba del ticket en mobile. `assistant` es la barra del asistente de caja (va sobre los totales) y
  * `confirmation`, cuando existe, ocupa el lugar del botón de cobro: la venta dictada se confirma aquí mismo.
  * `promotions` son las promociones encendidas del local: un botón por cada una encima del total a cobrar; tocar la
- * elegida otra vez la quita (`onPromotion` recibe su id).
+ * elegida otra vez la quita (`onPromotion` recibe su id). `productPromotions` son las promociones de precio fijo
+ * vigentes hoy: una línea de ese producto o presentación muestra un check para venderla al precio normal o con la
+ * promoción (`onLinePromotion(clave, promoción | null)`).
  */
 export default function CartPanel({
   cart, shortages = {}, customers, selectedCustomer, onSelectCustomer,
   subtotal, total, onNewCustomer, mobileOpen, scanner, assistant, confirmation, onCloseMobile, onClear, onQuantity, onCheckout,
   customerQuery = '', onCustomerQuery, heldTickets = [], onHold, onResume,
   promotions = [], selectedPromotionId = null, promotionDiscount = 0, onPromotion,
+  productPromotions = [], onLinePromotion,
 }) {
   const hasShortage = Object.keys(shortages).length > 0;
+  const voucherContext = { hasLinePromotion: cart.some((line) => line.promotion) };
+  const notice = voucherNotice(promotions, subtotal, voucherContext);
+  const selectedVoucher = isVoucher(promotions.find((p) => p.id === selectedPromotionId));
   return (
     <div className={
       mobileOpen
@@ -131,7 +139,35 @@ export default function CartPanel({
                     {isService(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Servicio</span>}
                     {isCombo(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Combo</span>}
                   </h4>
-                  <p className="text-[10px] text-ink-soft font-mono">${money(item.price)} c/u</p>
+                  <p className="text-[10px] text-ink-soft font-mono">${money(linePrice(item))} c/u</p>
+                  {offersFor(productPromotions, item).length > 0 && onLinePromotion && (
+                    <fieldset className="pt-1 space-y-0.5">
+                      <legend className="sr-only">Precio de {item.name}</legend>
+                      <label className="flex items-center gap-1.5 text-[11px] font-bold text-ink-soft cursor-pointer">
+                        <input
+                          type="radio"
+                          name={`price-${cartKey(item)}`}
+                          checked={!item.promotion}
+                          onChange={() => onLinePromotion(cartKey(item), null)}
+                        />
+                        Precio normal ${money(item.price)}
+                      </label>
+                      {offersFor(productPromotions, item).map((offer) => (
+                        <label key={offer.id} className="flex items-center gap-1.5 text-[11px] font-extrabold text-brand cursor-pointer">
+                          <input
+                            type="radio"
+                            name={`price-${cartKey(item)}`}
+                            checked={item.promotion?.id === offer.id}
+                            onChange={() => onLinePromotion(cartKey(item), offer)}
+                          />
+                          {offer.name} ${money(Number(offer.promoPrice))}
+                          <span className="font-semibold text-ink-muted">
+                            · {daysLeft(offer)} {daysLeft(offer) === 1 ? 'día' : 'días'}
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
                   {item.previousPrice !== undefined && (
                     <p className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400">
                       Cambió de precio: antes ${money(item.previousPrice)}
@@ -162,7 +198,7 @@ export default function CartPanel({
                   </div>
 
                   <span className="text-xs font-black text-ink tabular-nums min-w-[70px] text-right">
-                    ${money(item.price * item.quantity)}
+                    ${money(linePrice(item) * item.quantity)}
                   </span>
                 </div>
               </div>
@@ -186,7 +222,8 @@ export default function CartPanel({
                   {promotions.map((p) => {
                     const selected = p.id === selectedPromotionId;
                     // A promotion that would take the whole ticket is not offered (the server refuses it too).
-                    const fits = Number(p.amount) < subtotal;
+                    const fits = Number(p.amount) < subtotal
+                      && !(isVoucher(p) && voucherBlock(p, subtotal, voucherContext));
                     return (
                       <button
                         key={p.id}
@@ -209,9 +246,14 @@ export default function CartPanel({
                 </div>
               </div>
             )}
+            {notice && (
+              <p role="status" className={`rounded-xl px-3 py-2 text-xs font-extrabold ${notice.ok ? 'bg-brand/10 text-brand' : 'border border-line text-ink-muted'}`}>
+                {selectedVoucher ? 'Bono aplicado' : notice.message}
+              </p>
+            )}
             {promotionDiscount > 0 && (
               <div className="flex justify-between text-brand">
-                <span>Promoción:</span>
+                <span>{selectedVoucher ? 'Bono:' : 'Promoción:'}</span>
                 <span className="font-bold tabular-nums">−${money(promotionDiscount)} COP</span>
               </div>
             )}

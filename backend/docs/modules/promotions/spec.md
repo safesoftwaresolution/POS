@@ -90,3 +90,14 @@ Un **precio fijo** ligado a un producto o a **una** de sus presentaciones (sin p
 
 ## Fuera de alcance (por ahora)
 - Promociones en porcentaje o con tope de usos; elegir precios distintos del mismo producto dentro de una misma línea del ticket; el asistente de voz vende siempre al precio normal.
+
+## Bonos (V83)
+
+Un **bono** es una promoción del local con **compra mínima** (`minPurchase`, mayor que su valor). Opcionalmente tiene último día (`validUntil`, inclusive) y días en que no se recibe (`blockedDates`, máximo 30). Se crea en la misma pestaña de Promociones y, como toda promoción, solo existe en la sede que lo creó.
+
+- El POS avisa en el ticket, antes de cobrar, si aplica bono o por qué no. El cajero lo marca solo si el cliente lo entrega.
+- El servidor valida compra mínima (sobre el total sin descuento), vigencia y días bloqueados (hora de `America/Bogota`).
+- Uno por venta; no se suma a descuento manual ni a promociones de producto. Los combos son productos de precio fijo y sí lo admiten.
+- La venta guarda `voucher_name` y `voucher_min_purchase`; el tiquete imprime ""VENTA CON BONO APLICADO"".
+- Una corrección de líneas no puede dejar la venta por debajo de la compra mínima.
+- Los bonos físicos no tienen código: el sistema no detecta la reutilización; hay que recoger el bono.

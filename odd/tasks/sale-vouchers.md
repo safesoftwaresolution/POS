@@ -14,9 +14,9 @@ Branch: `feat/sale-vouchers` (from `main` at 1932ab13). Delivery: ask-on-risk. R
 ## Tasks
 | ID | Spec | Route | Status | Commit / evidence |
 |---|---|---|---|---|
-| T1 | S2,S3,S4,S5 | inline: V83, voucher rules, sale record, corrections guard | pending | |
-| T2 | S1,S2,S3 | inline: POS notice and buttons, ticket, configuration form | pending | |
-| T3 | all | inline: docs and full suites | pending | |
+| T1 | S2,S3,S4,S5 | inline: V83, voucher rules, sale record, corrections guard | done | 5e88f706. RED: voucher test did not compile. GREEN: VoucherSalesIntegrationTest 9 |
+| T2 | S1,S2,S3 | inline: POS notice and buttons, ticket, configuration form | done | 3092c235. RED 7/7, GREEN npm test 667, lint and build clean |
+| T3 | all | inline: docs and full suites | done | backend 2131 tests, 0 failures, 2 skipped; browser: sale FACT-000001 45000 with voucher on a scratch H2 database. Printed ticket not seen (print dialog). Risk: item 1 (V83), item 3 (sale path) |
 
 ## Log
 - L1: "Sí, constrúyelo así" (approves: notice at checkout, cashier applies, server validates, min purchase 10x, one per sale, not stackable, until 2027-01-15 except 2026-12-24 and 31, Puerto Gaitán only).

@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -22,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** /api/v1/reports/tracked-products: only the administrator (money data, like /reports/sales). */
+/** /api/v1/reports/tracked-products: only the administrator (money data, like /reports/sales); sellers only get today. */
 @SpringBootTest
 class ReportTrackedProductsControllerTest {
 
@@ -75,6 +76,24 @@ class ReportTrackedProductsControllerTest {
     @WithMockUser(roles = "SELLER")
     void seller_isForbidden() throws Exception {
         mockMvc.perform(get(URL)).andExpect(status().isForbidden());
+        verify(reportService, never()).getTrackedProductsRevenue(any(), any());
+    }
+
+    @Test
+    @WithMockUser(roles = "SELLER")
+    void seller_getsOnlyTodayEvenWhenAskingForAnotherRange() throws Exception {
+        LocalDate today = LocalDate.now();
+
+        mockMvc.perform(get(URL + "/today").param("dateFrom", "2020-01-01T00:00:00").param("dateTo", "2020-12-31T23:59:59"))
+                .andExpect(status().isOk());
+
+        verify(reportService).getTrackedProductsRevenue(today.atStartOfDay(), today.atTime(23, 59, 59));
+    }
+
+    @Test
+    @WithMockUser(roles = "SUPERVISOR")
+    void supervisor_cannotUseTheSellerReceipt() throws Exception {
+        mockMvc.perform(get(URL + "/today")).andExpect(status().isForbidden());
         verify(reportService, never()).getTrackedProductsRevenue(any(), any());
     }
 }

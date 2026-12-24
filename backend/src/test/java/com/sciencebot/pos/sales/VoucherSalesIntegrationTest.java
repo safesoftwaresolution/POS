@@ -86,7 +86,7 @@ class VoucherSalesIntegrationTest {
 
     private Long voucher(LocalDate validUntil, List<LocalDate> blockedDates) {
         return promotionFacade.create(new SavePromotionCommand("Bono 5.000", new BigDecimal("5000"),
-                new BigDecimal("50000"), validUntil, blockedDates)).id();
+                new BigDecimal("50000"), null, validUntil, blockedDates)).id();
     }
 
     private CreateSaleCommand ticket(int rockets, BigDecimal manualDiscount, Long promotion) {
@@ -140,6 +140,34 @@ class VoucherSalesIntegrationTest {
     }
 
     @Test
+    void itIsNotReceivedBeforeItsFirstDay() {
+        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        Long id = promotionFacade.create(new SavePromotionCommand("Bono 5.000", new BigDecimal("5000"),
+                new BigDecimal("50000"), tomorrow, null, null)).id();
+
+        assertEquals("El bono Bono 5.000 se recibe desde el " + tomorrow, refusal(ticket(5, null, id)));
+    }
+
+    @Test
+    void itIsReceivedFromItsFirstDayOn() {
+        LocalDate today = LocalDate.now();
+        Long id = promotionFacade.create(new SavePromotionCommand("Bono 5.000", new BigDecimal("5000"),
+                new BigDecimal("50000"), today, today, null)).id();
+
+        assertEquals("Bono 5.000", saleFacade.registerSale(ticket(5, null, id)).voucherName());
+    }
+
+    @Test
+    void theFirstDayNeedsAMinimumAndCannotFollowTheLast() {
+        LocalDate today = LocalDate.now();
+
+        assertThrows(IllegalArgumentException.class, () -> promotionFacade.create(new SavePromotionCommand(
+                "Sin mínimo", new BigDecimal("5000"), null, today, null, null)));
+        assertThrows(IllegalArgumentException.class, () -> promotionFacade.create(new SavePromotionCommand(
+                "Al revés", new BigDecimal("5000"), new BigDecimal("50000"), today.plusDays(1), today, null)));
+    }
+
+    @Test
     void itDoesNotAddUpWithADiscount() {
         assertEquals("El bono no se combina con descuentos ni promociones",
                 refusal(ticket(5, new BigDecimal("100"), voucher(null, null))));
@@ -163,9 +191,13 @@ class VoucherSalesIntegrationTest {
     void theTermsAreSavedWithThePromotion() {
         LocalDate until = LocalDate.of(2027, 1, 15);
         List<LocalDate> blocked = List.of(LocalDate.of(2026, 12, 24), LocalDate.of(2026, 12, 31));
-        voucher(until, blocked);
+        LocalDate from = LocalDate.of(2026, 12, 20);
+        promotionFacade.create(new SavePromotionCommand("Bono 5.000", new BigDecimal("5000"),
+                new BigDecimal("50000"), from, until, blocked));
 
         PromotionDto saved = promotionFacade.list().promotions().get(0);
+
+        assertEquals(from, saved.validFrom());
 
         assertEquals(0, new BigDecimal("50000").compareTo(saved.minPurchase()));
         assertEquals(until, saved.validUntil());
@@ -175,8 +207,8 @@ class VoucherSalesIntegrationTest {
     @Test
     void daysAndExpiryNeedAMinimumPurchaseAboveTheValue() {
         assertThrows(IllegalArgumentException.class, () -> promotionFacade.create(new SavePromotionCommand(
-                "Sin mínimo", new BigDecimal("5000"), null, LocalDate.now(), null)));
+                "Sin mínimo", new BigDecimal("5000"), null, null, LocalDate.now(), null)));
         assertThrows(IllegalArgumentException.class, () -> promotionFacade.create(new SavePromotionCommand(
-                "Mínimo bajo", new BigDecimal("5000"), new BigDecimal("5000"), null, null)));
+                "Mínimo bajo", new BigDecimal("5000"), new BigDecimal("5000"), null, null, null)));
     }
 }

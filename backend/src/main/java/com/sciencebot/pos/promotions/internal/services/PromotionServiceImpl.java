@@ -119,6 +119,9 @@ public class PromotionServiceImpl implements PromotionFacade {
         // The server runs on the store's clock (user.timezone=America/Bogota).
         LocalDate today = LocalDate.now();
         String voucher = "El bono " + promotion.getName();
+        if (promotion.getValidFrom() != null && today.isBefore(promotion.getValidFrom())) {
+            throw new IllegalArgumentException(voucher + " se recibe desde el " + promotion.getValidFrom());
+        }
         if (promotion.getValidUntil() != null && today.isAfter(promotion.getValidUntil())) {
             throw new IllegalArgumentException(voucher + " venció el " + promotion.getValidUntil());
         }
@@ -193,17 +196,22 @@ public class PromotionServiceImpl implements PromotionFacade {
                 : command.blockedDates().stream().filter(java.util.Objects::nonNull).distinct().sorted().toList();
         BigDecimal minimum = command.minPurchase();
         if (minimum == null) {
-            if (command.validUntil() != null || !blocked.isEmpty()) {
+            if (command.validFrom() != null || command.validUntil() != null || !blocked.isEmpty()) {
                 throw new IllegalArgumentException("La vigencia y los días sin bono necesitan una compra mínima");
             }
         } else if (minimum.compareTo(promotion.getAmount()) <= 0 || minimum.compareTo(MAX_AMOUNT) > 0
                 || minimum.stripTrailingZeros().scale() > 2) {
             throw new IllegalArgumentException("La compra mínima debe ser mayor que el valor del bono, con máximo dos decimales");
         }
+        if (command.validFrom() != null && command.validUntil() != null
+                && command.validFrom().isAfter(command.validUntil())) {
+            throw new IllegalArgumentException("La fecha inicial del bono no puede ser posterior a la final");
+        }
         if (blocked.size() > MAX_BLOCKED_DATES) {
             throw new IllegalArgumentException("Un bono admite máximo " + MAX_BLOCKED_DATES + " días bloqueados");
         }
         promotion.setMinPurchase(minimum == null ? null : minimum.setScale(2));
+        promotion.setValidFrom(command.validFrom());
         promotion.setValidUntil(command.validUntil());
         promotion.setBlockedDates(blocked.isEmpty() ? null
                 : blocked.stream().map(LocalDate::toString).collect(Collectors.joining(",")));

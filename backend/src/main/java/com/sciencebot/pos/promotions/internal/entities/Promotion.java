@@ -34,6 +34,9 @@ public class Promotion {
     @Column(name = "min_purchase", precision = 12, scale = 2)
     private BigDecimal minPurchase;
 
+    @Column(name = "valid_from")
+    private LocalDate validFrom;
+
     @Column(name = "valid_until")
     private LocalDate validUntil;
 

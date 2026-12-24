@@ -16,6 +16,8 @@ public record SavePromotionCommand(
         BigDecimal amount,
         @Schema(description = "Compra mínima: con ella la promoción es un bono (mayor que su valor)", example = "50000")
         BigDecimal minPurchase,
+        @Schema(description = "Solo bonos: primer día en que se recibe", example = "2026-12-24")
+        LocalDate validFrom,
         @Schema(description = "Solo bonos: último día en que se recibe", example = "2027-01-15")
         LocalDate validUntil,
         @Schema(description = "Solo bonos: días en que no se recibe", example = "[\"2026-12-24\"]")
@@ -23,6 +25,6 @@ public record SavePromotionCommand(
 ) {
     /** A plain promotion. */
     public SavePromotionCommand(String name, BigDecimal amount) {
-        this(name, amount, null, null, null);
+        this(name, amount, null, null, null, null);
     }
 }

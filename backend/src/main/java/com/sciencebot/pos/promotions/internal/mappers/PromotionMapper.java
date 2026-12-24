@@ -9,6 +9,6 @@ public class PromotionMapper {
 
     public PromotionDto toDto(Promotion promotion) {
         return new PromotionDto(promotion.getId(), promotion.getName(), promotion.getAmount(),
-                promotion.getMinPurchase(), promotion.getValidUntil(), promotion.blockedDateList());
+                promotion.getMinPurchase(), promotion.getValidFrom(), promotion.getValidUntil(), promotion.blockedDateList());
     }
 }

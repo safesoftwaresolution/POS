@@ -1,5 +1,9 @@
 package com.sciencebot.pos.sales.internal.services;
 
+import com.sciencebot.pos.combos.ComboFacade;
+import com.sciencebot.pos.promotions.PromotionFacade;
+import com.sciencebot.pos.services.ServiceFacade;
+import com.sciencebot.pos.products.WeightPricing;
 import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.audit.AuditAction;
 import com.sciencebot.pos.audit.AuditFacade;
@@ -57,6 +61,10 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
     private final List<SaleCorrectionGuard> guards;
     private final SettingsFacade settingsFacade;
     private final ProductFacade productFacade;
+    private final SaleLineBuilder saleLines;
+    private final ServiceFacade serviceFacade;
+    private final ComboFacade comboFacade;
+    private final PromotionFacade promotionFacade;
 
     public SaleCorrectionServiceImpl(SaleRepository saleRepository, SaleReturnRepository saleReturnRepository,
                                      SaleCorrectionRequestRepository requests, SaleCorrectionMapper mapper,
@@ -64,7 +72,13 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
                                      @Lazy InventoryFacade inventoryFacade, @Lazy CashRegisterFacade cashRegisterFacade,
                                      @Lazy UserFacade userFacade, @Lazy AuditFacade auditFacade,
                                      List<SaleCorrectionGuard> guards, @Lazy SettingsFacade settingsFacade,
-                                     @Lazy ProductFacade productFacade) {
+                                     @Lazy ProductFacade productFacade, SaleLineBuilder saleLines,
+                                     @Lazy ServiceFacade serviceFacade, @Lazy ComboFacade comboFacade,
+                                     @Lazy PromotionFacade promotionFacade) {
+        this.saleLines = saleLines;
+        this.serviceFacade = serviceFacade;
+        this.comboFacade = comboFacade;
+        this.promotionFacade = promotionFacade;
         this.productFacade = productFacade;
         this.saleRepository = saleRepository;
         this.saleReturnRepository = saleReturnRepository;
@@ -104,6 +118,8 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
             request.setRequestedPaymentMethod(requireNewMethod(sale, command.paymentMethod()));
         } else if (command.type() == SaleCorrectionType.CUSTOMER) {
             request.setRequestedCustomerId(requireNewCustomer(sale, command.customerId()).id());
+        } else if (command.type() == SaleCorrectionType.ITEMS) {
+            request.setRequestedItems(mapper.writeLines(describe(sale, requireNewLines(sale, command.items()))));
         }
         request.setReason(command.reason().trim());
         request.setRequestedBy(actor.userId());
@@ -128,7 +144,19 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
         SaleCorrectionRequest request = requireRequest(id, storeId);
         // The sale's row lock serialises two reviews of the same request and a return arriving at the same time.
         Sale sale = lockSale(request.getSaleId(), storeId);
-        requirePending(id, storeId);
+        // A rejected request may be reviewed again, as long as nobody is waiting on another one for the sale.
+        SaleCorrectionStatus previous = requests.findStatus(id, storeId);
+        if (previous == SaleCorrectionStatus.APPROVED) {
+            throw new IllegalArgumentException("La solicitud ya fue aprobada");
+        }
+        if (previous == SaleCorrectionStatus.REJECTED) {
+            if (requests.existsByStoreIdAndPendingSaleId(storeId, sale.getId())) {
+                throw new IllegalArgumentException("Esta venta tiene otra solicitud pendiente: revisa primero esa");
+            }
+            auditFacade.record(AUDIT_ENTITY, sale.getId(), AuditAction.UPDATE, actor.userId(), actor.username(),
+                    Map.of("correction", new FieldChange(request.getReviewNote() == null ? "REJECTED"
+                            : "REJECTED: " + request.getReviewNote(), "APPROVED")));
+        }
         assertCorrectable(sale);
 
         switch (request.getType()) {
@@ -144,6 +172,14 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
                 CustomerDto customer = requireNewCustomer(sale, customerId);
                 request.setRequestedCustomerId(customer.id());
                 changeCustomer(sale, customer, actor);
+            }
+            case ITEMS -> {
+                List<CreateSaleItemCommand> lines = command.items() != null && !command.items().isEmpty()
+                        ? command.items()
+                        : mapper.readLines(request.getRequestedItems()).stream().map(SaleCorrectionServiceImpl::toCommand).toList();
+                requireNewLines(sale, lines);
+                request.setRequestedItems(mapper.writeLines(describe(sale, lines)));
+                changeItems(sale, lines, actor);
             }
         }
         // Last, because it locks the cash session: a sale also locks its products first and the session after, so
@@ -220,6 +256,225 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
         sale.setCustomerId(customer.id());
         auditFacade.record(AUDIT_ENTITY, sale.getId(), AuditAction.UPDATE, actor.userId(), actor.username(),
                 Map.of("customerId", new FieldChange(previous, customer.id())));
+    }
+
+    /** What makes two lines the same thing sold at the same price. */
+    private record LineKey(Long productId, Long presentationId, Long serviceId, Long comboId, Long productPromotionId) {
+        static LineKey of(SaleItem i) {
+            return new LineKey(i.getProductId(), i.getPresentationId(), i.getServiceId(), i.getComboId(),
+                    i.getProductPromotionId());
+        }
+
+        static LineKey of(CreateSaleItemCommand c) {
+            return new LineKey(c.productId(), c.presentationId(), c.serviceId(), c.comboId(), c.productPromotionId());
+        }
+    }
+
+    private List<CreateSaleItemCommand> requireNewLines(Sale sale, List<CreateSaleItemCommand> lines) {
+        if (MIXED.equals(sale.getPaymentMethod())) {
+            throw new IllegalArgumentException("No se pueden cambiar los productos de una venta con pago mixto: "
+                    + "anúlala y regístrala de nuevo");
+        }
+        if (lines == null || lines.isEmpty()) {
+            throw new IllegalArgumentException("Deja al menos un producto; para quitar todo, elimina la venta");
+        }
+        for (CreateSaleItemCommand line : lines) {
+            long targets = java.util.stream.Stream.of(line.productId(), line.serviceId(), line.comboId())
+                    .filter(Objects::nonNull).count();
+            if (targets != 1 || line.quantity() <= 0) {
+                throw new IllegalArgumentException("Cada línea necesita un producto, servicio o combo y una cantidad");
+            }
+        }
+        if (lines.stream().map(LineKey::of).distinct().count() != lines.size()) {
+            throw new IllegalArgumentException("Hay líneas repetidas: súmalas en una sola");
+        }
+        Map<LineKey, Integer> sold = sale.getItems().stream().collect(java.util.stream.Collectors.toMap(
+                LineKey::of, SaleItem::getQuantity, Integer::sum));
+        if (sold.equals(lines.stream().collect(java.util.stream.Collectors.toMap(
+                LineKey::of, CreateSaleItemCommand::quantity)))) {
+            throw new IllegalArgumentException("La venta ya tiene esos productos");
+        }
+        return lines;
+    }
+
+    /** The requested lines with the name and price the reviewer will see: the sold ones keep theirs. */
+    private List<SaleCorrectionLineDto> describe(Sale sale, List<CreateSaleItemCommand> lines) {
+        Map<LineKey, SaleItem> sold = sale.getItems().stream()
+                .collect(java.util.stream.Collectors.toMap(LineKey::of, i -> i, (a, b) -> a));
+        return lines.stream().map(line -> {
+            SaleItem kept = sold.get(LineKey.of(line));
+            if (kept != null) {
+                SaleCorrectionLineDto dto = mapper.toLine(kept);
+                return new SaleCorrectionLineDto(dto.productId(), dto.presentationId(), dto.serviceId(), dto.comboId(),
+                        dto.productPromotionId(), dto.name(), line.quantity(), dto.unitPrice(), dto.soldByWeight());
+            }
+            return describeNew(line);
+        }).toList();
+    }
+
+    private SaleCorrectionLineDto describeNew(CreateSaleItemCommand line) {
+        String name;
+        BigDecimal price;
+        boolean soldByWeight = false;
+        if (line.serviceId() != null) {
+            var service = serviceFacade.getById(line.serviceId())
+                    .orElseThrow(() -> new EntityNotFoundException("Servicio no encontrado con ID: " + line.serviceId()));
+            name = service.name();
+            price = service.price();
+        } else if (line.comboId() != null) {
+            var combo = comboFacade.getById(line.comboId())
+                    .orElseThrow(() -> new EntityNotFoundException("Combo no encontrado con ID: " + line.comboId()));
+            name = combo.name();
+            price = combo.salePrice();
+        } else {
+            var product = productFacade.getById(line.productId())
+                    .orElseThrow(() -> new EntityNotFoundException("Producto no encontrado con ID: " + line.productId()));
+            name = product.name();
+            price = product.salePrice();
+            soldByWeight = product.soldByWeight();
+            if (line.presentationId() != null) {
+                var presentation = productFacade.findActivePresentation(line.productId(), line.presentationId())
+                        .orElseThrow(() -> new IllegalArgumentException("La presentación no existe o está inactiva"));
+                name = name + " — " + presentation.name();
+                price = presentation.salePrice();
+            }
+            if (line.productPromotionId() != null) {
+                price = promotionFacade.priceForSale(line.productPromotionId(), line.productId(), line.presentationId())
+                        .price();
+            }
+        }
+        return new SaleCorrectionLineDto(line.productId(), line.presentationId(), line.serviceId(), line.comboId(),
+                line.productPromotionId(), name, line.quantity(), price, soldByWeight);
+    }
+
+    private static CreateSaleItemCommand toCommand(SaleCorrectionLineDto l) {
+        return new CreateSaleItemCommand(l.productId(), l.serviceId(), l.quantity(), l.presentationId(), l.comboId(),
+                l.productPromotionId());
+    }
+
+    /**
+     * Leaves the sale with the requested lines. Lines already sold keep their price, added ones take today's, the
+     * ticket discount is spread again and only the difference in units moves stock.
+     */
+    private void changeItems(Sale sale, List<CreateSaleItemCommand> lines, Actor actor) {
+        List<Long> productIds = new java.util.ArrayList<>();
+        sale.getItems().forEach(item -> {
+            productIds.add(item.getProductId());
+            item.getComponents().forEach(c -> productIds.add(c.getProductId()));
+        });
+        lines.forEach(line -> {
+            productIds.add(line.productId());
+            if (line.comboId() != null) {
+                comboFacade.getById(line.comboId())
+                        .ifPresent(combo -> combo.components().forEach(c -> productIds.add(c.productId())));
+            }
+        });
+        productFacade.lockStock(productIds.stream().filter(Objects::nonNull).toList());
+
+        LocalDate due = null;
+        if (CREDIT.equals(sale.getPaymentMethod())) {
+            due = creditFacade.findChargeDueDate(sale.getStoreId(), sale.getId()).orElse(null);
+            // Before the total changes: what comes off the debt is what was charged.
+            reverseCharge(sale);
+        }
+        String before = summary(sale);
+        BigDecimal previousTotal = sale.getTotalAmount();
+
+        Map<LineKey, SaleItem> wanted = new java.util.HashMap<>();
+        Map<LineKey, CreateSaleItemCommand> requested = lines.stream()
+                .collect(java.util.stream.Collectors.toMap(LineKey::of, l -> l));
+        Map<Long, Integer> toSell = new java.util.TreeMap<>();
+        // Everything that goes back to stock first, so what the new lines need is there.
+        for (SaleItem item : List.copyOf(sale.getItems())) {
+            CreateSaleItemCommand line = requested.get(LineKey.of(item));
+            boolean keep = line != null && !wanted.containsKey(LineKey.of(item));
+            int quantity = keep ? line.quantity() : 0;
+            if (keep && item.isSoldByWeight()) {
+                WeightPricing.requireValidWeight(quantity);
+            }
+            if (item.getItemType() == SaleItemType.PRODUCT) {
+                int units = rescale(item.getUnits(), item.getQuantity(), quantity);
+                move(item.getProductId(), units - item.getUnits(), sale, toSell);
+                item.setUnits(units);
+            }
+            for (var component : item.getComponents()) {
+                int units = rescale(component.getUnits(), item.getQuantity(), quantity);
+                move(component.getProductId(), units - component.getUnits(), sale, toSell);
+                component.setUnits(units);
+            }
+            if (keep) {
+                if (item.getItemType() == SaleItemType.COMBO) {
+                    item.setUnits(quantity);
+                }
+                item.setQuantity(quantity);
+                wanted.put(LineKey.of(item), item);
+            } else {
+                sale.getItems().remove(item);
+            }
+        }
+        toSell.forEach((productId, units) -> inventoryFacade.registerMovement(productId, "VENTA", units,
+                "Corrección de venta Factura: " + sale.getInvoiceNumber()));
+        for (CreateSaleItemCommand line : lines) {
+            if (!wanted.containsKey(LineKey.of(line))) {
+                SaleItem added = saleLines.build(line, sale.getInvoiceNumber(), false);
+                added.setSale(sale);
+                sale.getItems().add(added);
+            }
+        }
+
+        reprice(sale);
+        sale.setCashReceived(CREDIT.equals(sale.getPaymentMethod()) ? BigDecimal.ZERO : sale.getTotalAmount());
+        sale.setCashChange(BigDecimal.ZERO);
+        if (CREDIT.equals(sale.getPaymentMethod())) {
+            chargeAsSeller(sale, sale.getCustomerId(), due);
+        }
+        auditFacade.record(AUDIT_ENTITY, sale.getId(), AuditAction.UPDATE, actor.userId(), actor.username(),
+                Map.of("items", new FieldChange(before, summary(sale)),
+                        "totalAmount", new FieldChange(previousTotal, sale.getTotalAmount())));
+    }
+
+    private static int rescale(int units, int quantity, int newQuantity) {
+        try {
+            return Math.toIntExact((long) units / quantity * newQuantity);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("La cantidad es demasiado grande");
+        }
+    }
+
+    /** Puts back now; what has to leave is collected and sold after everything else is back. */
+    private void move(Long productId, int delta, Sale sale, Map<Long, Integer> toSell) {
+        if (delta < 0) {
+            inventoryFacade.registerMovement(productId, "DEVOLUCION_VENTA", -delta,
+                    "Corrección de venta Factura: " + sale.getInvoiceNumber());
+        } else if (delta > 0) {
+            toSell.merge(productId, delta, Integer::sum);
+        }
+    }
+
+    private static void reprice(Sale sale) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (SaleItem item : sale.getItems()) {
+            BigDecimal gross = WeightPricing.amount(item.getUnitPrice(), item.getQuantity(), item.isSoldByWeight());
+            item.setDiscountAmount(BigDecimal.ZERO);
+            item.setSubtotal(gross);
+            item.setTaxAmount(SaleLineBuilder.taxIncluded(gross, item.getTaxRate()));
+            total = total.add(gross);
+        }
+        BigDecimal discount = sale.getDiscountAmount();
+        if (discount.signum() > 0) {
+            if (discount.compareTo(total) >= 0) {
+                throw new IllegalArgumentException("El descuento de la venta (" + discount.stripTrailingZeros().toPlainString()
+                        + ") es mayor que el nuevo total: elimina la venta y regístrala de nuevo");
+            }
+            SaleServiceImpl.spreadDiscount(sale.getItems(), total, discount);
+            total = total.subtract(discount);
+        }
+        sale.setTotalAmount(total);
+    }
+
+    private static String summary(Sale sale) {
+        return sale.getItems().stream().map(i -> i.getQuantity() + " x " + i.getItemName())
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
     private void chargeAsSeller(Sale sale, Long customerId, LocalDate due) {

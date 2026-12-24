@@ -38,6 +38,10 @@ public class SaleCorrectionRequest {
     @Column(name = "requested_customer_id")
     private Long requestedCustomerId;
 
+    /** JSON list of {@code SaleCorrectionLineDto}: the lines asked for (type ITEMS). */
+    @Column(name = "requested_items", length = 8000)
+    private String requestedItems;
+
     @Column(name = "reason", nullable = false, length = 500)
     private String reason;
 

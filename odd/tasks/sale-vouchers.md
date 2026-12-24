@@ -20,3 +20,4 @@ Branch: `feat/sale-vouchers` (from `main` at 1932ab13). Delivery: ask-on-risk. R
 
 ## Log
 - L1: "Sí, constrúyelo así" (approves: notice at checkout, cashier applies, server validates, min purchase 10x, one per sale, not stackable, until 2027-01-15 except 2026-12-24 and 31, Puerto Gaitán only).
+- 2026-12-24: the user asked for a date range ("que se p ueda poner fechas comprendidas"): added `validFrom` (V84). Dec 24 is only blocked if listed in the blocked days.

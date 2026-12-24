@@ -91,7 +91,7 @@ Un **precio fijo** ligado a un producto o a **una** de sus presentaciones (sin p
 ## Fuera de alcance (por ahora)
 - Promociones en porcentaje o con tope de usos; elegir precios distintos del mismo producto dentro de una misma línea del ticket; el asistente de voz vende siempre al precio normal.
 
-## Bonos (V83)
+## Bonos (V83, V84)
 
 Un **bono** es una promoción del local con **compra mínima** (`minPurchase`, mayor que su valor). Opcionalmente tiene último día (`validUntil`, inclusive) y días en que no se recibe (`blockedDates`, máximo 30). Se crea en la misma pestaña de Promociones y, como toda promoción, solo existe en la sede que lo creó.
 
@@ -101,3 +101,5 @@ Un **bono** es una promoción del local con **compra mínima** (`minPurchase`, m
 - La venta guarda `voucher_name` y `voucher_min_purchase`; el tiquete imprime ""VENTA CON BONO APLICADO"".
 - Una corrección de líneas no puede dejar la venta por debajo de la compra mínima.
 - Los bonos físicos no tienen código: el sistema no detecta la reutilización; hay que recoger el bono.
+
+Desde V84 un bono también puede tener `validFrom` (primer día en que se recibe, inclusive). Requiere compra mínima y no puede ser posterior a `validUntil`. Ambas fechas se configuran en Productos → Promociones.

@@ -369,6 +369,9 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
                         .ifPresent(combo -> combo.components().forEach(c -> productIds.add(c.productId())));
             }
         });
+        if (sale.getVoucherName() != null && lines.stream().anyMatch(l -> l.productPromotionId() != null)) {
+            throw new IllegalArgumentException("El bono no se combina con descuentos ni promociones");
+        }
         productFacade.lockStock(productIds.stream().filter(Objects::nonNull).toList());
 
         LocalDate due = null;
@@ -459,6 +462,9 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
             item.setSubtotal(gross);
             item.setTaxAmount(SaleLineBuilder.taxIncluded(gross, item.getTaxRate()));
             total = total.add(gross);
+        }
+        if (sale.getVoucherMinPurchase() != null && total.compareTo(sale.getVoucherMinPurchase()) < 0) {
+            throw new IllegalArgumentException("El nuevo total no alcanza la compra mínima del bono: elimina la venta y regístrala de nuevo");
         }
         BigDecimal discount = sale.getDiscountAmount();
         if (discount.signum() > 0) {

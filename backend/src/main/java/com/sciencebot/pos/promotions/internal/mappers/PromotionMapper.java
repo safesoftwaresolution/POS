@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 public class PromotionMapper {
 
     public PromotionDto toDto(Promotion promotion) {
-        return new PromotionDto(promotion.getId(), promotion.getName(), promotion.getAmount());
+        return new PromotionDto(promotion.getId(), promotion.getName(), promotion.getAmount(),
+                promotion.getMinPurchase(), promotion.getValidUntil(), promotion.blockedDateList());
     }
 }

@@ -34,6 +34,13 @@ public interface PromotionFacade {
      */
     BigDecimal amountForSale(Long id);
 
+    /**
+     * The voucher terms a sale of {@code gross} pesos records when the promotion is a voucher; empty for a plain one.
+     *
+     * @throws IllegalArgumentException when the voucher does not apply to that purchase today
+     */
+    java.util.Optional<VoucherDto> voucherForSale(Long id, BigDecimal gross);
+
     /** Every product promotion of the store (fixed price for a product or a presentation), valid or not. */
     List<ProductPromotionDto> listProductPromotions();
 

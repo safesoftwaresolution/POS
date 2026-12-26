@@ -163,10 +163,13 @@ export default function CartPanel({
                             checked={item.promotion?.id === offer.id}
                             onChange={() => onLinePromotion(cartKey(item), offer)}
                           />
-                          {offer.name}{requiredOf(offer) > 1 ? `: ${requiredOf(offer)} por` : ''} ${money(Number(offer.promoPrice))}
-                          {item.quantity % requiredOf(offer) > 0 && ` · aplica a ${item.quantity - (item.quantity % requiredOf(offer))} de ${item.quantity}`}
-                          <span className="font-semibold text-ink-muted">
-                            · {daysLeft(offer)} {daysLeft(offer) === 1 ? 'día' : 'días'}
+                          {/* One flex item: otherwise each piece of text becomes its own narrow column. */}
+                          <span>
+                            {offer.name}{requiredOf(offer) > 1 ? `: ${requiredOf(offer)} por` : ''} ${money(Number(offer.promoPrice))}
+                            {item.quantity % requiredOf(offer) > 0 && ` · aplica a ${item.quantity - (item.quantity % requiredOf(offer))} de ${item.quantity}`}
+                            <span className="font-semibold text-ink-muted">
+                              {' '}· {daysLeft(offer)} {daysLeft(offer) === 1 ? 'día' : 'días'}
+                            </span>
                           </span>
                         </label>
                       ))}

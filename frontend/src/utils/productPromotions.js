@@ -1,11 +1,37 @@
 // Product promotions: a fixed price for a product or one of its presentations, valid for some days. A ticket line keeps its
-// normal `price` and, when the cashier picks a promotion, a `promotion: { id, name, price }`; what the line costs is
-// `linePrice`. The server checks the promotion again and takes the price from it.
+// normal `price` and, when the cashier picks a promotion, a `promotion: { id, name, price, required? }` (`price` is per
+// unit); what the line costs is `lineTotal`. A promotion may require N equal units: only complete groups of N get its
+// price and the rest of the line stays at the normal one. The server checks it again and takes the price from it.
 
 const num = (value) => Number(value) || 0;
 
-/** What one unit (or pack) of the line is charged: the promo price while a promotion is chosen, else its price. */
-export const linePrice = (line) => (line?.promotion ? num(line.promotion.price) : num(line?.price));
+/** Equal units an offer needs for its price. */
+export const requiredOf = (offer) => Number(offer?.requiredQuantity) || 1;
+
+/** Units of the line that take its chosen promotion: all of them, or only the complete groups. */
+export function promotedQuantity(line) {
+  if (!line?.promotion) return 0;
+  const quantity = line.quantity ?? 1;
+  return quantity - (quantity % (line.promotion.required || 1));
+}
+
+/** What one unit (or pack) of the line is charged: the promo price only while every unit takes it. */
+export const linePrice = (line) => (line?.promotion && promotedQuantity(line) === (line.quantity ?? 1)
+  ? num(line.promotion.price) : num(line?.price));
+
+/** What the whole line costs. */
+export function lineTotal(line) {
+  const promoted = promotedQuantity(line);
+  return promoted * num(line?.promotion?.price) + (num(line?.quantity) - promoted) * num(line?.price);
+}
+
+/** The line as it is sold: the units in the promotion and, when some are left over, those at the normal price. */
+export function splitLine(line) {
+  const promoted = promotedQuantity(line);
+  if (!line.promotion || promoted === line.quantity) return [line];
+  const rest = { ...chooseOffer(line, null), quantity: line.quantity - promoted };
+  return promoted ? [{ ...line, quantity: promoted }, rest] : [rest];
+}
 
 /** Product promotions the cashier can choose for a line: same product and same presentation (none = the loose unit). */
 export function offersFor(offers, line) {
@@ -19,7 +45,11 @@ export function chooseOffer(line, offer) {
     const { promotion: _dropped, ...rest } = line;
     return rest;
   }
-  return { ...line, promotion: { id: offer.id, name: offer.name, price: num(offer.promoPrice) } };
+  const required = requiredOf(offer);
+  return {
+    ...line,
+    promotion: { id: offer.id, name: offer.name, price: num(offer.promoPrice) / required, ...(required > 1 && { required }) },
+  };
 }
 
 /**
@@ -32,7 +62,9 @@ export function syncLinePromotions(lines, offers) {
     if (!line.promotion) return line;
     const offer = offersFor(offers, line).find((o) => o.id === line.promotion.id);
     if (!offer) return chooseOffer(line, null);
-    return num(offer.promoPrice) === num(line.promotion.price) && offer.name === line.promotion.name
+    const required = requiredOf(offer);
+    return num(offer.promoPrice) / required === num(line.promotion.price) && required === (line.promotion.required || 1)
+      && offer.name === line.promotion.name
       ? line
       : chooseOffer(line, offer);
   });
@@ -51,6 +83,7 @@ export function daysLeft(offer, today = new Date()) {
 
 export const MAX_NAME_LENGTH = 60;
 export const MAX_DURATION_DAYS = 366;
+export const MAX_REQUIRED_QUANTITY = 1000;
 
 /** Local date as yyyy-MM-dd (not UTC: at night in Colombia UTC is already tomorrow). */
 export function todayIso(date = new Date()) {
@@ -59,7 +92,7 @@ export function todayIso(date = new Date()) {
 }
 
 export const emptyProductPromotion = () => ({
-  id: null, name: '', productId: '', presentationId: '', promoPrice: '', startsOn: todayIso(), durationDays: '7',
+  id: null, name: '', productId: '', presentationId: '', promoPrice: '', requiredQuantity: '1', startsOn: todayIso(), durationDays: '7',
 });
 
 /** Form state to edit a saved promotion without losing its cents. */
@@ -71,6 +104,7 @@ export function productPromotionForm(promotion) {
     productId: String(promotion.productId),
     presentationId: promotion.presentationId == null ? '' : String(promotion.presentationId),
     promoPrice: String(promotion.promoPrice ?? ''),
+    requiredQuantity: String(requiredOf(promotion)),
     startsOn: promotion.startsOn,
     durationDays: String(promotion.durationDays),
   };
@@ -87,6 +121,13 @@ export function productPromotionProblem(form, promotions = []) {
   if (!form.productId) return 'Elige el producto de la promoción.';
   if (!(Number(form.promoPrice) > 0)) return 'Indica el precio promocional (mayor que cero).';
   if (!/^\d+(?:\.\d{1,2})?$/.test(String(form.promoPrice))) return 'El precio admite máximo dos decimales.';
+  const required = Number(form.requiredQuantity ?? 1);
+  if (!Number.isInteger(required) || required < 1 || required > MAX_REQUIRED_QUANTITY) {
+    return `La cantidad requerida va de 1 a ${MAX_REQUIRED_QUANTITY}.`;
+  }
+  if (Math.round(Number(form.promoPrice) * 100) % required !== 0) {
+    return `El precio del grupo debe dividirse exacto entre ${required} unidades.`;
+  }
   if (!form.startsOn) return 'Indica desde qué día arranca.';
   const days = Number(form.durationDays);
   if (!Number.isInteger(days) || days < 1 || days > MAX_DURATION_DAYS) {
@@ -102,6 +143,7 @@ export function productPromotionCommand(form) {
     productId: Number(form.productId),
     presentationId: form.presentationId === '' ? null : Number(form.presentationId),
     promoPrice: Number(form.promoPrice),
+    requiredQuantity: Number(form.requiredQuantity || 1),
     startsOn: form.startsOn,
     durationDays: Number(form.durationDays),
   };

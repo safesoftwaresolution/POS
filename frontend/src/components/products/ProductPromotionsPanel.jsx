@@ -11,7 +11,7 @@ import { getProductPresentationsApi, getProductsApi } from '../../services/produ
 import asList from '../../utils/asList';
 import { formatLongDate, money } from '../../utils/format';
 import {
-  MAX_DURATION_DAYS, MAX_NAME_LENGTH, emptyProductPromotion, productPromotionCommand, productPromotionForm,
+  MAX_DURATION_DAYS, MAX_REQUIRED_QUANTITY, MAX_NAME_LENGTH, emptyProductPromotion, productPromotionCommand, productPromotionForm,
   productPromotionProblem, promotionStatus,
 } from '../../utils/productPromotions';
 
@@ -128,7 +128,9 @@ export default function ProductPromotionsPanel() {
             <option key={p.id} value={p.id}>{p.name} ({money(p.salePrice)})</option>
           ))}
         </Select>
-        <Input label="Precio promocional (fijo)" type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="0"
+        <Input label="Unidades iguales requeridas" type="number" min="1" max={MAX_REQUIRED_QUANTITY} step="1"
+          value={form.requiredQuantity} onChange={(e) => change({ requiredQuantity: e.target.value })} />
+        <Input label={Number(form.requiredQuantity) > 1 ? `Precio de las ${form.requiredQuantity} unidades` : 'Precio promocional (fijo)'} type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="0"
           value={form.promoPrice} onChange={(e) => change({ promoPrice: e.target.value })} />
         <div className="grid grid-cols-2 gap-3">
           <Input label="Desde" type="date" value={form.startsOn} onChange={(e) => change({ startsOn: e.target.value })} />
@@ -161,7 +163,7 @@ export default function ProductPromotionsPanel() {
                   </p>
                   <p className="text-[11px] font-semibold text-ink-soft">
                     {promotion.productName}{promotion.presentationName ? ` — ${promotion.presentationName}` : ' (unidad suelta)'}
-                    {' · '}<span className="tabular-nums">{money(promotion.promoPrice)}</span>
+                    {' · '}<span className="tabular-nums">{promotion.requiredQuantity > 1 ? `${promotion.requiredQuantity} por ` : ''}{money(promotion.promoPrice)}</span>
                   </p>
                   <p className="text-[11px] text-ink-muted">
                     Del {formatLongDate(`${promotion.startsOn}T00:00:00`)} al {formatLongDate(`${promotion.endsOn}T00:00:00`)} · {promotion.durationDays} {promotion.durationDays === 1 ? 'día' : 'días'}

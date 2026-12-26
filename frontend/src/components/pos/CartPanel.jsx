@@ -2,7 +2,7 @@ import React from 'react';
 import { ShoppingCart, Trash2, Plus, Minus, Banknote, X } from 'lucide-react';
 import { cartKey, isCombo, isService } from '../../utils/cartItem';
 import { isGeneralCustomer } from '../../utils/credit';
-import { daysLeft, linePrice, offersFor } from '../../utils/productPromotions';
+import { daysLeft, linePrice, lineTotal, offersFor, promotedQuantity, requiredOf } from '../../utils/productPromotions';
 import CustomerSearch from './CustomerSearch';
 import QuantityInput from './QuantityInput';
 import { isVoucher, voucherBlock, voucherNotice } from '../../utils/promotions';
@@ -27,7 +27,7 @@ export default function CartPanel({
   productPromotions = [], onLinePromotion,
 }) {
   const hasShortage = Object.keys(shortages).length > 0;
-  const voucherContext = { hasLinePromotion: cart.some((line) => line.promotion) };
+  const voucherContext = { hasLinePromotion: cart.some((line) => promotedQuantity(line) > 0) };
   const notice = voucherNotice(promotions, subtotal, voucherContext);
   const selectedVoucher = isVoucher(promotions.find((p) => p.id === selectedPromotionId));
   return (
@@ -131,7 +131,10 @@ export default function CartPanel({
               </div>
             </div>
           ) : (
-            cart.map(item => (
+            cart.map(item => {
+              // A promotion by required quantity shows up only once the line reaches it.
+              const offers = offersFor(productPromotions, item).filter((offer) => item.quantity >= requiredOf(offer));
+              return (
               <div key={cartKey(item)} className="p-3 bg-gray-50 dark:bg-white/5 rounded-2xl flex items-center justify-between border border-line">
                 <div className="space-y-0.5">
                   <h4 className="font-bold text-xs text-ink">
@@ -140,19 +143,19 @@ export default function CartPanel({
                     {isCombo(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Combo</span>}
                   </h4>
                   <p className="text-[10px] text-ink-soft font-mono">${money(linePrice(item))} c/u</p>
-                  {offersFor(productPromotions, item).length > 0 && onLinePromotion && (
+                  {offers.length > 0 && onLinePromotion && (
                     <fieldset className="pt-1 space-y-0.5">
                       <legend className="sr-only">Precio de {item.name}</legend>
                       <label className="flex items-center gap-1.5 text-[11px] font-bold text-ink-soft cursor-pointer">
                         <input
                           type="radio"
                           name={`price-${cartKey(item)}`}
-                          checked={!item.promotion}
+                          checked={!promotedQuantity(item)}
                           onChange={() => onLinePromotion(cartKey(item), null)}
                         />
                         Precio normal ${money(item.price)}
                       </label>
-                      {offersFor(productPromotions, item).map((offer) => (
+                      {offers.map((offer) => (
                         <label key={offer.id} className="flex items-center gap-1.5 text-[11px] font-extrabold text-brand cursor-pointer">
                           <input
                             type="radio"
@@ -160,7 +163,8 @@ export default function CartPanel({
                             checked={item.promotion?.id === offer.id}
                             onChange={() => onLinePromotion(cartKey(item), offer)}
                           />
-                          {offer.name} ${money(Number(offer.promoPrice))}
+                          {offer.name}{requiredOf(offer) > 1 ? `: ${requiredOf(offer)} por` : ''} ${money(Number(offer.promoPrice))}
+                          {item.quantity % requiredOf(offer) > 0 && ` · aplica a ${item.quantity - (item.quantity % requiredOf(offer))} de ${item.quantity}`}
                           <span className="font-semibold text-ink-muted">
                             · {daysLeft(offer)} {daysLeft(offer) === 1 ? 'día' : 'días'}
                           </span>
@@ -198,11 +202,12 @@ export default function CartPanel({
                   </div>
 
                   <span className="text-xs font-black text-ink tabular-nums min-w-[70px] text-right">
-                    ${money(linePrice(item) * item.quantity)}
+                    ${money(lineTotal(item))}
                   </span>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
 

@@ -264,4 +264,46 @@ class ProductPromotionIntegrationTest {
                 new BigDecimal("100000"), false,
                 List.of(new CreateSaleItemCommand(null, 999L, 1, null, null, promo.id())), "CASH")));
     }
+
+    private ProductPromotionDto bundle(String name, int required, String groupPrice) {
+        return promotionFacade.createProductPromotion(new SaveProductPromotionCommand(name, chiclesId, null,
+                new BigDecimal(groupPrice), LocalDate.now(), 7, required));
+    }
+
+    @Test
+    void aPromotionWithoutRequiredQuantityAppliesFromOneUnit() {
+        assertEquals(1, promo("Suelta", chiclesId, null, "1500", LocalDate.now(), 3).requiredQuantity());
+    }
+
+    @Test
+    void theRequiredQuantityMustSplitTheGroupPriceExactly() {
+        assertThrows(IllegalArgumentException.class, () -> bundle("Cero", 0, "3000"));
+        assertThrows(IllegalArgumentException.class, () -> bundle("Inexacta", 3, "10000"));
+        assertEquals(2, bundle("Par", 2, "3000").requiredQuantity());
+    }
+
+    @Test
+    void completeGroupsTakeTheGroupPriceAndTheRestGoesAtTheNormalPrice() {
+        ProductPromotionDto pair = bundle("Dos por 3000", 2, "3000");
+
+        SaleDto sale = saleFacade.registerSale(new CreateSaleCommand(null, new BigDecimal("1000000"), false,
+                List.of(new CreateSaleItemCommand(chiclesId, null, 4, null, null, pair.id()),
+                        new CreateSaleItemCommand(chiclesId, 1)),
+                "CASH", null, money("8000"), null, null, null));
+
+        assertEquals(0, money("8000").compareTo(sale.totalAmount()));
+        SaleItemDto grouped = sale.items().stream().filter(i -> pair.id().equals(i.productPromotionId())).findFirst().orElseThrow();
+        assertEquals(0, money("1500").compareTo(grouped.unitPrice()));
+        assertEquals(0, money("6000").compareTo(grouped.subtotal()));
+        assertEquals(195, stock(chiclesId));
+    }
+
+    @Test
+    void anIncompleteGroupDoesNotGetThePrice() {
+        ProductPromotionDto pair = bundle("Dos por 3000", 2, "3000");
+
+        assertThrows(IllegalArgumentException.class, () -> sell(chiclesId, null, 1, pair.id(), null));
+        assertThrows(IllegalArgumentException.class, () -> sell(chiclesId, null, 3, pair.id(), null));
+        assertEquals(200, stock(chiclesId), "nothing moved");
+    }
 }

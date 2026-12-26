@@ -41,6 +41,7 @@ class SaleCorrectionIntegrationTest {
     private static final Long STORE = 9903L;
 
     @Autowired private SaleFacade saleFacade;
+    @Autowired private com.sciencebot.pos.promotions.PromotionFacade promotionFacade;
     @Autowired private SaleCorrectionFacade corrections;
     @Autowired private CashRegisterFacade cashRegister;
     @Autowired private CreditFacade creditFacade;
@@ -87,6 +88,8 @@ class SaleCorrectionIntegrationTest {
         jdbc.update("delete from cash_session_totals where session_id in (select id from cash_sessions where store_id = ?)", STORE);
         jdbc.update("delete from combo_items where combo_id in (select id from combos where store_id = ?)", STORE);
         jdbc.update("delete from combos where store_id = ?", STORE);
+        jdbc.update("delete from product_promotions where store_id = ?", STORE);
+        jdbc.update("delete from settings where id = ?", STORE);
         for (String table : new String[] {"sales", "cash_sessions", "credit_movements", "credit_accounts", "audit_log",
                 "inventory_movements", "customers", "products", "users"}) {
             jdbc.update("delete from " + table + " where store_id = ?", STORE);
@@ -475,5 +478,18 @@ class SaleCorrectionIntegrationTest {
             pool.shutdown();
         }
         assertEquals(List.of(), failures);
+    }
+
+    @Test
+    void aCorrectionCannotLeaveAnIncompletePromotionGroup() {
+        promotionFacade.setEnabled(true);
+        Long pair = promotionFacade.createProductPromotion(new com.sciencebot.pos.promotions.SaveProductPromotionCommand(
+                "Par", productId, null, BigDecimal.valueOf(1500), java.time.LocalDate.now(), 3, 2)).id();
+        SaleDto sale = saleFacade.registerSale(new CreateSaleCommand(null, BigDecimal.valueOf(50000), false,
+                List.of(new CreateSaleItemCommand(productId, null, 2, null, null, pair)), "CASH", null, null), null);
+
+        assertThrows(IllegalArgumentException.class, () -> corrections.request(sale.id(),
+                new RequestSaleCorrectionCommand(SaleCorrectionType.ITEMS, null, null, "solo llevó uno",
+                        List.of(new CreateSaleItemCommand(productId, null, 1, null, null, pair)))));
     }
 }

@@ -40,6 +40,10 @@ public class ProductPromotion {
     @Column(name = "promo_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal promoPrice;
 
+    /** Equal units that form a group; from 2 on, {@code promoPrice} is the price of the whole group. */
+    @Column(name = "required_quantity", nullable = false)
+    private int requiredQuantity = 1;
+
     @Column(name = "starts_on", nullable = false)
     private LocalDate startsOn;
 

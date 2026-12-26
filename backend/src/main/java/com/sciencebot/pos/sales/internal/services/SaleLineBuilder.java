@@ -102,6 +102,7 @@ class SaleLineBuilder {
             }
             promotion = promotionFacade.priceForSale(itemCommand.productPromotionId(), product.id(),
                     presentation == null ? null : presentation.id());
+            promotion.requireCompleteGroups(itemCommand.quantity());
             regularPrice = unitPrice;
             unitPrice = promotion.price();
             String tagged = itemName + " (" + promotion.name() + ")";
@@ -117,6 +118,7 @@ class SaleLineBuilder {
             saleItem.setProductPromotionId(promotion.id());
             saleItem.setPromotionName(promotion.name());
             saleItem.setRegularUnitPrice(regularPrice);
+            saleItem.setPromotionQuantity(promotion.requiredQuantity() > 1 ? promotion.requiredQuantity() : null);
         }
         if (presentation != null) {
             saleItem.setPresentationId(presentation.id());

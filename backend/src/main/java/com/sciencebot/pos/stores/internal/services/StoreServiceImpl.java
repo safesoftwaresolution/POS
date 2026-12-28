@@ -706,6 +706,9 @@ public class StoreServiceImpl implements StoreFacade {
         if (UpdatePlanCommand.hasRepeatedDocuments(requested)) {
             throw new IllegalArgumentException("Los paquetes no pueden repetir la cantidad de documentos");
         }
+        if (!command.isDocumentsDefinedWhenBillingIncluded()) {
+            throw new IllegalArgumentException(UpdatePlanCommand.DOCUMENTS_REQUIRED_MESSAGE);
+        }
         return requested.stream().map(pack -> {
             PlanExtraPack entity = new PlanExtraPack();
             entity.setPlanCode(planCode);

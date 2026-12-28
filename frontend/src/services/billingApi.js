@@ -7,7 +7,7 @@ export async function getBillingActivationStatusApi() {
 }
 
 /**
- * Para el POS (cualquier rol): `{ active, environment, documentQuotaExhausted, documentsRemaining }`. En SANDBOX las
+ * Para el POS (cualquier rol): `{ active, environment, documentQuotaExhausted, invoicingNotIncluded, documentsRemaining }`. En SANDBOX las
  * facturas son de prueba; el cupo del plan solo limita las de producción (`documentsRemaining` null = sin límite).
  */
 export async function getBillingSummaryApi() {

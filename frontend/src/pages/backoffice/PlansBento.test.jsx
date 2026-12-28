@@ -119,6 +119,7 @@ it('sends documents, billing and packs as numbers and booleans', async () => {
 
 it('adds a pack row and sends it', async () => {
   await openEditor(2);
+  type('Documentos incluidos por año', '1500');
   fireEvent.click(screen.getByText('Agregar paquete'));
   type('Documentos del paquete 1', '30');
   type('Precio del paquete 1', '15000');
@@ -167,11 +168,28 @@ it('refuses duplicated pack documents without calling the API', async () => {
 
 it('refuses a pack row missing its documents or its price without calling the API', async () => {
   await openEditor(2);
+  type('Documentos incluidos por año', '1500');
   fireEvent.click(screen.getByText('Agregar paquete'));
   type('Documentos del paquete 1', '30');
   fireEvent.click(screen.getByText('Guardar'));
   expect(await screen.findByText('Cada paquete necesita documentos y precio.')).toBeTruthy();
   expect(updatePlanApi).not.toHaveBeenCalled();
+});
+
+it('refuses billing without a number of documents without calling the API', async () => {
+  await openEditor(1);
+  type('Documentos incluidos por año', '');
+  fireEvent.click(screen.getByText('Guardar'));
+  expect(await screen.findByText('Indica cuántos documentos por año incluye un plan con facturación electrónica.')).toBeTruthy();
+  expect(updatePlanApi).not.toHaveBeenCalled();
+});
+
+it('accepts 0 documents in a plan with billing', async () => {
+  await openEditor(1);
+  type('Documentos incluidos por año', '0');
+  fireEvent.click(screen.getByText('Guardar'));
+  await waitFor(() => expect(updatePlanApi).toHaveBeenCalledTimes(1));
+  expect(updatePlanApi.mock.calls[0][1].includedDocumentsPerYear).toBe(0);
 });
 
 it('refuses an empty user limit without calling the API', async () => {

@@ -579,6 +579,22 @@ class StoreServiceImplTest {
         verify(planExtraPackRepository, never()).saveAll(any());
     }
 
+    /** Billing without a number of documents would mean no limit (DocumentQuotaService): it must be explicit. */
+    @Test
+    void updatePlan_BillingWithoutDocuments_Is400AndChangesNothing() {
+        var pro = plan("PRO", "Pro", 10, 3);
+        when(planRepository.findByCodeForUpdate("PRO")).thenReturn(Optional.of(pro));
+
+        var ex = assertThrows(IllegalArgumentException.class, () -> storeService.updatePlan("PRO",
+                command("Otro", 3, "5.00", null, null, true)));
+
+        assertEquals("Un plan con facturación electrónica debe indicar cuántos documentos incluye por año", ex.getMessage());
+        assertEquals("Pro", pro.getName());
+        verify(planRepository, never()).save(any(PlanEntity.class));
+        verify(planExtraPackRepository, never()).deleteByPlanCode(any());
+        verify(planExtraPackRepository, never()).saveAll(any());
+    }
+
     @Test
     void updatePlan_BlankNameOrMissingMandatoryFields_Is400AndChangesNothing() {
         var pro = plan("PRO", "Pro", 10, 3);

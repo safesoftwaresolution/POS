@@ -133,6 +133,10 @@ class PlanControllerSecurityTest {
         return Arguments.of(label, body(field, rawJson));
     }
 
+    private static String withoutBilling(String body) {
+        return body.replace("\"billingIncluded\":true", "\"billingIncluded\":false");
+    }
+
     static Stream<Arguments> boundaryBodies() {
         return Stream.of(
                 valid("name 50 chars", "name", "\"" + "n".repeat(50) + "\""),
@@ -146,7 +150,8 @@ class PlanControllerSecurityTest {
                 valid("yearly missing", "yearlyPrice", null),
                 valid("documents 0", "includedDocumentsPerYear", "0"),
                 valid("documents 1000000", "includedDocumentsPerYear", "1000000"),
-                valid("documents null", "includedDocumentsPerYear", "null"),
+                Arguments.of("documents null without billing", withoutBilling(body("includedDocumentsPerYear", "null"))),
+                Arguments.of("documents missing without billing", withoutBilling(body("includedDocumentsPerYear", null))),
                 valid("billing false", "billingIncluded", "false"),
                 valid("packs missing", "extraPacks", null),
                 valid("packs null", "extraPacks", "null"),
@@ -190,6 +195,8 @@ class PlanControllerSecurityTest {
                 invalid("yearly 11 integer digits", "yearlyPrice", "12345678901", "precio anual admite hasta 10 enteros y 2 decimales"),
                 invalid("documents -1", "includedDocumentsPerYear", "-1", "entre 0 y 1000000"),
                 invalid("documents 1000001", "includedDocumentsPerYear", "1000001", "entre 0 y 1000000"),
+                invalid("documents null with billing", "includedDocumentsPerYear", "null", "cuántos documentos incluye por año"),
+                invalid("documents missing with billing", "includedDocumentsPerYear", null, "cuántos documentos incluye por año"),
                 invalid("billing null", "billingIncluded", "null", "incluye facturación electrónica"),
                 invalid("billing missing", "billingIncluded", null, "incluye facturación electrónica"),
                 invalid("6 packs", "extraPacks", packs(6), "hasta 5 paquetes"),

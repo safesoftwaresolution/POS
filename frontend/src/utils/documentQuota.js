@@ -8,6 +8,24 @@ export function canIssueElectronicInvoice(summary) {
   return Boolean(summary?.active) && !summary?.documentQuotaExhausted;
 }
 
+/**
+ * Why the plan does not let the POS issue an electronic invoice, as `{ title, detail }`; null when it does. A plan
+ * without electronic invoicing has nothing that "ran out", so it gets its own message.
+ */
+export function documentQuotaBlockNote(summary) {
+  if (!summary?.documentQuotaExhausted) return null;
+  if (summary.invoicingNotIncluded) {
+    return {
+      title: 'El plan no incluye facturación electrónica',
+      detail: 'La venta se registra con su comprobante normal.',
+    };
+  }
+  return {
+    title: 'Se agotaron las facturas electrónicas del plan',
+    detail: 'El plan ya usó sus documentos de este año. La venta se registra con su comprobante normal.',
+  };
+}
+
 /** One line for the POS when documents are limited: how many are left this year. Null when there is no limit. */
 export function documentsRemainingLabel(summary) {
   const remaining = summary?.documentsRemaining;

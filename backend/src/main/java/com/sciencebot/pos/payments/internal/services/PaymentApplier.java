@@ -19,7 +19,10 @@ import java.util.Optional;
 /**
  * The single path that applies a provider transaction to its attempt (webhook, return from the provider and
  * reconciliation job). One short transaction, never an HTTP call inside it. The first read is a write lock on the
- * attempt, so concurrent applies of the same payment run one after the other and the loser finds a final state.
+ * attempt, so concurrent applies of the same payment run one after the other and the loser finds it already applied.
+ *
+ * <p>One attempt can have several transactions: after a failed one the provider lets the payer retry in the same
+ * checkout, which creates a transaction with another id and the SAME reference.
  */
 @Component
 class PaymentApplier {
@@ -49,7 +52,8 @@ class PaymentApplier {
             return Optional.empty();
         }
         PaymentAttempt attempt = locked.get();
-        if (attempt.getStatus().isFinal()) {
+        PaymentStatus reported = transaction.paymentStatus();
+        if (!canApply(attempt, transaction, reported)) {
             return Optional.of(mapper.toSyncDto(attempt));
         }
         LocalDateTime now = LocalDateTime.now(clock);
@@ -58,8 +62,10 @@ class PaymentApplier {
         attempt.setStatusMessage(truncate(transaction.statusMessage(), 255));
         attempt.setUpdatedAt(now);
 
-        PaymentStatus reported = transaction.paymentStatus();
         if (reported == PaymentStatus.PENDING) {
+            // Also reopens a failed attempt whose retry is in process, so the reconciliation job follows the retry.
+            attempt.setStatus(PaymentStatus.PENDING);
+            attempt.setFinalizedAt(null);
             attempts.save(attempt);
             return Optional.of(mapper.toSyncDto(attempt));
         }
@@ -83,6 +89,26 @@ class PaymentApplier {
                     attempt.getPurposeId(), attempt.getStoreId(), attempt.getAmountInCents(), transaction.id()));
         }
         return Optional.of(mapper.toSyncDto(attempt));
+    }
+
+    /** Whether the transaction may change the attempt, given the one it already carries. */
+    private static boolean canApply(PaymentAttempt attempt, WompiTransaction transaction, PaymentStatus reported) {
+        boolean anotherTransaction = attempt.getProviderTransactionId() != null
+                && !attempt.getProviderTransactionId().equals(transaction.id());
+        PaymentStatus current = attempt.getStatus();
+        if (current == PaymentStatus.PENDING) {
+            // A late failure of an earlier transaction must not close the attempt while its retry is in process.
+            return !(anotherTransaction && reported.isFailed());
+        }
+        if (current.isFailed()) {
+            return anotherTransaction;
+        }
+        if (anotherTransaction && reported == PaymentStatus.APPROVED) {
+            log.error("Pago {} ya cerrado como {} con la transacción {}, y Wompi aprobó además la transacción {}. "
+                            + "No se aplica; revisar a mano (posible reembolso).",
+                    attempt.getReference(), current, attempt.getProviderTransactionId(), transaction.id());
+        }
+        return false;
     }
 
     private static String truncate(String value, int max) {

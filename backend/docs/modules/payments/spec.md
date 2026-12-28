@@ -44,7 +44,7 @@ Evento público: `PaymentApprovedEvent(reference, purpose, purposeId, storeId, a
 ## Reglas de Negocio
 
 ### RN-PAY-001 — Intentos de pago
-Cada checkout crea una fila de `payment_attempts` en estado `PENDING`, con la referencia, el monto en centavos, la moneda `COP` y el ambiente (`SANDBOX`/`PRODUCTION`) con que se creó. Estados: `PENDING`, `APPROVED`, `DECLINED`, `VOIDED`, `ERROR`, `MISMATCH`; todos menos `PENDING` son finales y nunca cambian.
+Cada checkout crea una fila de `payment_attempts` en estado `PENDING`, con la referencia, el monto en centavos, la moneda `COP` y el ambiente (`SANDBOX`/`PRODUCTION`) con que se creó. Estados: `PENDING`, `APPROVED`, `DECLINED`, `VOIDED`, `ERROR`, `MISMATCH`; `APPROVED` y `MISMATCH` nunca cambian. Los fallidos (`DECLINED`, `VOIDED`, `ERROR`) solo cambian si llega **otra** transacción con la misma referencia (RN-PAY-004).
 
 ### RN-PAY-002 — Iniciar el pago
 - Con Wompi deshabilitado: 409 "Los pagos en línea no están disponibles".
@@ -66,16 +66,18 @@ Cada checkout crea una fila de `payment_attempts` en estado `PENDING`, con la re
 
 ### RN-PAY-004 — Aplicar una transacción (un solo camino)
 Lo usan el webhook, `syncTransaction` y el job de conciliación (`PaymentApplier`). Transacción corta, nunca con una llamada HTTP dentro. La primera lectura es un **bloqueo de escritura** del intento por `reference` (`PESSIMISTIC_WRITE`):
-- Intento ya en estado final: no cambia nada (idempotente).
-- Si está `PENDING`: guarda `provider_transaction_id`, `payment_method_type`, `status_message` y `updated_at`. Si Wompi dice `PENDING` (o un estado desconocido) queda así. Si `amount_in_cents` o `currency` no coinciden con el intento: queda `MISMATCH` (log ERROR, no se aprueba nada). Si no, toma el estado de Wompi y en los finales pone `finalized_at`.
-- Al pasar a `APPROVED` publica `PaymentApprovedEvent` **dentro de la misma transacción** (listener síncrono): o se confirman juntos el intento y lo que el pago compra, o ninguno (si el listener falla, el intento sigue `PENDING`).
+- **Reintento en Wompi**: tras un pago fallido, el checkout deja reintentar y crea otra transacción (otro id) con la **misma referencia** (<https://docs.wompi.co/docs/colombia/reintento-de-pago/>). Por eso un intento fallido acepta una transacción con otro id: si está aprobada, aprueba el intento; si está pendiente, lo reabre a `PENDING` (sin `finalized_at`) para que la conciliación siga el reintento.
+- La misma transacción repetida sobre un intento fallido no cambia nada (idempotente). Un intento `APPROVED` o `MISMATCH` tampoco cambia nunca; si llega otra transacción aprobada con su referencia, queda un log ERROR para revisarla a mano.
+- Con un reintento en proceso (`PENDING`), el fallo tardío de la transacción anterior se ignora.
+- Si la transacción se puede aplicar: guarda `provider_transaction_id`, `payment_method_type`, `status_message` y `updated_at`. Si Wompi dice `PENDING` (o un estado desconocido) queda así. Si `amount_in_cents` o `currency` no coinciden con el intento: queda `MISMATCH` (log ERROR, no se aprueba nada). Si no, toma el estado de Wompi y en los finales pone `finalized_at`.
+- Al pasar a `APPROVED` publica `PaymentApprovedEvent` **dentro de la misma transacción** (listener síncrono): o se confirman juntos el intento y lo que el pago compra, o ninguno (si el listener falla, el intento conserva su estado anterior).
 - Todas las marcas de tiempo salen de un `java.time.Clock` inyectable (bean `Clock` por defecto, `@ConditionalOnMissingBean`).
 
 ### RN-PAY-005 — Volver de Wompi (`syncTransaction`)
 Wompi redirige a `/plan?id=<transactionId>`. Con Wompi deshabilitado: 409. El `transactionId` debe cumplir `[A-Za-z0-9-]{1,64}` (si no, 400, sin llamar a Wompi). Consulta `GET {api-url}/transactions/{transactionId}` con `Authorization: Bearer <private-key>` mediante `OutboundHttp.restClient()` y fuera de cualquier transacción. Si la referencia de la respuesta no es de un intento de `storeId`: 404 (el mismo mensaje exista o no el intento en otro local). Wompi caído, error HTTP, JSON inválido, campos faltantes o una transacción con otro id: 502 "No se pudo consultar el pago en Wompi". La redirección por sí sola nunca aprueba nada: solo cuenta lo que responde Wompi.
 
 ### RN-PAY-006 — Conciliación (`PaymentReconciliationJob`)
-Activo con `payments.wompi.enabled=true` y `payments.wompi.reconcile.enabled=true`. Cada `reconcile.interval` ms (`fixedDelay`), los intentos `PENDING` con `provider_transaction_id`, `updated_at` de hace más de 2 minutos y creados en los últimos 7 días se consultan en Wompi (sin transacción abierta) y se aplican con RN-PAY-004, cada uno en su propia transacción. Un error en uno se registra y no detiene a los demás. Los intentos sin `provider_transaction_id` (el usuario abandonó el checkout) no se consultan. Si la transacción consultada no trae la referencia del intento, no se aplica.
+Activo con `payments.wompi.enabled=true` y `payments.wompi.reconcile.enabled=true`. Cada `reconcile.interval` ms (`fixedDelay`), los intentos `PENDING` con `provider_transaction_id`, `updated_at` de hace más de 2 minutos y creados en los últimos 7 días se consultan en Wompi (sin transacción abierta) y se aplican con RN-PAY-004, cada uno en su propia transacción. Un error en uno se registra y no detiene a los demás. Los intentos sin `provider_transaction_id` (el usuario abandonó el checkout) no se consultan, ni los fallidos: un reintento cuyo webhook no llega nunca y sin regreso del usuario no se detecta solo (la documentación de Wompi no ofrece consulta por referencia). Si la transacción consultada no trae la referencia del intento, no se aplica.
 
 ## API Endpoints
 | Método | Ruta | Acceso | Descripción |

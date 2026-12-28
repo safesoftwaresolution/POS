@@ -219,6 +219,68 @@ class PaymentsIntegrationTest {
         assertTrue(EventRecorder.EVENTS.isEmpty());
     }
 
+    /** Wompi lets the payer retry in the same checkout: a new transaction (another id) with the same reference. */
+    @Test
+    void anApprovedRetryAfterAFailedTransaction_isApplied_andPublishesOneEvent() {
+        for (String failure : List.of("DECLINED", "VOIDED", "ERROR")) {
+            EventRecorder.EVENTS.clear();
+            PaymentAttempt a = pending(500000);
+            String retry = "TX-RETRY-" + System.nanoTime();
+            applier.apply(tx(a, "TX-FAIL-" + System.nanoTime(), failure, 500000));
+
+            PaymentSyncDto result = applier.apply(tx(a, retry, "APPROVED", 500000)).orElseThrow();
+            applier.apply(tx(a, retry, "APPROVED", 500000));
+
+            assertEquals(PaymentStatus.APPROVED, result.status(), failure);
+            PaymentAttempt after = reload(a);
+            assertEquals(PaymentStatus.APPROVED, after.getStatus());
+            assertEquals(retry, after.getProviderTransactionId());
+            assertNotNull(after.getFinalizedAt());
+            assertEquals(1, EventRecorder.EVENTS.size());
+            assertEquals(retry, EventRecorder.EVENTS.get(0).providerTransactionId());
+        }
+    }
+
+    @Test
+    void aPendingRetry_reopensTheAttempt_andALateFailureOfTheFirstTransactionDoesNotCloseIt() {
+        PaymentAttempt a = pending(500000);
+        applier.apply(tx(a, "TX-R1", "DECLINED", 500000));
+
+        applier.apply(tx(a, "TX-R2", "PENDING", 500000));
+        applier.apply(tx(a, "TX-R1", "DECLINED", 500000));
+
+        PaymentAttempt reopened = reload(a);
+        assertEquals(PaymentStatus.PENDING, reopened.getStatus());
+        assertEquals("TX-R2", reopened.getProviderTransactionId(), "the reconciliation job must query the retry");
+        assertNull(reopened.getFinalizedAt());
+
+        applier.apply(tx(a, "TX-R2", "APPROVED", 500000));
+        assertEquals(PaymentStatus.APPROVED, reload(a).getStatus());
+        assertEquals(1, EventRecorder.EVENTS.size());
+    }
+
+    @Test
+    void aRetryWithAnotherAmount_isMismatch_andNothingIsApproved() {
+        PaymentAttempt a = pending(500000);
+        applier.apply(tx(a, "TX-M1", "DECLINED", 500000));
+
+        applier.apply(tx(a, "TX-M2", "APPROVED", 499999));
+
+        assertEquals(PaymentStatus.MISMATCH, reload(a).getStatus());
+        assertTrue(EventRecorder.EVENTS.isEmpty());
+    }
+
+    @Test
+    void aSecondApprovedTransactionOfAnApprovedAttempt_changesNothing() {
+        PaymentAttempt a = pending(500000);
+        applier.apply(tx(a, "TX-D1", "APPROVED", 500000));
+
+        applier.apply(tx(a, "TX-D2", "APPROVED", 500000));
+
+        assertEquals("TX-D1", reload(a).getProviderTransactionId());
+        assertEquals(1, EventRecorder.EVENTS.size());
+    }
+
     @Test
     void amountOrCurrencyMismatch_isMismatch_andNothingIsApproved() {
         PaymentAttempt amount = pending(500000);

@@ -382,6 +382,20 @@ class PlanPaymentIntegrationTest {
     }
 
     @Test
+    void anApprovedRetryAfterADeclinedWebhook_approvesTheRequestAndOpensOnePeriod() throws Exception {
+        String reference = startCheckout();
+        LocalDateTime before = periodEnd();
+
+        webhook(reference, "TX-RT1", "DECLINED", PRICE_IN_CENTS).andExpect(status().isOk());
+        assertEquals("PENDING", text("SELECT status FROM plan_requests WHERE id = ?", requestId));
+        webhook(reference, "TX-RT2", "APPROVED", PRICE_IN_CENTS).andExpect(status().isOk());
+
+        assertEquals("APPROVED", text("SELECT status FROM plan_requests WHERE id = ?", requestId));
+        assertEquals("TX-RT2", text("SELECT payment_reference FROM plan_requests WHERE id = ?", requestId));
+        assertEquals(before.plusMonths(1), periodEnd());
+    }
+
+    @Test
     void theSameApprovedWebhookTwice_opensOnePeriod() throws Exception {
         String reference = startCheckout();
         LocalDateTime before = periodEnd();

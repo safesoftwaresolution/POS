@@ -57,6 +57,10 @@ public class CreditMovement {
     @Column(length = 50, updatable = false)
     private String username;
 
+    /** Cash session that took the money, for cash payments only. */
+    @Column(name = "cash_session_id", updatable = false)
+    private Long cashSessionId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

@@ -1,4 +1,4 @@
-<!-- doc-version: 1.8 | last-updated: 2026-11-06 -->
+<!-- doc-version: 1.9.1 | last-updated: 2026-12-12 -->
 # Esquema de Base de Datos — Vista Global
 
 Fuente de verdad: las migraciones Flyway en `src/main/resources/db/migration/` (hoy `V1` … `V55`, continuas; las `V33` … `V37` son de otros módulos y las `V38` … `V44` de facturación). Este documento es el mapa;
@@ -57,7 +57,7 @@ erDiagram
 
 | Módulo | Tabla | Migración | Notas |
 |---|---|---|---|
-| users / auth | `users` | V1, V3 (`store_id`), V7 (`email_verified`), V28 (`avatar_url`) | `store_id` nulo solo para `SUPER_ADMIN` |
+| users / auth | `users` | V1, V3 (`store_id`), V7 (`email_verified`), V28 (`avatar_url`), V62 (`document_type`, `document_number`), V69 (`email` opcional) | `store_id` nulo solo para `SUPER_ADMIN` |
 | auth | `refresh_tokens` | V4 | Hash SHA-256, `family_id`, rotación |
 | auth | `email_verification_tokens` | V7 | Hash del token, `used_at`, expira |
 | categories | `categories` | V1 | **Global** (sin `store_id`) |
@@ -72,15 +72,21 @@ erDiagram
 | suppliers | `suppliers` | V1, V3 | |
 | inventory | `inventory_movements` | V1, V9 (`store_id`) | Kardex; `previous_stock` / `new_stock` |
 | purchases | `purchases`, `purchase_items` | V1, V5 (`idempotency_key`), V9 | Única (`supplier_id`, `invoice_number`) |
-| sales | `sales`, `sale_items` | V1, V5, V8 (`payment_method`), V9, V13 (`tax_rate`, `tax_amount`), V29 (`item_type`, `service_id` y copia facturada; `product_id` opcional) | `idempotency_key` único (global) |
+| sales | `sales`, `sale_items` | V1, V5, V8 (`payment_method`), V9, V13 (`tax_rate`, `tax_amount`), V29 (`item_type`, `service_id` y copia facturada; `product_id` opcional), V71 (`combo_id`; `CK_sale_items_target` admite `COMBO`) | `idempotency_key` único (global) |
 | sales | `sale_returns`, `sale_return_items` | V10, V29 (`service_id`; `product_id` opcional) | Cada ítem apunta al `sale_item` exacto |
+| sales | `sale_correction_requests` | V72 (también `sales.voided_at`, `voided_by`) | Solicitudes de revisión; `pending_sale_id` único; las lecturas de ventas filtran `voided_at IS NULL` |
+| voicesales | `voice_assistant_stores` | V73 | Locales con el asistente de caja activado por el `SUPER_ADMIN`; PK = id del local |
+| sales | `sale_item_components` | V71 | Copia de los productos que movió una línea de combo (`units` sueltas por línea); la usan devoluciones y reportes |
+| combos | `combos`, `combo_items` | V70 | Combos de precio fijo por local (`sale_price`, `tax_rate` propio, `active`); cada ítem es un producto y, opcional, una presentación con su cantidad |
 | settings | `settings` | V1, V3, V16 (se quitan columnas Factus) | PK = id del local |
 | settings | `parameter_topics`, `parameter_values` | V6 | Catálogos dinámicos (`PAYMENT_METHODS`, …) |
 | stores | `store_categories`, `store_category_templates`, `store_templates`, `stores`, `store_documents` | V3, V7 (`rejection_reason`, estado `REJECTED`), V33 (`store_categories.template`), V35 (`store_categories.theme`), V36 (`store_category_templates`: plantillas de la categoría; `store_templates`: extras por local; ambas PK compuesta) | Onboarding y KYC |
 | legal | `legal_documents` | V3 | `slug` único |
 | support | `support_tickets` | V3 | `ticket_number` único |
 | notifications | `notifications` | V11 | Por local; `read` |
-| billing | `electronic_invoices` | V2, V5, V13 (`store_id`), V38 (`provider_document_id`), V39 (`attempts`, `processing_started_at`, `next_retry_at`), V42 (`environment`) | Una por venta; `provider_document_id` también en las notas; V39: reserva (lease) de la emisión y reintento automático; V42: entorno con el que se emitió (nullable) |
+| billing | `electronic_invoices` | V2, V5, V13 (`store_id`), V38 (`provider_document_id`), V39 (`attempts`, `processing_started_at`, `next_retry_at`), V42 (`environment`), V75 (`quota_counted_at`) | Una por venta; `provider_document_id` también en las notas; V39: reserva (lease) de la emisión y reintento automático; V42: entorno con el que se emitió (nullable); V75: cuándo la factura empezó a contar en el cupo anual del plan (null = no cuenta) |
+| billing | `billing_document_quota` | V75 | PK = `plan_store_id` (FK a `stores`, el local del plan); `period_anchor` = primera activación de la facturación, el año del cupo se renueva cada 12 meses desde ahí (RN-BILL-022) |
+| billing | `billing_document_quota_grants` | V75 | Documentos extra por año del cupo (`period_start`), con `reason` y `granted_by`; `CHECK (documents > 0)`; solo inserciones |
 | billing | `store_billing_config` | V14, V38 (`*_company_id`), V41 (se borran las credenciales Factus), V42 (sin CHECK de `status`) | PK = `store_id`; sin secretos |
 | billing | `billing_company_profile` | V42 | Datos fiscales del local (RUT) para su empresa en el proveedor; PK = `store_id` |
 | billing | `numbering_range_audit` | V15, V17 | Bitácora de rangos |
@@ -91,7 +97,7 @@ erDiagram
 | subscriptions | `store_subscriptions` | V50 | PK/FK = `store_id` (una por local); `kind` TRIAL/PAID/COURTESY; `current_period_end` nulo = cortesía sin vencimiento; `last_notified_*` para el job de avisos (T4) |
 | subscriptions | `subscription_events` | V50 | Historial de solo inserción (`event_type`, `detail`, `performed_by`) |
 | stores | `plan_extra_packs` | V51 | Paquetes adicionales de documentos de un plan (solo catálogo); único `(plan_code, documents)`; catálogo global, sin `store_id` |
-| payments | `payment_attempts` | V57 | Intentos de pago en línea con Wompi; `reference` y `provider_transaction_id` únicos; FK `store_id`; índices `(purpose, purpose_id)` y `(status, updated_at)` |
+| payments | `payment_attempts` | V86 | Intentos de pago en línea con Wompi; `reference` y `provider_transaction_id` únicos; FK `store_id`; índices `(purpose, purpose_id)` y `(status, updated_at)` |
 | subscriptions | `plan_requests` | V50 | Solicitudes de plan del local; `amount` fijado al solicitar; índices `(status, created_at)` y `(store_id, status)` |
 
 `backoffice` y `storage` no tienen tablas propias (`backoffice` opera sobre `users` y `stores`; `storage` guarda en Cloudflare R2).
@@ -147,7 +153,7 @@ Historial inmutable de cambios de estado de un local (`V18__Store_Status_Audit.s
 Índices: `IDX_store_status_audit_store(store_id, created_at)`, `IDX_store_status_audit_status(new_status, created_at)`.
 
 ## Tabla `plans` y columna `stores.plan_code` (módulo stores)
-`V22__Store_Plans.sql`. `plans`: `code` PK (`BASIC`, `STANDARD`, `PRO` y, desde `V51`, `ENTERPRISE`), `name`, `max_additional_users` (usuarios activos permitidos además del administrador) y `sort_order`. `stores.plan_code` VARCHAR(20) NOT NULL, `DEFAULT 'BASIC'`, `FK_stores_plan` → `plans(code)`; los locales que ya existían pasaron a `PRO`. En `store_status_audit`, `new_status` admite también `PLAN_CHANGED`. `V49__Plan_Prices.sql` agrega `monthly_price` y `yearly_price` (`DECIMAL(12,2)`, nulos: sin valor sembrado, `NULL` = precio aún no definido; sin `CHECK`, se valida en la aplicación). No cambia límites ni `stores.plan_code`.
+`V22__Store_Plans.sql`. `plans`: `code` PK (`BASIC`, `STANDARD`, `PRO` y, desde `V51`, `ENTERPRISE`), `name`, `max_additional_users` (usuarios activos permitidos además del administrador) y `sort_order`. `stores.plan_code` VARCHAR(20) NOT NULL, `DEFAULT 'BASIC'`, `FK_stores_plan` → `plans(code)`; los locales que ya existían pasaron a `PRO`. En `store_status_audit`, `new_status` admite también `PLAN_CHANGED` y `SALES_RESET`. `V49__Plan_Prices.sql` agrega `monthly_price` y `yearly_price` (`DECIMAL(12,2)`, nulos: sin valor sembrado, `NULL` = precio aún no definido; sin `CHECK`, se valida en la aplicación). No cambia límites ni `stores.plan_code`.
 
 `V51__Plan_Catalog.sql` (catálogo de 4 planes; solo catálogo: nada de esto cuenta ni bloquea la facturación DIAN): `plans` gana `included_documents_per_year` INT (nulo = sin cupo definido o sin facturación) y `billing_included` BOOLEAN NOT NULL DEFAULT FALSE. Tabla nueva `plan_extra_packs`: `id` BIGSERIAL PK, `plan_code` VARCHAR(20) con FK `FK_plan_extra_packs_plan` → `plans(code)`, `documents` INT (> 0) y `price` DECIMAL(12,2) (≥ 0), único por (`plan_code`, `documents`) (`UQ_plan_extra_packs_plan_documents`); sin `CHECK` (H2 2.4.x): los rangos se validan en la aplicación. Datos: los nombres pasan a Emprendedor (`BASIC`), Negocio (`STANDARD`) y Profesional (`PRO`); se inserta `ENTERPRISE` "Empresa" (`max_additional_users` 20, `sort_order` 4); el precio mensual de la imagen comercial (39.900, 59.900, 89.900 y 129.900) se escribe solo donde `monthly_price` era `NULL` y el anual no se toca; documentos y facturación: Emprendedor `NULL`/falso, Negocio 300/verdadero, Profesional 1.500/verdadero y Empresa 5.000/verdadero; paquetes de 60 documentos por 26.000 y de 140 por 60.000 solo para Negocio y Profesional. No cambia ningún `stores.plan_code` ni los `max_additional_users` de los tres planes existentes.
 
@@ -206,6 +212,31 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 - `store_brochure_links`: una fila por local (PK `store_id`) con el código aleatorio de su página pública (`public_code`, único).
 - `store_brochure_files`: archivos del catálogo por local (`title`, `file_key` único, `file_url`, `content_type`, `size_bytes`, `position`). Los objetos viven en R2 bajo `brochure/tienda-{id}/`.
 
+## Presentaciones de producto (módulo products, V58)
+- **`product_presentations`**: `id`, `store_id`, `product_id`, `name` (60), `units_per_presentation` (≥ 2, validado en Java), `sale_price`, `barcode` (nullable; único por tienda: `UK_product_presentations_store_barcode`, los nulos no chocan), `unit_measure_code` (DIAN, nullable), `active`, `created_at`, `updated_at`. Índice `(store_id, product_id)`. La presentación base (factor 1) es el propio producto: no se almacena aquí.
+- **`sale_items`**: `presentation_id` (NULL = unidad suelta), `presentation_name` (copia), `units INT NOT NULL` (unidades sueltas que descontó la línea; backfill `units = quantity`).
+- **`sale_return_items`**: `units INT NOT NULL` (unidades sueltas que repone; backfill `units = quantity`).
+- `V59`: `purchase_items` gana `presentation_id`, `presentation_name` y `units` (backfill `units = quantity`). `quantity` y `unit_cost` son lo que factura el proveedor (paquetes y costo de un paquete); `units` es lo que entró al stock.
+- `V60`: `stores.uses_pos`.
+- `V61` (migración Java, `db/migration/`): quita las `UNIQUE` globales de `V1` en `products.internal_code`/`barcode`, `customers.identification` y `suppliers.tax_id` que en H2 sobrevivían a `V25`. La unicidad es por local.
+
+## Promociones de producto (módulo promotions, V81)
+- `product_promotions`: `id`, `store_id`, `name` (60, único por local), `product_id` (FK `products`), `presentation_id` (FK `product_presentations`, NULL = unidad suelta), `promo_price` DECIMAL(12,2), `starts_on`/`ends_on` DATE (ambos incluidos, `CK_product_promotions_period`), `created_at`, `updated_at`.
+- `sale_items.product_promotion_id`, `promotion_name` (60) y `regular_unit_price`: copia de lo que usó la línea, **sin FK** (borrar la promoción no toca ventas hechas). NULL en las ventas sin promoción de producto.
+
+## Productos seguidos (módulo products, V80)
+- `products.track_revenue BOOLEAN NOT NULL DEFAULT FALSE`: el administrador lo marca para ver en Ventas cuánto generó el producto (`GET /reports/tracked-products`). Solo columna nueva; todos los productos existentes quedan sin marcar.
+
+## Combos (módulo combos, V70–V71)
+- `combos`: `id`, `store_id`, `name` (100), `sale_price`, `tax_rate`, `active`, `created_at`, `updated_at`. Índice `IDX_combos_store`.
+- `combo_items`: `combo_id`, `product_id`, `presentation_id` (nulo = unidad suelta), `quantity`. Índice `IDX_combo_items_combo`.
+- `V71`: `sale_items.combo_id` (FK a `combos`); `CK_sale_items_target` se reescribe con `CASE` (bug de H2 con `IN`/`OR`): `PRODUCT`, `SERVICE` o `COMBO`, cada uno con solo su id. `sale_item_components` (`sale_item_id`, `product_id`, `presentation_id`, `units`). Detalle en `modules/combos/spec.md` y `modules/sales/spec.md`.
+
+## Turnos de caja (módulo cashregister, V57)
+- `cash_sessions`: un turno por usuario (`open_user_id` único mientras está abierto), con fondo inicial, y al cerrar el esperado, el contado y la diferencia congelados.
+- `cash_session_totals`: total vendido por método de pago, congelado al cerrar. `cash_register_settings`: si el local exige turno para vender (`required`, `FALSE` por defecto).
+- `sales`, `credit_movements` y `sale_returns` ganan `cash_session_id` (nulo en lo anterior); `sale_returns.cash_refund` es el efectivo devuelto.
+
 ## Columna `document_key` en `store_documents` (módulo stores, V54)
 Clave del archivo en el almacenamiento privado. `document_url` pasa a ser opcional: solo la tienen los documentos subidos antes del traslado, y la API no la devuelve.
 
@@ -251,6 +282,9 @@ Clave del archivo en el almacenamiento privado. `document_url` pasa a ser opcion
 | IDX_credit_movements_sale | credit_movements(sale_id) | V31 |
 | IDX_finance_movements_store_date | finance_movements(store_id, movement_date) | V48 |
 | IDX_sale_items_service | sale_items(service_id) | V29 |
+| IDX_combos_store, IDX_combo_items_combo | combos(store_id), combo_items(combo_id) | V70 |
+| IDX_sale_items_combo, IDX_sale_item_components_item / _product | sale_items(combo_id), sale_item_components(sale_item_id), sale_item_components(product_id) | V71 |
+| IDX_electronic_invoices_quota, IDX_billing_document_quota_grants_period | electronic_invoices(store_id, quota_counted_at), billing_document_quota_grants(plan_store_id, period_start) | V75 |
 
 Búsquedas por `barcode`, `internal_code` e `identification` se resuelven con las restricciones `UNIQUE` por local (V9), no con índices `IDX_` aparte.
 
@@ -267,7 +301,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V58`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V87` (`V85` ya está en `main`).
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.
@@ -281,10 +315,17 @@ V43 agrega contexto fiscal (`environment`, `provider_name`, `provider_company_id
 V44 crea `billing_company_registration`, con reserva por local/entorno/proveedor, identidad fiscal, operación, estado y recepción de empresa. Restricciones únicas protegen la operación del local y la asociación de una misma empresa.
 
 Las migraciones de facturación se renumeraron de V33–V39 a V38–V44 para ir después de las V33–V37 de `main`; la actualización desde la historia de `main` se probó en H2 (modo PostgreSQL). Ver [preproducción](modules/billing/preproduction.md).
+## Bonos (V83)
 
-## Tabla `payment_attempts` (módulo payments, V57)
+`promotions`: `min_purchase`, `valid_until`, `blocked_dates`. `sales`: `voucher_name`, `voucher_min_purchase`. Todas anulables.
 
-`V57__Payment_Attempts.sql`. Sin `CHECK` (los valores se validan en la aplicación, por el bug de H2 2.4.x al validar `CHECK … IN (…)`). Reglas en `modules/payments/spec.md`.
+## V84: inicio de vigencia del bono
+
+`promotions.valid_from` (`DATE`, nulo): primer día en que se recibe el bono.
+
+## Tabla `payment_attempts` (módulo payments, V86)
+
+`V86__Payment_Attempts.sql`. Sin `CHECK` (los valores se validan en la aplicación, por el bug de H2 2.4.x al validar `CHECK … IN (…)`). Reglas en `modules/payments/spec.md`.
 
 | Columna | Detalle |
 |---|---|

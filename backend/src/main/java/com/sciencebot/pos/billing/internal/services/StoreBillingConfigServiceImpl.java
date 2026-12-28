@@ -58,6 +58,14 @@ public class StoreBillingConfigServiceImpl implements StoreBillingConfigService 
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
+    /** Yearly document quota of the plan. Always injected by Spring; unit tests that build this by hand skip it. */
+    private DocumentQuotaService documentQuota;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setDocumentQuota(@Lazy DocumentQuotaService documentQuota) {
+        this.documentQuota = documentQuota;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public BillingActivationDto get(Long storeId) {
@@ -168,6 +176,10 @@ public class StoreBillingConfigServiceImpl implements StoreBillingConfigService 
         config.setStatusReason(target.requiresReason() ? reason.trim() : null);
         config.setUpdatedBy(actor);
         StoreBillingConfig saved = repository.save(config);
+        if (target == BillingActivationStatus.ACTIVE && documentQuota != null) {
+            // The first activation of the plan's pool starts its yearly document quota; later ones keep the date.
+            documentQuota.startQuotaYear(storeId, java.time.LocalDateTime.now());
+        }
 
         if (notify) {
             notifyStore(saved, target, reason);

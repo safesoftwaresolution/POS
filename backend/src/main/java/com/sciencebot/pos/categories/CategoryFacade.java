@@ -9,4 +9,7 @@ public interface CategoryFacade {
     CategoryDto updateCategory(Long id, UpdateCategoryCommand command);
     void deleteCategory(Long id);
     List<CategoryDto> listAll();
+
+    /** Nombre de cada categoría por id, sin contar productos (barato: úselo cuando solo hace falta el nombre). */
+    java.util.Map<Long, String> namesById();
 }

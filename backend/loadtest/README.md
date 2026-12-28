@@ -37,3 +37,21 @@ errores HTTP y de negocio < 1 %.
   (esperar `idle in transaction` bajo y sin crecer; si hay hilos esperando, subir `HIKARI_MAX_POOL_SIZE`).
 - Comparar el p95 de `sales_create` con y sin reportes concurrentes.
 - Con los resultados, reemplazar las estimaciones de `docs/_deployment.md` ("Capacidad y límites") por números medidos.
+
+## Alternativa con JMeter
+
+`pos-load.jmx` simula sesiones de caja: cada usuario inicia sesión una vez y luego consulta productos y crea ventas con claves de idempotencia únicas. Usa cuentas de tiendas **de prueba**, productos activos con stock abundante y una base de datos desechable. No mide la capacidad del VPS si se ejecuta contra la máquina local. La carga se genera desde otra máquina para no consumir los recursos del servidor medido.
+
+1. Instala [Apache JMeter](https://jmeter.apache.org/download_jmeter.cgi) y Java 17 o posterior.
+2. Crea fuera del repositorio un CSV UTF-8 sin encabezado con filas `usuario,clave` (sin comas dentro de esos campos). Prepara al menos tantas cuentas como sesiones concurrentes; una cuenta por tienda permite probar aislamiento y distribución. `USERS` representa sesiones, no solicitudes por segundo. No publiques ni incluyas ese CSV en los resultados.
+3. Desde `backend/loadtest`, ejecuta en modo no gráfico (PowerShell):
+
+```powershell
+$jmeter = 'C:\ruta\apache-jmeter-5.6.3\bin\ApacheJMeter.jar'
+$accounts = 'C:\ruta\privada\usuarios-prueba.csv'
+& java -jar $jmeter -n -t .\pos-load.jmx -l C:\ruta\resultados\resultado.jtl -e -o C:\ruta\resultados\reporte `
+  "-JUSERS_CSV=$accounts" -JHOST=localhost -JPORT=8080 -JPROTOCOL=http `
+  -JUSERS=10 -JRAMP_SECONDS=60 -JLOOPS=100 -JTHINK_MS=1000
+```
+
+`HOST`, `PORT` y `PROTOCOL` deben señalar **solo** un entorno autorizado. El directorio de `-o` no debe existir antes de la corrida. Empieza con 1 usuario y 1 iteración, luego incrementa usuarios de forma escalonada. Cada iteración realiza una consulta y una venta; el inicio de sesión ocurre solo una vez por usuario. Este plan no carga reportes; el script k6 anterior cubre ese flujo. Revisa errores HTTP/negocio, throughput, p95/p99 de `sales_create`, CPU/RAM, pool de conexiones y stock final. Un timeout no prueba que una venta no se haya confirmado: comprueba las ventas en la base de datos. El límite operativo se alcanza cuando la latencia o los errores superan el objetivo acordado de forma sostenida, no por un pico aislado de CPU. Los archivos JTL y el reporte pueden contener datos del entorno: guárdalos fuera del repositorio para pruebas reales.

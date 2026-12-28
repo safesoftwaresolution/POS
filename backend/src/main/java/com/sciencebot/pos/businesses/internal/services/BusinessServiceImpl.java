@@ -1,6 +1,7 @@
 package com.sciencebot.pos.businesses.internal.services;
 
 import com.sciencebot.pos.businesses.BillingMode;
+import com.sciencebot.pos.businesses.BranchDefaultsDto;
 import com.sciencebot.pos.businesses.BranchDto;
 import com.sciencebot.pos.businesses.BusinessDto;
 import com.sciencebot.pos.businesses.BusinessFacade;
@@ -12,6 +13,8 @@ import com.sciencebot.pos.businesses.internal.entities.BusinessEntity;
 import com.sciencebot.pos.businesses.internal.mappers.BusinessMapper;
 import com.sciencebot.pos.businesses.internal.repositories.BusinessAuditRepository;
 import com.sciencebot.pos.businesses.internal.repositories.BusinessRepository;
+import com.sciencebot.pos.settings.SettingsDto;
+import com.sciencebot.pos.settings.SettingsFacade;
 import com.sciencebot.pos.stores.CreateStoreCommand;
 import com.sciencebot.pos.stores.StoreDto;
 import com.sciencebot.pos.stores.StoreFacade;
@@ -26,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @Transactional(readOnly = true)
@@ -39,6 +43,7 @@ public class BusinessServiceImpl implements BusinessFacade {
     private final BusinessMapper mapper;
     private final StoreFacade storeFacade;
     private final UserFacade userFacade;
+    private final SettingsFacade settingsFacade;
     /** Lazy: billing resolves the invoicing source through this module, so it cannot be injected directly. */
     private final org.springframework.beans.factory.ObjectProvider<com.sciencebot.pos.billing.api.BillingFacade> billingFacadeProvider;
 
@@ -47,6 +52,7 @@ public class BusinessServiceImpl implements BusinessFacade {
                                BusinessMapper mapper,
                                StoreFacade storeFacade,
                                UserFacade userFacade,
+                               SettingsFacade settingsFacade,
                                org.springframework.beans.factory.ObjectProvider<com.sciencebot.pos.billing.api.BillingFacade> billingFacadeProvider) {
         this.billingFacadeProvider = billingFacadeProvider;
         this.businessRepository = businessRepository;
@@ -54,6 +60,7 @@ public class BusinessServiceImpl implements BusinessFacade {
         this.mapper = mapper;
         this.storeFacade = storeFacade;
         this.userFacade = userFacade;
+        this.settingsFacade = settingsFacade;
     }
 
     @Override
@@ -216,6 +223,28 @@ public class BusinessServiceImpl implements BusinessFacade {
     }
 
     @Override
+    public BranchDefaultsDto branchDefaults(String ownerUsername) {
+        BusinessEntity business = ownedBy(ownerUsername)
+                .orElseThrow(() -> new AccessDeniedException("No eres dueño de un negocio."));
+        return parentData(storeFacade.getById(business.getMainStoreId()));
+    }
+
+    /** What the main store saved in its settings wins over its registration record, which settings do not update. */
+    private BranchDefaultsDto parentData(StoreDto main) {
+        Optional<SettingsDto> settings = settingsFacade.findSettings(main.id());
+        return new BranchDefaultsDto(
+                saved(settings.map(SettingsDto::businessName), "Mi Negocio", main.name()),
+                saved(settings.map(SettingsDto::email), null, main.email()),
+                saved(settings.map(SettingsDto::phone), "Por definir", main.phone()),
+                saved(settings.map(SettingsDto::address), "Por definir", main.address()),
+                saved(settings.map(SettingsDto::taxId), null, main.taxId()));
+    }
+
+    private static String saved(Optional<String> value, String placeholder, String fallback) {
+        return value.filter(v -> !v.isBlank() && !v.equals(placeholder)).orElse(fallback);
+    }
+
+    @Override
     @Transactional
     public BranchDto createBranch(String ownerUsername, CreateStoreCommand command) {
         BusinessEntity owned = ownedBy(ownerUsername)
@@ -233,10 +262,10 @@ public class BusinessServiceImpl implements BusinessFacade {
                 command.storeCategoryId() != null ? command.storeCategoryId() : main.storeCategoryId(),
                 command.phone(),
                 command.email(),
-                command.website(),
+                command.website() != null ? command.website() : main.website(),
                 command.address(),
                 // Mismo NIT: el de la sucursal principal manda, no lo que mande el cliente.
-                business.getBillingMode() == BillingMode.SHARED_TAX_ID ? main.taxId() : command.taxId());
+                business.getBillingMode() == BillingMode.SHARED_TAX_ID ? parentData(main).taxId() : command.taxId());
         StoreDto created = storeFacade.createBranch(business.getId(), effective);
         audit(business, "BRANCH_CREATED", created.id(), "Creada por el dueño; queda pendiente de revisión.");
         return new BranchDto(created.id(), created.name(), created.status(), false);

@@ -38,6 +38,17 @@ public class Sale {
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(name = "discount_amount", nullable = false, precision = 12, scale = 2)
+    @org.hibernate.annotations.ColumnDefault("0")
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
+    /** Voucher the sale was paid with (a copy: deleting the promotion keeps it); null = none. */
+    @Column(name = "voucher_name", length = 60)
+    private String voucherName;
+
+    @Column(name = "voucher_min_purchase", precision = 12, scale = 2)
+    private BigDecimal voucherMinPurchase;
+
     @Column(name = "cash_received", nullable = false, precision = 12, scale = 2)
     private BigDecimal cashReceived;
 
@@ -51,11 +62,26 @@ public class Sale {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
+    /** Set when the sale is voided: it is kept, but no longer counts anywhere. */
+    @Column(name = "voided_at")
+    private LocalDateTime voidedAt;
+
+    @Column(name = "voided_by")
+    private Long voidedBy;
+
+    /** Cash session this sale was rung against; null when the store does not use sessions or before they existed. */
+    @Column(name = "cash_session_id")
+    private Long cashSessionId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SaleItem> items = new ArrayList<>();
+
+    /** Vacía salvo en las ventas con varios medios de pago (`payment_method` = MIXED). */
+    @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<SalePayment> payments = new ArrayList<>();
 
     @PrePersist
     protected void onCreate() {

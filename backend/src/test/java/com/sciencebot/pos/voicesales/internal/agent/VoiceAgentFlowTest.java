@@ -65,6 +65,11 @@ class VoiceAgentFlowTest {
         SecurityContextHolder.clearContext();
         TenantContext.clear();
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        // The platform administrator activated every store used here.
+        for (long store : new long[] {51L, 52L, 54L, 55L, 56L}) {
+            db.sql("insert into voice_assistant_stores (store_id, enabled) select ?, true where not exists "
+                    + "(select 1 from voice_assistant_stores where store_id = ?)").params(store, store).update();
+        }
     }
 
     private void script(ScriptedChatModel.Step... steps) {

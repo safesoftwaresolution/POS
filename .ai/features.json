@@ -516,10 +516,39 @@
     },
     {
       "id": "FEAT-039",
+      "title": "Turnos de caja por usuario con consolidado del local",
+      "description": "Pedido del usuario: \"el vendedor abre una caja y esa caja está para ese vendedor\"; \"otro vendedor ... abra otra caja\"; \"el administrador sí pueda ver el consolidado total\"; \"perdon que si vea el consolidado\" (el supervisor también). Spec: backend/docs/modules/cashregister/spec.md. Registro de la tarea: odd/tasks/cashregister.md.",
+      "acceptance_criteria": [
+        "Cada usuario abre su propio turno con fondo inicial; solo uno abierto por usuario y dos vendedores del mismo local pueden tener el suyo a la vez",
+        "Ventas, abonos de fiado en efectivo y devoluciones en efectivo se vinculan al turno de quien opera; con el requisito apagado (por defecto) el sistema se comporta como antes",
+        "Cerrar congela esperado, contado y diferencia; toda diferencia exige nota; una venta concurrente con el cierre nunca queda fuera del efectivo congelado",
+        "ADMINISTRATOR y SUPERVISOR ven turnos y consolidado; SELLER solo los suyos; SUPER_ADMIN activa el requisito por tienda",
+        "Backend y frontend en verde"
+      ],
+      "status": "in_progress",
+      "assigned_to": "implementer",
+      "notes": "Fase 1 implementada inline por el Leader; pendiente revisión del Reviewer y commits con OK del usuario. Migración V57. Fuera de alcance: ingresos/egresos manuales de finance (fase 2) y modo offline."
+    },
+    {
+      "id": "FEAT-040",
+      "title": "Presentaciones de producto: paquete y unidad con un solo stock",
+      "description": "Pedido del usuario: \"se vende el paquete que vienen 20 y tambien se vende indiviudal ... son el mismo producto\"; \"Abro y vendo sueltos\". Spec: backend/docs/modules/products/presentations.md. Registro de la tarea: odd/tasks/product-presentations.md.",
+      "acceptance_criteria": [
+        "El stock es un solo contador en unidades sueltas; vender un paquete descuenta cantidad x unidades con el mismo UPDATE atomico (sin sobreventa)",
+        "El precio y las unidades por presentacion salen del servidor; la devolucion repone las unidades sueltas",
+        "Los reportes de unidades vendidas usan sale_items.units; un producto sin presentaciones se comporta como antes",
+        "Backend en verde (fase 1: V58, ventas, devoluciones, reportes)"
+      ],
+      "status": "in_progress",
+      "assigned_to": "implementer",
+      "notes": "Fase 1 implementada. Pendientes: fase 2 (compras por presentacion V59 y linea DIAN, codigo de unidad del paquete por validar con Alegra) y fase 3 (POS)."
+    },
+    {
+      "id": "FEAT-041",
       "title": "Pago en línea de las solicitudes de plan con Wompi",
       "description": "Paso 3 del diseño de suscripciones (proveedor de pago). El ADMINISTRATOR paga su solicitud de plan PENDING con Wompi Web Checkout (pago único por período) y el sistema la aprueba cuando Wompi confirma el pago (webhook firmado, consulta al volver y job de conciliación). Módulo nuevo payments; la aprobación manual sigue como respaldo. Especificación completa y tareas T1–T4 en odd/tasks/wompi-plan-payments.md.",
       "acceptance_criteria": [
-        "V57 crea payment_attempts (probado con Flyway sobre H2)",
+        "V86 crea payment_attempts (probado con Flyway sobre H2)",
         "Con Wompi habilitado y llaves inválidas o de otro ambiente el arranque falla nombrando la propiedad; deshabilitado arranca sin llaves",
         "El checkout firma la integridad en el servidor y funciona con el local en solo lectura",
         "El webhook público valida el checksum con las propiedades del evento (ejemplo de la doc de Wompi como test), es idempotente y responde 401 con firma inválida",
@@ -529,7 +558,7 @@
       ],
       "status": "done",
       "assigned_to": "implementer",
-      "notes": "Rama feat/wompi-plan-payments desde develop (debd6b1). Renumerada de FEAT-038 a FEAT-039 y su migración de V52 a V57 al integrar origin/develop (allí FEAT-038 es el catálogo y V52–V56 ya existen). Supuestos A1–A5 en el documento de la feature. FEAT-033 figura pending aunque sus commits (33a06f9, cdceeeb, 68757aa) ya están en develop: no se tocó, falta que el usuario decida. Aprobado por el Reviewer en el recheck del rechazo 1 (bloqueante: purga del local sin borrar payment_attempts). Commits 6e81419, 580ef24, 4444675, 7ec662c. Abiertos: WOMPI_* en backend/.env.example (permiso denegado, lo agrega el usuario); el job de conciliación no filtra por environment; sin prueba real en sandbox de Wompi (el checksum del ejemplo de la doc no cuadra: confirmar con un evento real).",
+      "notes": "Rama feat/wompi-plan-payments desde develop (debd6b1). Renumerada de FEAT-038 a FEAT-039 y luego a FEAT-041, y su migración de V52 a V57 y luego a V86, al integrar develop (develop usa FEAT-039/040 y llega a V84; main ya usa V85). Supuestos A1–A5 en el documento de la feature. FEAT-033 figura pending aunque sus commits (33a06f9, cdceeeb, 68757aa) ya están en develop: no se tocó, falta que el usuario decida. Aprobado por el Reviewer en el recheck del rechazo 1 (bloqueante: purga del local sin borrar payment_attempts). Commits 6e81419, 580ef24, 4444675, 7ec662c. Abiertos: WOMPI_* en backend/.env.example (permiso denegado, lo agrega el usuario); el job de conciliación no filtra por environment; sin prueba real en sandbox de Wompi (el checksum del ejemplo de la doc no cuadra: confirmar con un evento real).",
       "completed_at": "2026-12-04"
     }
   ]

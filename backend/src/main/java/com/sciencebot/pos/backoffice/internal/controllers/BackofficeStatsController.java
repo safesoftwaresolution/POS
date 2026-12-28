@@ -24,8 +24,8 @@ public class BackofficeStatsController {
 
     @GetMapping("/overview")
     @Operation(summary = "Panorama general de la plataforma",
-            description = "Locales por estado y plan, usuarios por rol, facturación electrónica, locales nuevos y ventas por mes "
-                    + "(12 meses) y los locales con más ventas en los últimos 30 días.")
+            description = "Locales por estado y plan, usuarios por rol, facturación electrónica, cifras de hoy, locales nuevos y "
+                    + "ventas por día (30 días) y los locales con más ventas hoy.")
     public ResponseEntity<BackofficeStatsDto> overview() {
         return ResponseEntity.ok(statsDao.overview());
     }

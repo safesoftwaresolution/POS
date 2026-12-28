@@ -3,6 +3,7 @@ package com.sciencebot.pos.credit.internal.services;
 import com.sciencebot.pos.audit.AuditAction;
 import com.sciencebot.pos.audit.AuditFacade;
 import com.sciencebot.pos.audit.FieldChange;
+import com.sciencebot.pos.cashregister.CashRegisterFacade;
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.credit.CreditAccountDto;
 import com.sciencebot.pos.credit.CreditFacade;
@@ -19,6 +20,7 @@ import com.sciencebot.pos.customers.CustomerDto;
 import com.sciencebot.pos.customers.CustomerFacade;
 import com.sciencebot.pos.users.UserFacade;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -50,10 +52,12 @@ public class CreditServiceImpl implements CreditFacade {
     private final CustomerFacade customerFacade;
     private final UserFacade userFacade;
     private final AuditFacade auditFacade;
+    private final CashRegisterFacade cashRegisterFacade;
 
     public CreditServiceImpl(CreditAccountRepository accountRepository, CreditMovementRepository movementRepository,
                              CreditAccountReadDao readDao, CreditMovementMapper movementMapper,
-                             CustomerFacade customerFacade, UserFacade userFacade, AuditFacade auditFacade) {
+                             CustomerFacade customerFacade, UserFacade userFacade, AuditFacade auditFacade,
+                             @Lazy CashRegisterFacade cashRegisterFacade) {
         this.accountRepository = accountRepository;
         this.movementRepository = movementRepository;
         this.readDao = readDao;
@@ -61,6 +65,7 @@ public class CreditServiceImpl implements CreditFacade {
         this.customerFacade = customerFacade;
         this.userFacade = userFacade;
         this.auditFacade = auditFacade;
+        this.cashRegisterFacade = cashRegisterFacade;
     }
 
     /** Quién hace la solicitud: para firmar los movimientos y para limitar al vendedor a sus cuentas. */
@@ -121,6 +126,27 @@ public class CreditServiceImpl implements CreditFacade {
     @Override
     @Transactional
     public CreditMovementDto registerCharge(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate) {
+        Actor actor = currentActor();
+        return charge(customerId, saleId, amount, dueDate, actor.userId(), actor.username());
+    }
+
+    @Override
+    @Transactional
+    public CreditMovementDto registerChargeFor(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate,
+                                               Long userId, String username) {
+        return charge(customerId, saleId, amount, dueDate, userId, username);
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockAccounts(java.util.Collection<Long> customerIds) {
+        Long storeId = requireStoreId();
+        customerIds.stream().distinct().sorted().forEach(customerId ->
+                accountRepository.lockRow(findOrCreateAccount(storeId, customerId).getId(), storeId));
+    }
+
+    private CreditMovementDto charge(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate,
+                                     Long userId, String username) {
         BigDecimal value = requirePositive(amount, "El monto a fiar debe ser mayor a cero");
         Long storeId = requireStoreId();
         CustomerDto customer = requireCustomer(customerId);
@@ -133,7 +159,8 @@ public class CreditServiceImpl implements CreditFacade {
                     + account.getCreditLimit() + ", deuda actual: " + balance + ", se intentó fiar: " + value + ")");
         }
         LocalDate due = dueDate != null ? dueDate : LocalDate.now().plusDays(DEFAULT_DUE_DAYS);
-        return record(storeId, account, customerId, CreditMovementType.CHARGE, value, saleId, null, due, null);
+        return record(storeId, account, customerId, CreditMovementType.CHARGE, value, saleId, null, due, null, null,
+                new Actor(userId, username, false));
     }
 
     @Override
@@ -159,7 +186,10 @@ public class CreditServiceImpl implements CreditFacade {
             throw new IllegalArgumentException("El abono (" + value + ") supera la deuda actual del cliente (" + balance + ")");
         }
         String note = (command.note() == null || command.note().isBlank()) ? null : command.note().trim();
-        return record(storeId, account, customerId, CreditMovementType.PAYMENT, value, null, method, null, note);
+        // Cash taken at the counter goes into the cashier's open session (409 if the store requires one and there is none).
+        Long cashSessionId = "CASH".equals(method)
+                ? cashRegisterFacade.attachToOpenSession(currentActor().userId()).orElse(null) : null;
+        return record(storeId, account, customerId, CreditMovementType.PAYMENT, value, null, method, null, note, cashSessionId);
     }
 
     @Override
@@ -192,7 +222,7 @@ public class CreditServiceImpl implements CreditFacade {
         if (storeId == null || saleId == null) {
             return Optional.empty();
         }
-        return movementRepository.findFirstByStoreIdAndSaleIdAndType(storeId, saleId, CreditMovementType.CHARGE)
+        return movementRepository.findFirstByStoreIdAndSaleIdAndTypeOrderByIdDesc(storeId, saleId, CreditMovementType.CHARGE)
                 .map(CreditMovement::getDueDate);
     }
 
@@ -219,7 +249,19 @@ public class CreditServiceImpl implements CreditFacade {
 
     private CreditMovementDto record(Long storeId, CreditAccount account, Long customerId, CreditMovementType type,
                                      BigDecimal amount, Long saleId, String paymentMethod, LocalDate dueDate, String note) {
-        Actor actor = currentActor();
+        return record(storeId, account, customerId, type, amount, saleId, paymentMethod, dueDate, note, null);
+    }
+
+    private CreditMovementDto record(Long storeId, CreditAccount account, Long customerId, CreditMovementType type,
+                                     BigDecimal amount, Long saleId, String paymentMethod, LocalDate dueDate, String note,
+                                     Long cashSessionId) {
+        return record(storeId, account, customerId, type, amount, saleId, paymentMethod, dueDate, note, cashSessionId,
+                currentActor());
+    }
+
+    private CreditMovementDto record(Long storeId, CreditAccount account, Long customerId, CreditMovementType type,
+                                     BigDecimal amount, Long saleId, String paymentMethod, LocalDate dueDate, String note,
+                                     Long cashSessionId, Actor actor) {
         CreditMovement movement = new CreditMovement();
         movement.setStoreId(storeId);
         movement.setAccountId(account.getId());
@@ -231,6 +273,7 @@ public class CreditServiceImpl implements CreditFacade {
         movement.setPaymentMethod(paymentMethod);
         movement.setDueDate(dueDate);
         movement.setNote(note);
+        movement.setCashSessionId(cashSessionId);
         movement.setUserId(actor.userId());
         movement.setUsername(actor.username());
         return movementMapper.toDto(movementRepository.save(movement));
@@ -238,10 +281,14 @@ public class CreditServiceImpl implements CreditFacade {
 
     private CreditAccount findOrCreateAccount(Long storeId, Long customerId) {
         return accountRepository.findByStoreIdAndCustomerId(storeId, customerId).orElseGet(() -> {
-            CreditAccount created = new CreditAccount();
-            created.setStoreId(storeId);
-            created.setCustomerId(customerId);
-            return accountRepository.saveAndFlush(created);
+            // The customer row is what two first charges have in common: the second waits here and finds the account.
+            customerFacade.lock(customerId);
+            return accountRepository.findByStoreIdAndCustomerId(storeId, customerId).orElseGet(() -> {
+                CreditAccount created = new CreditAccount();
+                created.setStoreId(storeId);
+                created.setCustomerId(customerId);
+                return accountRepository.saveAndFlush(created);
+            });
         });
     }
 

@@ -44,4 +44,10 @@ public interface SaleFacade {
 
     /** Devoluciones registradas sobre una venta, más recientes primero. */
     List<SaleReturnDto> getReturnsBySale(Long saleId);
+
+    /**
+     * For billing, inside the transaction that reserves an invoice: locks the sale until it commits, so it cannot be
+     * corrected in between, and refuses a voided one.
+     */
+    void lockForInvoicing(Long storeId, Long saleId);
 }

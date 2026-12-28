@@ -31,10 +31,10 @@ export default function ReturnsBento() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const filtered = sales.filter((s) =>
+  const filtered = sales.filter((s) => !s.voided && (
     (s.invoiceNumber && s.invoiceNumber.toLowerCase().includes(search.toLowerCase())) ||
     (s.customerName && s.customerName.toLowerCase().includes(search.toLowerCase()))
-  );
+  ));
 
   const openSale = async (sale) => {
     setSelectedSale(sale);
@@ -73,7 +73,9 @@ export default function ReturnsBento() {
         .map((item) => ({ saleItemId: item.id, quantity: returnQty[item.id] || 0, item }))
         .filter((x) => x.quantity > 0)
     : [];
-  const refundPreview = itemsToReturn.reduce((sum, x) => sum + x.item.unitPrice * x.quantity, 0);
+  // Lo cobrado por esas unidades: con descuento es menos que el precio de lista.
+  const refundPreview = itemsToReturn.reduce(
+    (sum, x) => sum + Math.round((x.item.subtotal * x.quantity * 100) / x.item.quantity) / 100, 0);
 
   const submitReturn = async () => {
     if (itemsToReturn.length === 0) {
@@ -210,6 +212,9 @@ export default function ReturnsBento() {
                             {item.productName}
                             {item.itemType === 'SERVICE' && (
                               <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Servicio</span>
+                            )}
+                            {item.itemType === 'COMBO' && (
+                              <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Combo</span>
                             )}
                           </td>
                           <td data-label="Vendido" className="py-2.5 px-2 text-center tabular-nums">{item.quantity}</td>

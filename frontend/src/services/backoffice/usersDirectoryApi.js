@@ -9,6 +9,10 @@ export async function getUserDirectoryApi({ role = '', storeId = '', q = '', una
   return await fetchApi(`/backoffice/users?${params.toString()}`);
 }
 
+export async function createStoreUserApi(user) {
+  return await fetchApi('/backoffice/users', { method: 'POST', body: JSON.stringify(user) });
+}
+
 export async function getAssignableOwnersApi() {
   return await fetchApi('/backoffice/users/assignable-owners');
 }

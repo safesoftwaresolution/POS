@@ -4,6 +4,9 @@ import com.sciencebot.pos.reports.ProfitabilityReportDto;
 import com.sciencebot.pos.reports.SalesHeatmapCellDto;
 import com.sciencebot.pos.reports.StockReportDto;
 import com.sciencebot.pos.reports.TopProductDto;
+import com.sciencebot.pos.reports.TrackedProductPaymentDto;
+import com.sciencebot.pos.reports.TrackedProductPresentationDto;
+import com.sciencebot.pos.reports.TrackedProductRevenueDto;
 import com.sciencebot.pos.reports.internal.repositories.ReportProjections.ExpiringProductProjection;
 import com.sciencebot.pos.reports.internal.repositories.ReportProjections.PaymentMethodTotalProjection;
 import com.sciencebot.pos.reports.internal.repositories.ReportProjections.SalesTotalsProjection;
@@ -13,12 +16,34 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Repository
 public class ReportDaoJdbc implements ReportDao {
+
+    /**
+     * Loose units sold per product in a store and period (needs :storeId, :from, :to): product lines plus the products
+     * that left inside combos (RN-COMBO-007), from the copy each combo line keeps.
+     */
+    private static final String UNITS_SOLD_PER_PRODUCT = """
+            SELECT si.product_id AS product_id, si.units AS units
+            FROM sale_items si
+            JOIN sales s ON s.id = si.sale_id
+            WHERE si.product_id IS NOT NULL
+              AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+            UNION ALL
+            SELECT c.product_id AS product_id, c.units AS units
+            FROM sale_item_components c
+            JOIN sale_items si ON si.id = c.sale_item_id
+            JOIN sales s ON s.id = si.sale_id
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+            """;
 
     private final JdbcClient jdbcClient;
 
@@ -33,7 +58,7 @@ public class ReportDaoJdbc implements ReportDao {
                 COALESCE(SUM(s.total_amount), 0) AS totalSold,
                 COUNT(s.id) AS transactionCount
             FROM sales s
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
             """;
 
         return jdbcClient.sql(sql)
@@ -52,7 +77,7 @@ public class ReportDaoJdbc implements ReportDao {
                 COALESCE(SUM(s.total_amount), 0) AS totalAmount
             FROM sales s
             LEFT JOIN users u ON u.id = s.user_id
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
             GROUP BY u.username
             ORDER BY totalAmount DESC
             """;
@@ -74,7 +99,7 @@ public class ReportDaoJdbc implements ReportDao {
                 COUNT(s.id) AS transactionCount,
                 COALESCE(SUM(s.total_amount), 0) AS totalSold
             FROM sales s
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
             GROUP BY EXTRACT(ISODOW FROM s.created_at), EXTRACT(HOUR FROM s.created_at)
             ORDER BY dayOfWeek, hourOfDay
             """;
@@ -87,21 +112,22 @@ public class ReportDaoJdbc implements ReportDao {
                 .list();
     }
 
+    /** A weighed product sold grams and ranks by its kilos, so 50 kg does not count as 50.000 units. */
     @Override
     public List<TopProductDto> findTopSellingProducts(Long storeId, LocalDateTime from, LocalDateTime to, int limit) {
         String sql = """
             SELECT
                 p.id AS productId,
                 p.name AS productName,
-                COALESCE(SUM(si.quantity), 0) AS quantitySold
-            FROM sale_items si
-            JOIN sales s ON s.id = si.sale_id
-            JOIN products p ON p.id = si.product_id
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
-            GROUP BY p.id, p.name
-            ORDER BY quantitySold DESC
+                COALESCE(SUM(sold.units), 0) AS quantitySold,
+                p.sold_by_weight AS soldByWeight
+            FROM (%s) sold
+            JOIN products p ON p.id = sold.product_id
+            GROUP BY p.id, p.name, p.sold_by_weight
+            ORDER BY CASE WHEN p.sold_by_weight THEN COALESCE(SUM(sold.units), 0) / 1000.0
+                          ELSE COALESCE(SUM(sold.units), 0) END DESC
             LIMIT :limit
-            """;
+            """.formatted(UNITS_SOLD_PER_PRODUCT);
 
         return jdbcClient.sql(sql)
                 .param("storeId", storeId)
@@ -110,6 +136,171 @@ public class ReportDaoJdbc implements ReportDao {
                 .param("limit", limit)
                 .query(TopProductDto.class)
                 .list();
+    }
+
+    /**
+     * Products the administrator marked (products.track_revenue): what each one sold in the period as a product line
+     * (packs included, combos not: a combo's price cannot be split per product), net of the returns of those lines.
+     * A marked product without sales comes out in zero.
+     */
+    @Override
+    public List<TrackedProductRevenueDto> findTrackedProductsRevenue(Long storeId, LocalDateTime from, LocalDateTime to) {
+        String sql = """
+            SELECT
+                p.id AS productId,
+                p.name AS productName,
+                p.sold_by_weight AS soldByWeight,
+                COALESCE(sold.units, 0) - COALESCE(ret.units, 0) AS quantitySold,
+                COALESCE(sold.sales, 0) AS salesCount,
+                COALESCE(sold.amount, 0) AS grossAmount,
+                COALESCE(ret.amount, 0) AS returnedAmount,
+                COALESCE(sold.amount, 0) - COALESCE(ret.amount, 0) AS netAmount
+            FROM products p
+            LEFT JOIN (
+                SELECT si.product_id AS product_id, SUM(si.units) AS units,
+                       COUNT(DISTINCT si.sale_id) AS sales, SUM(si.subtotal) AS amount
+                FROM sale_items si
+                JOIN sales s ON s.id = si.sale_id
+                WHERE si.item_type = 'PRODUCT'
+                  AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+                GROUP BY si.product_id
+            ) sold ON sold.product_id = p.id
+            LEFT JOIN (
+                SELECT si.product_id AS product_id, SUM(ri.units) AS units, SUM(ri.subtotal) AS amount
+                FROM sale_return_items ri
+                JOIN sale_items si ON si.id = ri.sale_item_id
+                JOIN sales s ON s.id = si.sale_id
+                WHERE si.item_type = 'PRODUCT'
+                  AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+                GROUP BY si.product_id
+            ) ret ON ret.product_id = p.id
+            WHERE p.store_id = :storeId AND p.track_revenue = TRUE
+            ORDER BY netAmount DESC, p.name
+            """;
+
+        List<TrackedTotals> totals = jdbcClient.sql(sql)
+                .param("storeId", storeId)
+                .param("from", from)
+                .param("to", to)
+                .query(TrackedTotals.class)
+                .list();
+        Map<Long, List<TrackedProductPaymentDto>> payments = findTrackedProductsPayments(storeId, from, to);
+        Map<Long, List<TrackedProductPresentationDto>> presentations =
+                findTrackedProductsPresentations(storeId, from, to);
+        return totals.stream()
+                .map(t -> new TrackedProductRevenueDto(t.productId(), t.productName(), t.soldByWeight(), t.quantitySold(),
+                        t.salesCount(), t.grossAmount(), t.returnedAmount(), t.netAmount(),
+                        payments.getOrDefault(t.productId(), List.of()),
+                        presentations.getOrDefault(t.productId(), List.of())))
+                .toList();
+    }
+
+    private record TrackedPresentationRow(Long productId, String name, long quantity) {}
+
+    /**
+     * Presentations sold per marked product, net of returns (quantity is in the presentation sold, not in loose units).
+     * Only products that sold at least one pack in the period get rows; their loose sales come out with a null name.
+     */
+    private Map<Long, List<TrackedProductPresentationDto>> findTrackedProductsPresentations(Long storeId,
+            LocalDateTime from, LocalDateTime to) {
+        String sql = """
+            SELECT part.product_id AS productId, part.name AS name, SUM(part.quantity) AS quantity
+            FROM (
+                SELECT si.product_id AS product_id, si.presentation_name AS name, SUM(si.quantity) AS quantity
+                FROM sale_items si
+                JOIN sales s ON s.id = si.sale_id
+                JOIN products p ON p.id = si.product_id
+                WHERE si.item_type = 'PRODUCT' AND p.track_revenue = TRUE AND p.sold_by_weight = FALSE
+                  AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+                GROUP BY si.product_id, si.presentation_name
+                UNION ALL
+                SELECT si.product_id AS product_id, si.presentation_name AS name, -SUM(ri.quantity) AS quantity
+                FROM sale_return_items ri
+                JOIN sale_items si ON si.id = ri.sale_item_id
+                JOIN sales s ON s.id = si.sale_id
+                JOIN products p ON p.id = si.product_id
+                WHERE si.item_type = 'PRODUCT' AND p.track_revenue = TRUE AND p.sold_by_weight = FALSE
+                  AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+                GROUP BY si.product_id, si.presentation_name
+            ) part
+            GROUP BY part.product_id, part.name
+            ORDER BY part.product_id, CASE WHEN part.name IS NULL THEN 1 ELSE 0 END, part.name
+            """;
+
+        Map<Long, List<TrackedProductPresentationDto>> byProduct = new HashMap<>();
+        jdbcClient.sql(sql)
+                .param("storeId", storeId)
+                .param("from", from)
+                .param("to", to)
+                .query(TrackedPresentationRow.class)
+                .list()
+                .forEach(r -> byProduct.computeIfAbsent(r.productId(), k -> new ArrayList<>())
+                        .add(new TrackedProductPresentationDto(r.name(), r.quantity())));
+        // A product that only sold loose units has nothing to break down.
+        byProduct.values().removeIf(rows -> rows.stream().allMatch(r -> r.name() == null));
+        return byProduct;
+    }
+
+    /** Row of the totals query; the payment split is added after it (see {@link #findTrackedProductsPayments}). */
+    private record TrackedTotals(Long productId, String productName, boolean soldByWeight, long quantitySold,
+                                 long salesCount, BigDecimal grossAmount, BigDecimal returnedAmount,
+                                 BigDecimal netAmount) {}
+
+    private record TrackedPaymentRow(Long productId, String method, long salesCount, BigDecimal amount) {}
+
+    /**
+     * What each marked product generated per payment method (net of returns). A sale paid with one method counts whole
+     * for it; a split sale (sale_payments) shares each line in proportion to what each method paid, so the methods add
+     * up to the product's net amount. A method counts a sale when it took any part of it.
+     */
+    private Map<Long, List<TrackedProductPaymentDto>> findTrackedProductsPayments(Long storeId, LocalDateTime from,
+                                                                                  LocalDateTime to) {
+        String sql = """
+            SELECT part.product_id AS productId, part.method AS method,
+                   SUM(part.sales) AS salesCount, SUM(part.amount) AS amount
+            FROM (
+                SELECT si.product_id AS product_id, COALESCE(sp.payment_method, s.payment_method) AS method,
+                       COUNT(DISTINCT s.id) AS sales,
+                       SUM(CASE WHEN sp.id IS NULL THEN si.subtotal
+                                ELSE si.subtotal * sp.amount / NULLIF(pt.total, 0) END) AS amount
+                FROM sale_items si
+                JOIN sales s ON s.id = si.sale_id
+                JOIN products p ON p.id = si.product_id
+                LEFT JOIN sale_payments sp ON sp.sale_id = s.id
+                LEFT JOIN (SELECT sale_id, SUM(amount) AS total FROM sale_payments GROUP BY sale_id) pt ON pt.sale_id = s.id
+                WHERE si.item_type = 'PRODUCT' AND p.track_revenue = TRUE
+                  AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+                GROUP BY si.product_id, COALESCE(sp.payment_method, s.payment_method)
+                UNION ALL
+                SELECT si.product_id AS product_id, COALESCE(sp.payment_method, s.payment_method) AS method,
+                       0 AS sales,
+                       -SUM(CASE WHEN sp.id IS NULL THEN ri.subtotal
+                                 ELSE ri.subtotal * sp.amount / NULLIF(pt.total, 0) END) AS amount
+                FROM sale_return_items ri
+                JOIN sale_items si ON si.id = ri.sale_item_id
+                JOIN sales s ON s.id = si.sale_id
+                JOIN products p ON p.id = si.product_id
+                LEFT JOIN sale_payments sp ON sp.sale_id = s.id
+                LEFT JOIN (SELECT sale_id, SUM(amount) AS total FROM sale_payments GROUP BY sale_id) pt ON pt.sale_id = s.id
+                WHERE si.item_type = 'PRODUCT' AND p.track_revenue = TRUE
+                  AND s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+                GROUP BY si.product_id, COALESCE(sp.payment_method, s.payment_method)
+            ) part
+            GROUP BY part.product_id, part.method
+            ORDER BY part.product_id, SUM(part.amount) DESC
+            """;
+
+        Map<Long, List<TrackedProductPaymentDto>> byProduct = new HashMap<>();
+        jdbcClient.sql(sql)
+                .param("storeId", storeId)
+                .param("from", from)
+                .param("to", to)
+                .query(TrackedPaymentRow.class)
+                .list()
+                .forEach(r -> byProduct.computeIfAbsent(r.productId(), k -> new ArrayList<>())
+                        .add(new TrackedProductPaymentDto(r.method(), r.salesCount(),
+                                r.amount().setScale(2, RoundingMode.HALF_UP))));
+        return byProduct;
     }
 
     @Override
@@ -176,20 +367,24 @@ public class ReportDaoJdbc implements ReportDao {
                 .list();
     }
 
+    /**
+     * A weighed product sold grams at prices per kilo, so its margin is divided by 1000 (weighed-products.md). Only
+     * that branch divides: on PostgreSQL a numeric division widens the scale, and unit products keep their 2 decimals.
+     */
     @Override
     public List<ProfitabilityReportDto> findProfitabilityReport(Long storeId, LocalDateTime from, LocalDateTime to) {
         String sql = """
             SELECT
                 p.id AS productId,
                 p.name AS productName,
-                COALESCE(SUM((p.sale_price - p.purchase_price) * si.quantity), 0) AS profitAmount
-            FROM sale_items si
-            JOIN sales s ON s.id = si.sale_id
-            JOIN products p ON p.id = si.product_id
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
-            GROUP BY p.id, p.name, p.sale_price, p.purchase_price
+                COALESCE(SUM(CASE WHEN p.sold_by_weight
+                                  THEN ROUND((p.sale_price - p.purchase_price) * sold.units / 1000, 2)
+                                  ELSE (p.sale_price - p.purchase_price) * sold.units END), 0) AS profitAmount
+            FROM (%s) sold
+            JOIN products p ON p.id = sold.product_id
+            GROUP BY p.id, p.name, p.sale_price, p.purchase_price, p.sold_by_weight
             ORDER BY profitAmount DESC
-            """;
+            """.formatted(UNITS_SOLD_PER_PRODUCT);
 
         return jdbcClient.sql(sql)
                 .param("storeId", storeId)
@@ -240,11 +435,12 @@ public class ReportDaoJdbc implements ReportDao {
     public List<PaymentMethodTotalProjection> findSalesTotalsByPaymentMethod(Long storeId, LocalDateTime from, LocalDateTime to) {
         String sql = """
             SELECT
-                s.payment_method AS paymentMethod,
-                COALESCE(SUM(s.total_amount), 0) AS totalAmount
+                COALESCE(p.payment_method, s.payment_method) AS paymentMethod,
+                COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0) AS totalAmount
             FROM sales s
-            WHERE s.store_id = :storeId AND s.created_at >= :from AND s.created_at <= :to
-            GROUP BY s.payment_method
+            LEFT JOIN sale_payments p ON p.sale_id = s.id
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+            GROUP BY COALESCE(p.payment_method, s.payment_method)
             ORDER BY totalAmount DESC
             """;
 
@@ -261,10 +457,11 @@ public class ReportDaoJdbc implements ReportDao {
         String sql = """
             SELECT
                 COALESCE(u.username, 'Desconocido') AS sellerName,
-                COALESCE(SUM(s.total_amount), 0) AS totalAmount
+                COALESCE(SUM(COALESCE(p.amount, s.total_amount)), 0) AS totalAmount
             FROM sales s
             LEFT JOIN users u ON u.id = s.user_id
-            WHERE s.store_id = :storeId AND s.payment_method = 'CASH'
+            LEFT JOIN sale_payments p ON p.sale_id = s.id
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND COALESCE(p.payment_method, s.payment_method) = 'CASH'
                 AND s.created_at >= :from AND s.created_at <= :to
             GROUP BY u.username
             ORDER BY totalAmount DESC

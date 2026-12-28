@@ -33,7 +33,7 @@ Plataforma multi-tenant de API REST para gestión de ventas, inventario y factur
 | Mesas y reservas | No es software de restaurante |
 | Despachos/domicilios | Entrega inmediata en mostrador |
 | Múltiples monedas | Moneda local única |
-| Múltiples cajas físicas por tienda | Una sola caja por local |
+| Múltiples cajas físicas por tienda | **Ya no excluido**: cada usuario abre su propio turno de caja (módulo `cashregister`, `V57`); no se modela el cajón físico como entidad |
 
 **Ya NO están excluidos** (implementados desde entonces, ver `V8`–`V19` en `db/migration/` y `_roadmap.md`): notas crédito y débito electrónicas (`billing`, `V18`/`V19`), devoluciones de venta (`sales` — notas de devolución, no notas crédito contables), múltiples métodos de pago (`sales`, catálogo dinámico vía `settings`) y múltiples sucursales (multi-tenancy por `store_id`, ver `stores` y `_security.md`).
 

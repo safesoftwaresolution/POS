@@ -97,6 +97,19 @@ class VoiceSaleResolverTest {
         assertThat(draft.pendingFields()).contains("items[0].quantity", "customer", "cashReceived");
     }
 
+    /** weighed-products.md, RN-PESO-010: a dictated quantity is never a weight. */
+    @Test
+    void aWeighedProductIsNeverACandidate() {
+        ProductDto meat = new ProductDto(13L, "P-13", null, "Carne molida", null, null, null, BigDecimal.ONE,
+                new BigDecimal("28500"), 5000, 0, true, null, BigDecimal.ZERO, null, null, null, null, true, null);
+        when(products.searchProducts(anyString(), isNull(), eq(true), any())).thenReturn(new PageImpl<>(List.of(meat)));
+
+        var reference = resolver.resolve(intent("carne molida", 2, "CASH", null)).items().getFirst().item();
+
+        assertThat(reference.status()).isEqualTo(NOT_FOUND);
+        assertThat(reference.candidates()).isEmpty();
+    }
+
     @Test
     void productServiceNameCollisionDoesNotPreferOneKind() {
         when(products.searchProducts(anyString(), isNull(), eq(true), any()))

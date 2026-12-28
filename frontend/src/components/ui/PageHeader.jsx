@@ -8,7 +8,7 @@ export default function PageHeader({ title, subtitle, actions }) {
         <h1 className="text-2xl font-black text-ink">{title}</h1>
         {subtitle && <p className="text-xs text-ink-soft font-medium">{subtitle}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

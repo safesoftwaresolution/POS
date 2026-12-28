@@ -16,13 +16,22 @@ import {
   Users,
   CreditCard,
   Trash2,
-  ScanLine
+  RotateCcw,
+  ScanLine,
+  Mic,
+  Wallet,
+  ChevronDown,
+  ChevronRight
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { groupStores } from '../../utils/storeGroups';
 import { storeUpdatePayload } from '../../utils/storePayload';
 import TemplateChips from '../../components/backoffice/TemplateChips';
 import InvoiceReadingModal from '../../components/backoffice/InvoiceReadingModal';
+import VoiceAssistantModal from '../../components/backoffice/VoiceAssistantModal';
+import CashRegisterModal from '../../components/backoffice/CashRegisterModal';
 import StoreSubscriptionModal from '../../components/backoffice/StoreSubscriptionModal';
+import ResetSalesModal from '../../components/backoffice/ResetSalesModal';
 import {
   getBackofficeMetricsApi,
   getBackofficeStoresApi,
@@ -104,6 +113,18 @@ export default function StoresBento() {
   );
   const { plans, planUsage } = planData;
   const [errorMsg, setErrorMsg] = useState('');
+  const [openGroups, setOpenGroups] = useState({});
+
+  // Las sucursales van plegadas bajo su principal; se abren solas al filtrar o si alguna espera aprobación.
+  const filtering = Boolean(debouncedSearch) || statusFilter !== 'ALL';
+  const rows = groupStores(stores, planUsage).flatMap(({ store, branches, mainStoreName }) => {
+    const pending = branches.filter((b) => b.status === 'PENDING_VERIFICATION').length;
+    const open = openGroups[store.id] ?? (filtering || pending > 0);
+    const head = { store, branchCount: branches.length, pending, open, mainStoreName, nested: false };
+    return open
+      ? [head, ...branches.map((b) => ({ store: b, branchCount: 0, nested: true, mainStoreName: store.name }))]
+      : [head];
+  });
 
   const [showStoreModal, setShowStoreModal] = useState(false);
   const [editingStore, setEditingStore] = useState(null);
@@ -113,12 +134,15 @@ export default function StoresBento() {
   const [subscriptionStore, setSubscriptionStore] = useState(null);
   const [docsStore, setDocsStore] = useState(null);
   const [readingStore, setReadingStore] = useState(null);
+  const [voiceStore, setVoiceStore] = useState(null);
+  const [cashStore, setCashStore] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [docsLoading, setDocsLoading] = useState(false);
   const [rejectingDoc, setRejectingDoc] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
 
   const [deletingStore, setDeletingStore] = useState(null);
+  const [resettingStore, setResettingStore] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -138,6 +162,12 @@ export default function StoresBento() {
     } catch (err) {
       setErrorMsg(err.message || 'No se pudo cambiar el plan.');
     }
+  };
+
+  const handleSalesReset = () => {
+    notify(`Las ventas de "${resettingStore.name}" quedaron en cero.`, { title: 'Ventas reiniciadas', danger: false });
+    setResettingStore(null);
+    refreshAll();
   };
 
   const openDeleteStore = (store) => {
@@ -375,11 +405,28 @@ export default function StoresBento() {
                 </tr>
               </thead>
               <tbody>
-                {stores.map(s => (
-                  <tr key={s.id} className="border-t border-line hover:bg-gray-50/60 dark:hover:bg-white/5">
-                    <td data-label="" className="px-2 py-3">
+                {rows.map(({ store: s, branchCount, pending, open, mainStoreName, nested }) => {
+                  const isBranch = nested || Boolean(mainStoreName);
+                  return (
+                  <tr key={s.id} className={`border-t border-line hover:bg-gray-50/60 dark:hover:bg-white/5 ${nested ? 'bg-page' : ''}`}>
+                    <td data-label="" className={`px-2 py-3 ${nested ? 'md:pl-8 md:border-l-4 md:border-l-brand/40' : ''}`}>
                       <p className="font-extrabold text-ink">{s.name}</p>
                       <p className="text-[10px] text-ink-muted font-mono">NIT: {s.taxId || '—'}</p>
+                      {isBranch && (
+                        <p className="mt-1 text-[10px] font-bold text-ink-soft">Sucursal de {mainStoreName}</p>
+                      )}
+                      {branchCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setOpenGroups((g) => ({ ...g, [s.id]: !open }))}
+                          aria-expanded={open}
+                          className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand/10 text-[10px] font-extrabold text-brand cursor-pointer"
+                        >
+                          {open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                          Principal · {branchCount} {branchCount === 1 ? 'sucursal' : 'sucursales'}
+                          {pending > 0 && ` · ${pending} por aprobar`}
+                        </button>
+                      )}
                     </td>
                     <td data-label="Categoría" className="px-2 py-3">
                       <select
@@ -417,6 +464,11 @@ export default function StoresBento() {
                       </select>
                     </td>
                     <td data-label="Plan" className="px-2 py-3">
+                      {isBranch ? (
+                        <p className="text-[10px] font-extrabold text-ink-soft" title="Usa el plan del local principal">
+                          {planUsage[s.id]?.planName} (heredado)
+                        </p>
+                      ) : (
                       <select
                         value={s.planCode || ''}
                         onChange={(e) => handleChangePlan(s, e.target.value)}
@@ -426,6 +478,7 @@ export default function StoresBento() {
                           <option key={p.code} value={p.code}>{p.name}</option>
                         ))}
                       </select>
+                      )}
                       {planUsage[s.id] && (
                         <p className={`mt-1 text-[10px] font-bold tabular-nums ${
                           planUsage[s.id].activeUsers > planUsage[s.id].maxActiveUsers
@@ -456,14 +509,16 @@ export default function StoresBento() {
                         >
                           <Users className="w-4 h-4" />
                         </Link>
-                        <button
-                          onClick={() => setSubscriptionStore(s)}
-                          title="Suscripción"
-                          aria-label="Suscripción"
-                          className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
-                        >
-                          <CreditCard className="w-4 h-4" />
-                        </button>
+                        {!isBranch && (
+                          <button
+                            onClick={() => setSubscriptionStore(s)}
+                            title="Suscripción"
+                            aria-label="Suscripción"
+                            className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                          >
+                            <CreditCard className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           onClick={() => openDocuments(s)}
                           title="Documentos KYC"
@@ -480,11 +535,35 @@ export default function StoresBento() {
                           <ScanLine className="w-4 h-4" />
                         </button>
                         <button
+                          onClick={() => setVoiceStore(s)}
+                          title="Asistente de caja"
+                          aria-label={`Asistente de caja de ${s.name}`}
+                          className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <Mic className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => setCashStore(s)}
+                          title="Caja obligatoria"
+                          aria-label={`Caja obligatoria de ${s.name}`}
+                          className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <Wallet className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => openEditStore(s)}
                           title="Editar local"
                           className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
                         >
                           <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => setResettingStore(s)}
+                          title="Reiniciar ventas"
+                          aria-label={`Reiniciar ventas de ${s.name}`}
+                          className="p-1.5 text-ink-muted hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer"
+                        >
+                          <RotateCcw className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => openDeleteStore(s)}
@@ -496,7 +575,8 @@ export default function StoresBento() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -504,6 +584,10 @@ export default function StoresBento() {
       </div>
 
       {subscriptionStore && (<StoreSubscriptionModal store={subscriptionStore} onClose={() => setSubscriptionStore(null)} />)}
+
+      {resettingStore && (
+        <ResetSalesModal store={resettingStore} onClose={() => setResettingStore(null)} onDone={handleSalesReset} />
+      )}
 
       {/* Create/Edit Store Modal */}
       {deletingStore && (
@@ -670,6 +754,8 @@ export default function StoresBento() {
 
       {/* Documents Modal */}
       {readingStore && <InvoiceReadingModal store={readingStore} onClose={() => setReadingStore(null)} />}
+      {voiceStore && <VoiceAssistantModal store={voiceStore} onClose={() => setVoiceStore(null)} />}
+      {cashStore && <CashRegisterModal store={cashStore} onClose={() => setCashStore(null)} />}
 
       {docsStore && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">

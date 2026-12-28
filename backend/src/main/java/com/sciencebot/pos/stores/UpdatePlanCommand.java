@@ -18,6 +18,7 @@ import java.util.List;
 /**
  * Replaces ALL the editable content of a plan (the code and the sort order never change). A null price or null
  * documents clears the value ("not defined yet"); a null or empty {@code extraPacks} removes every pack.
+ * A plan with electronic invoicing must say how many documents it includes: null would mean no limit.
  */
 public record UpdatePlanCommand(
     @NotBlank(message = "El nombre del plan es obligatorio")
@@ -54,6 +55,16 @@ public record UpdatePlanCommand(
         @Digits(integer = 10, fraction = 2, message = "El precio del paquete admite hasta 10 enteros y 2 decimales")
         BigDecimal price
     ) {}
+
+    public static final String DOCUMENTS_REQUIRED_MESSAGE =
+            "Un plan con facturación electrónica debe indicar cuántos documentos incluye por año";
+
+    /** A missing {@code billingIncluded} is reported by its own rule. */
+    @JsonIgnore
+    @AssertTrue(message = DOCUMENTS_REQUIRED_MESSAGE)
+    public boolean isDocumentsDefinedWhenBillingIncluded() {
+        return !Boolean.TRUE.equals(billingIncluded) || includedDocumentsPerYear != null;
+    }
 
     /** Two packs with the same number of documents would collide on the unique key of the catalog. */
     @JsonIgnore

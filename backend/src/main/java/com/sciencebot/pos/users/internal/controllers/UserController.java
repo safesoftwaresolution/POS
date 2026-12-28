@@ -164,7 +164,8 @@ public class UserController {
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     @Operation(
             summary = "Eliminar usuario",
-            description = "Elimina permanentemente un usuario del sistema. Solo para **ADMINISTRATOR**."
+            description = "Baja lógica: el usuario deja de existir para el local y su nombre de usuario y correo quedan libres "
+                    + "para registrarse de nuevo. Solo para **ADMINISTRATOR**."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Usuario eliminado", content = @Content),

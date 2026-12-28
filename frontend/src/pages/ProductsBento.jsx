@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { Plus, Search, Package, Layers, FileSpreadsheet } from 'lucide-react';
-import { getAllProductsApi, createProductApi, updateProductApi, deleteProductApi, changeProductStatusApi, deleteStorageFileApi } from '../services/productsApi';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Search, Package, Layers, FileSpreadsheet, Barcode, Tag, Trash2 } from 'lucide-react';
+import { getAllProductsApi, createProductApi, updateProductApi, deleteProductApi, changeProductStatusApi, deleteStorageFileApi, generateMissingBarcodesApi, setRevenueTrackingApi } from '../services/productsApi';
 import { getCategoriesApi } from '../services/categoriesApi';
 import {
   getSubcategoriesApi,
@@ -9,6 +10,8 @@ import {
   deleteSubcategoryApi
 } from '../services/subcategoriesApi';
 import { createInventoryMovementApi } from '../services/inventoryApi';
+import { getSuppliersApi } from '../services/suppliersApi';
+import StockMovementModal from '../components/inventory/StockMovementModal';
 import useModal from '../hooks/useModal';
 import usePermissions from '../hooks/usePermissions';
 import { uploadFileApi } from '../services/http';
@@ -16,12 +19,16 @@ import BarcodeModal from '../components/BarcodeModal';
 import ProductTable from '../components/products/ProductTable';
 import ProductFormModal from '../components/products/ProductFormModal';
 import ProductImportModal from '../components/products/ProductImportModal';
+import DeleteCatalogModal from '../components/products/DeleteCatalogModal';
 import SubcategoriesPanel from '../components/products/SubcategoriesPanel';
 import SubcategoryModal from '../components/products/SubcategoryModal';
+import PromotionsPanel from '../components/products/PromotionsPanel';
 import { Button, Card, PageHeader } from '../components/ui';
 import useLoad from '../hooks/useLoad';
 import asList from '../utils/asList';
-import { prepareImageForUpload } from '../utils/image';
+import { prepareProductPhoto } from '../utils/image';
+import { presentationCommand } from '../utils/presentations';
+import { DEFAULT_MIN_STOCK, parseMinStock } from '../utils/stockCheck';
 
 const EMPTY_PRODUCT = {
   id: null,
@@ -33,10 +40,12 @@ const EMPTY_PRODUCT = {
   purchasePrice: null,
   price: '',
   stock: '',
-  minStock: 5,
+  minStock: DEFAULT_MIN_STOCK,
   imageUrl: '',
   // Vencimiento del stock inicial (solo al crear): viaja con el movimiento de "Stock inicial" y crea un lote.
-  expirationDate: ''
+  expirationDate: '',
+  // Presentaciones (solo al crear): viajan con el producto y se crean con él; después se gestionan una a una.
+  presentations: []
 };
 
 const EMPTY_SUBCATEGORY = { id: null, categoryId: '', name: '', description: '' };
@@ -44,6 +53,8 @@ const EMPTY_SUBCATEGORY = { id: null, categoryId: '', name: '', description: '' 
 const TABS = [
   { id: 'catalog', label: 'Catálogo', icon: Package },
   { id: 'subcategories', label: 'Subcategorías', icon: Layers },
+  // Promociones de monto fijo: solo el administrador (igual que el backend).
+  { id: 'promotions', label: 'Promociones', icon: Tag, adminOnly: true },
 ];
 
 export default function ProductsBento() {
@@ -53,8 +64,12 @@ export default function ProductsBento() {
   // solo consulta el catálogo y los códigos de barras.
   const { isStoreManager: canManageProducts, canModifyStock, isAdmin } = usePermissions();
   const canManageSubcategories = canManageProducts;
+  const navigate = useNavigate();
+  // Producto cuyo stock se está moviendo desde su fila (solo administrador, igual que en Inventario).
+  const [movingProduct, setMovingProduct] = useState(null);
   const [activeTab, setActiveTab] = useState('catalog');
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showDeleteAll, setShowDeleteAll] = useState(false);
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -82,6 +97,8 @@ export default function ProductsBento() {
     [],
     { initial: [], autoRefresh: true },
   );
+
+  const { data: suppliers } = useLoad(() => asList(getSuppliersApi()), [], { initial: [], enabled: canModifyStock });
 
   const subcategoriesForSelectedCategory = subcategories.filter(
     sub => String(sub.categoryId) === String(newProduct.categoryId)
@@ -159,7 +176,7 @@ export default function ProductsBento() {
       purchasePrice: p.purchasePrice ?? null,
       price: p.salePrice ?? p.price ?? '',
       stock: '',
-      minStock: p.minStock ?? 5,
+      minStock: p.minStock ?? DEFAULT_MIN_STOCK,
       imageUrl: p.imageUrl || '',
       expirationDate: ''
     });
@@ -186,7 +203,8 @@ export default function ProductsBento() {
           purchasePrice: parseFloat(newProduct.purchasePrice),
           salePrice: parseFloat(newProduct.price),
           barcode: newProduct.barcode,
-          minStock: parseInt(newProduct.minStock) || 5,
+          // Se reenvía el mínimo que trae el producto (0 incluido): editar otro campo no debe volverlo 5.
+          minStock: parseMinStock(newProduct.minStock),
           imageUrl: newProduct.imageUrl || null
         });
       } else {
@@ -203,8 +221,9 @@ export default function ProductsBento() {
           subcategoryId: newProduct.subcategoryId ? Number(newProduct.subcategoryId) : null,
           price: parseFloat(newProduct.price),
           purchasePrice: parseFloat(newProduct.purchasePrice),
-          minStock: parseInt(newProduct.minStock) || 5,
-          imageUrl: newProduct.imageUrl || null
+          minStock: parseMinStock(newProduct.minStock),
+          imageUrl: newProduct.imageUrl || null,
+          presentations: newProduct.presentations.map(presentationCommand)
         });
 
         if (initialStock > 0) {
@@ -243,7 +262,7 @@ export default function ProductsBento() {
     setUploadingImage(true);
     try {
       const formData = new FormData();
-      formData.append('file', await prepareImageForUpload(file));
+      formData.append('file', await prepareProductPhoto(file));
       formData.append('folder', 'imagenes-productos');
       const result = await uploadFileApi('/storage/upload', formData);
       discardUnsavedUpload();
@@ -281,6 +300,15 @@ export default function ProductsBento() {
     }
   };
 
+  const handleToggleRevenueTracking = async (p) => {
+    try {
+      await setRevenueTrackingApi(p.id, !p.trackRevenue);
+      reloadProducts();
+    } catch (e) {
+      notify('No se pudo cambiar el seguimiento del producto: ' + e.message);
+    }
+  };
+
   const handleDelete = async (id) => {
     const ok = await confirm('¿Seguro que deseas eliminar este producto?', { title: 'Eliminar producto' });
     if (!ok) return;
@@ -289,6 +317,23 @@ export default function ProductsBento() {
       reloadProducts();
     } catch (e) {
       notify('Error eliminando producto: ' + e.message);
+    }
+  };
+
+  const missingBarcodes = products.filter(p => !p.barcode).length;
+
+  const handleGenerateBarcodes = async () => {
+    const ok = await confirm(
+      `Se asignará un código de barras interno a cada producto que no tenga uno (${missingBarcodes} visibles; también los inactivos). Los que ya tienen código no cambian.`,
+      { title: 'Generar códigos de barras', confirmText: 'Generar', danger: false },
+    );
+    if (!ok) return;
+    try {
+      const { generated } = await generateMissingBarcodesApi();
+      notify(generated === 1 ? 'Se generó 1 código de barras.' : `Se generaron ${generated} códigos de barras.`);
+      reloadProducts({ silent: false });
+    } catch (e) {
+      notify('No se pudieron generar los códigos de barras: ' + e.message);
     }
   };
 
@@ -307,12 +352,20 @@ export default function ProductsBento() {
     <div className="space-y-6 select-none">
       <PageHeader
         title="Productos"
-        subtitle="Catálogo y subcategorías de tu tienda en PosBento"
+        subtitle={isAdmin ? 'Catálogo, subcategorías y promociones de tu tienda en PosBento' : 'Catálogo y subcategorías de tu tienda en PosBento'}
         actions={
           activeTab === 'catalog' && canManageProducts ? (
             <>
+              {isAdmin && (
+                <Button variant="danger" icon={Trash2} onClick={() => setShowDeleteAll(true)}>Eliminar todo</Button>
+              )}
               {canModifyStock && (
                 <Button variant="outline" icon={FileSpreadsheet} onClick={() => setShowImportModal(true)}>Importar Excel</Button>
+              )}
+              {missingBarcodes > 0 && (
+                <Button variant="outline" icon={Barcode} onClick={handleGenerateBarcodes}>
+                  Generar códigos ({missingBarcodes})
+                </Button>
               )}
               <Button icon={Plus} onClick={openCreateModal}>Crear Nuevo Producto</Button>
             </>
@@ -322,14 +375,14 @@ export default function ProductsBento() {
         }
       />
 
-      <div className="flex bg-gray-100 dark:bg-line rounded-full p-1 border border-line w-fit">
-        {TABS.map(tab => {
+      <div className="flex bg-gray-100 dark:bg-line rounded-full p-1 border border-line w-fit max-w-full overflow-x-auto no-scrollbar">
+        {TABS.filter((tab) => !tab.adminOnly || isAdmin).map(tab => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`shrink-0 px-2.5 sm:px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 activeTab === tab.id ? 'bg-solid text-solid-ink shadow-xs' : 'text-ink-soft hover:text-brand'
               }`}
             >
@@ -378,6 +431,8 @@ export default function ProductsBento() {
             onBarcode={setBarcodeProduct}
             onToggleStatus={handleToggleStatus}
             onDelete={handleDelete}
+            onMoveStock={canModifyStock ? setMovingProduct : null}
+            onToggleRevenueTracking={isAdmin ? handleToggleRevenueTracking : null}
           />
         </Card>
       )}
@@ -395,6 +450,8 @@ export default function ProductsBento() {
           onDelete={handleDeleteSubcategory}
         />
       )}
+
+      {activeTab === 'promotions' && isAdmin && <PromotionsPanel />}
 
       {showSubModal && (
         <SubcategoryModal
@@ -430,10 +487,31 @@ export default function ProductsBento() {
         />
       )}
 
+      {showDeleteAll && (
+        <DeleteCatalogModal
+          onClose={() => setShowDeleteAll(false)}
+          onDone={() => {
+            setShowDeleteAll(false);
+            reloadProducts();
+            notify('Se eliminaron todos los productos del local.');
+          }}
+        />
+      )}
+
       {showImportModal && (
         <ProductImportModal
           onClose={() => setShowImportModal(false)}
           onImported={() => { reloadProducts(); reloadSubcategories(); }}
+        />
+      )}
+
+      {movingProduct && (
+        <StockMovementModal
+          product={movingProduct}
+          suppliers={suppliers}
+          onClose={() => setMovingProduct(null)}
+          onDone={() => reloadProducts()}
+          onGoToSuppliers={() => navigate('/inventory?tab=suppliers')}
         />
       )}
 

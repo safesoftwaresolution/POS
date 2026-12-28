@@ -79,6 +79,8 @@ public class StoreServiceImpl implements StoreFacade {
     private final SettingsFacade settingsFacade;
     private final ApplicationEventPublisher eventPublisher;
 
+    private final com.sciencebot.pos.stores.PlanStoreResolver planStores;
+
     public StoreServiceImpl(StoreRepository storeRepository,
                             StoreCategoryRepository categoryRepository,
                             StoreDocumentRepository documentRepository,
@@ -96,7 +98,9 @@ public class StoreServiceImpl implements StoreFacade {
                             PlanExtraPackRepository planExtraPackRepository,
                             StoreApprovalMailer approvalMailer,
                             SettingsFacade settingsFacade,
-                            ApplicationEventPublisher eventPublisher) {
+                            ApplicationEventPublisher eventPublisher,
+                            com.sciencebot.pos.stores.PlanStoreResolver planStores) {
+        this.planStores = planStores;
         this.storeRepository = storeRepository;
         this.categoryRepository = categoryRepository;
         this.documentRepository = documentRepository;
@@ -173,7 +177,7 @@ public class StoreServiceImpl implements StoreFacade {
     @Override
     @Transactional
     public StoreDto createBranch(Long businessId, CreateStoreCommand command) {
-        StoreDto created = createStore(command);
+        StoreDto created = register(command, storeRepository.existsByEmailOutsideBusiness(command.email(), businessId));
         attachToBusiness(created.id(), businessId);
         // Igual que el alta del propio local: la configuración (recibos, facturas) arranca con los datos de la sucursal.
         settingsFacade.seedSettings(created.id(), new SettingsDto(
@@ -196,7 +200,11 @@ public class StoreServiceImpl implements StoreFacade {
     @Override
     @Transactional
     public StoreDto createStore(CreateStoreCommand command) {
-        if (storeRepository.existsByEmail(command.email())) {
+        return register(command, storeRepository.existsByEmail(command.email()));
+    }
+
+    private StoreDto register(CreateStoreCommand command, boolean emailTaken) {
+        if (emailTaken) {
             throw new IllegalArgumentException("El correo ya está registrado para otro local.");
         }
         StoreEntity entity = new StoreEntity();
@@ -225,11 +233,18 @@ public class StoreServiceImpl implements StoreFacade {
         entity.setWebsite(command.website());
         entity.setAddress(command.address());
         entity.setTaxId(command.taxId());
-        if (!entity.getEmail().equalsIgnoreCase(command.email()) && storeRepository.existsByEmail(command.email())) {
+        if (!entity.getEmail().equalsIgnoreCase(command.email()) && emailTakenFor(entity, command.email())) {
             throw new IllegalArgumentException("El correo ya está registrado para otro local.");
         }
         entity.setEmail(command.email());
         return toStoreDto(storeRepository.save(entity));
+    }
+
+    /** Stores of one business may share the contact email; nobody else may. */
+    private boolean emailTakenFor(StoreEntity store, String email) {
+        return store.getBusinessId() == null
+                ? storeRepository.existsByEmail(email)
+                : storeRepository.existsByEmailOutsideBusiness(email, store.getBusinessId());
     }
 
     @Override
@@ -376,6 +391,23 @@ public class StoreServiceImpl implements StoreFacade {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean usesPos(Long storeId) {
+        return storeRepository.findById(storeId)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + storeId))
+                .isUsesPos();
+    }
+
+    @Override
+    @Transactional
+    public void updateUsesPos(Long storeId, boolean usesPos) {
+        StoreEntity entity = storeRepository.findById(storeId)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + storeId));
+        entity.setUsesPos(usesPos);
+        storeRepository.save(entity);
+    }
+
+    @Override
     public List<StoreDocumentDto> getOwnDocuments(String ownerUsername) {
         return getDocuments(requireOwnStoreId(ownerUsername));
     }
@@ -492,6 +524,52 @@ public class StoreServiceImpl implements StoreFacade {
 
         // Los archivos se borran solo si la transaccion confirma, para no perderlos si el borrado falla.
         runAfterCommit(() -> deleteDocumentFiles(id, documentFiles));
+    }
+
+    @Override
+    @Transactional
+    public void resetSales(Long id, String confirmName) {
+        StoreEntity store = storeRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + id));
+        String storeName = store.getName() == null ? "" : store.getName().trim();
+        if (confirmName == null || !confirmName.trim().equalsIgnoreCase(storeName)) {
+            throw new IllegalArgumentException("Para reiniciar las ventas escribe el nombre exacto del local: "
+                    + store.getName());
+        }
+        if (storePurgeDao.countProductionDocuments(id) > 0) {
+            throw new IllegalArgumentException("El local tiene documentos electrónicos emitidos ante la DIAN en "
+                    + "producción, que deben conservarse. No se pueden reiniciar sus ventas.");
+        }
+        long sales = storePurgeDao.countSales(id);
+        recordStatusChange(store, store.getStatus(), "SALES_RESET", "Ventas reiniciadas: " + sales + " eliminadas");
+        storePurgeDao.resetSales(id);
+    }
+
+    @Override
+    @Transactional
+    public void resetCatalog(String confirmName) {
+        Long id = TenantContext.getStoreId();
+        if (id == null) {
+            throw new IllegalStateException("No hay un local activo en el contexto de la solicitud");
+        }
+        StoreEntity store = storeRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + id));
+        String storeName = store.getName() == null ? "" : store.getName().trim();
+        if (confirmName == null || !confirmName.trim().equalsIgnoreCase(storeName)) {
+            throw new IllegalArgumentException("Para eliminar todos los productos escribe el nombre exacto del local: "
+                    + store.getName());
+        }
+        if (storePurgeDao.countProductionDocuments(id) > 0) {
+            throw new IllegalArgumentException("El local tiene documentos electrónicos emitidos ante la DIAN en "
+                    + "producción, que deben conservarse. No se pueden eliminar sus productos.");
+        }
+        if (storePurgeDao.countPurchaseInvoiceEvidence(id) > 0) {
+            throw new IllegalArgumentException("El local tiene compras con fotos de factura guardadas como auditoría, "
+                    + "que deben conservarse. No se pueden eliminar sus productos.");
+        }
+        long products = storePurgeDao.countProducts(id);
+        recordStatusChange(store, store.getStatus(), "CATALOG_RESET", "Catálogo eliminado: " + products + " productos");
+        storePurgeDao.resetCatalog(id);
     }
 
     private void deleteDocumentFiles(Long storeId, List<StorePurgeDao.DocumentFiles> files) {
@@ -628,6 +706,9 @@ public class StoreServiceImpl implements StoreFacade {
         if (UpdatePlanCommand.hasRepeatedDocuments(requested)) {
             throw new IllegalArgumentException("Los paquetes no pueden repetir la cantidad de documentos");
         }
+        if (!command.isDocumentsDefinedWhenBillingIncluded()) {
+            throw new IllegalArgumentException(UpdatePlanCommand.DOCUMENTS_REQUIRED_MESSAGE);
+        }
         return requested.stream().map(pack -> {
             PlanExtraPack entity = new PlanExtraPack();
             entity.setPlanCode(planCode);
@@ -654,6 +735,10 @@ public class StoreServiceImpl implements StoreFacade {
         if (storeId == null) {
             throw new EntityNotFoundException("El usuario no pertenece a un local.");
         }
+        if (planStores.inheritsPlan(storeId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "El plan de una sucursal se maneja desde el local principal.");
+        }
         StoreEntity store = storeRepository.findById(storeId)
                 .orElseThrow(() -> new EntityNotFoundException("Local no encontrado con ID: " + storeId));
         return new StorePlanCatalogDto(store.getPlanCode(), listPlans());
@@ -675,6 +760,9 @@ public class StoreServiceImpl implements StoreFacade {
     public StoreDto changePlan(Long storeId, String planCode, String actor) {
         if (planCode == null || planCode.isBlank()) {
             throw new IllegalArgumentException("planCode es obligatorio.");
+        }
+        if (planStores.inheritsPlan(storeId)) {
+            throw new IllegalStateException("Una sucursal usa el plan de su local principal; cambia el plan allí.");
         }
         PlanEntity plan = planRepository.findById(planCode.trim().toUpperCase())
                 .orElseThrow(() -> new IllegalArgumentException("Plan invalido: " + planCode));

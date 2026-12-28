@@ -6,6 +6,8 @@ import { getUserQuotaApi } from '../services/usersApi';
 import {
   cancelPlanRequestApi, createPlanRequestApi, getMySubscriptionApi, startPlanCheckoutApi,
 } from '../services/subscriptionsApi';
+import { getDocumentQuotaApi } from '../services/billingApi';
+import DocumentQuotaUsage from '../components/invoicing/DocumentQuotaUsage';
 import { Badge, Button, Card, EmptyState, Modal, PageHeader } from '../components/ui';
 import useLoad from '../hooks/useLoad';
 import usePlanPaymentReturn from '../hooks/usePlanPaymentReturn';
@@ -99,17 +101,20 @@ export default function PlanBento() {
   const { confirm } = useModal();
   const { data, loading, error, reload } = useLoad(
     async () => {
-      const [catalog, quota, subscription] = await Promise.all([
+      const [catalog, quota, subscription, documentQuota] = await Promise.all([
         getMyPlansApi(),
         getUserQuotaApi().catch(() => null),
         getMySubscriptionApi().catch(() => null),
+        getDocumentQuotaApi().catch(() => null),
       ]);
-      return { currentPlanCode: catalog.currentPlanCode, plans: catalog.plans || [], quota, subscription };
+      return {
+        currentPlanCode: catalog.currentPlanCode, plans: catalog.plans || [], quota, subscription, documentQuota,
+      };
     },
     [],
-    { initial: { currentPlanCode: null, plans: [], quota: null, subscription: null } },
+    { initial: { currentPlanCode: null, plans: [], quota: null, subscription: null, documentQuota: null } },
   );
-  const { currentPlanCode, plans, quota, subscription } = data;
+  const { currentPlanCode, plans, quota, subscription, documentQuota } = data;
   const current = plans.find((p) => p.code === currentPlanCode);
   const pendingRequest = subscription?.pendingRequest ?? null;
   const [requesting, setRequesting] = useState(null);
@@ -191,6 +196,12 @@ export default function PlanBento() {
                   ? 'Sin vencimiento'
                   : `Vence el ${formatLongDate(subscription.currentPeriodEnd)}`}
               </span>
+            </Card>
+          )}
+
+          {documentQuota && (
+            <Card>
+              <DocumentQuotaUsage quota={documentQuota} />
             </Card>
           )}
 

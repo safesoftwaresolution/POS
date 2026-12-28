@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -116,6 +117,40 @@ class BillingCompanyRegistrationTest {
         assertEquals(first.operationId(), stored(storeId).getOperationId());
         assertEquals(BillingCompanyRegistration.State.UNCERTAIN, stored(storeId).getState());
         assertNull(stored(storeId).getProviderCompanyId());
+    }
+
+    @Test
+    void aCompanyFoundAtTheProviderResolvesAnUncertainRegistration() {
+        var first = transactions.reserve(storeId, PRODUCTION, "alegra", "901234567");
+        transactions.recordFailure(first, false);
+
+        var found = transactions.reserveExisting(storeId, PRODUCTION, "alegra", "901234567");
+        transactions.recordReceipt(found, "co-" + storeId);
+
+        assertEquals("co-" + storeId, stored(storeId).getProviderCompanyId());
+        assertThrows(BillingNotEnabledException.class, () -> transactions.recordReceipt(first, "stale-company"));
+    }
+
+    @Test
+    void aCompanyFoundAtTheProviderNeverInterruptsACreationInProgress() {
+        transactions.reserve(storeId, PRODUCTION, "alegra", "901234567");
+
+        assertThrows(BillingNotEnabledException.class,
+                () -> transactions.reserveExisting(storeId, PRODUCTION, "alegra", "901234567"));
+
+        BillingCompanyRegistration abandoned = stored(storeId);
+        abandoned.setProcessingStartedAt(LocalDateTime.now().minusMinutes(6));
+        registrations.saveAndFlush(abandoned);
+        assertFalse(transactions.reserveExisting(storeId, PRODUCTION, "alegra", "901234567").hasReceipt());
+    }
+
+    @Test
+    void aCompanyFoundAtTheProviderDoesNotReleaseAnUncertainRegistrationOfAnotherNit() {
+        var first = transactions.reserve(storeId, PRODUCTION, "alegra", "901234567");
+        transactions.recordFailure(first, false);
+
+        assertThrows(BillingNotEnabledException.class,
+                () -> transactions.reserveExisting(storeId, PRODUCTION, "alegra", "901234568"));
     }
 
     @Test

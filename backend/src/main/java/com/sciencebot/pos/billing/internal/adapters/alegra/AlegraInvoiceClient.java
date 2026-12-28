@@ -18,9 +18,10 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -40,6 +41,8 @@ public class AlegraInvoiceClient {
     private static final Logger log = LoggerFactory.getLogger(AlegraInvoiceClient.class);
 
     private static final String INVOICE_DOCUMENT = "01";
+    private static final String ACCEPTED = "ACCEPTED";
+    private static final String INVOICES_PATH = "/invoices/";
     private static final String WAITING = "En espera de respuesta de la DIAN";
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -96,12 +99,9 @@ public class AlegraInvoiceClient {
         }
         Long storeId = request.storeId() != null ? request.storeId() : TenantContext.getStoreId();
         String reference = (request.invoiceNumber() != null ? request.invoiceNumber() : "FACT") + "-" + request.saleId();
-        if (context != null) {
-            if (!context.storeId().equals(storeId)) throw new IllegalStateException("El contexto pertenece a otro local");
-            var previous = allocator.findAllocation(context.storeId(), context.environment(), INVOICE_DOCUMENT, reference);
-            if (previous.isPresent() && "ACCEPTED".equals(previous.get().outcome())) {
-                return allocator.receipt(previous.get());
-            }
+        InvoiceResult previous = findAcceptedPrevious(context, storeId, reference);
+        if (previous != null) {
+            return previous;
         }
         AlegraAccess access = context == null ? accessResolver.resolve(storeId) : accessResolver.resolveDocumentForEmission(context);
 
@@ -113,15 +113,11 @@ public class AlegraInvoiceClient {
         }
 
         Allocation allocation = allocator.allocate(access.storeId(), access.billingStoreId(), access.environment(), INVOICE_DOCUMENT, reference);
-        if ("ACCEPTED".equals(allocation.outcome())) {
-            return allocator.receipt(allocation);
+        InvoiceResult existing = resolveExistingAllocation(allocation);
+        if (existing != null) {
+            return existing;
         }
-        if (allocation.completed() && allocation.outcome() == null && allocation.requestPayload() == null) {
-            return InvoiceResult.pending("Asignación histórica sin resultado verificable; requiere conciliación manual");
-        }
-        if ("REJECTED".equals(allocation.outcome()) || "FAILED".equals(allocation.outcome())) {
-            allocation = allocator.rotateIdempotencyKey(allocation.id());
-        }
+        allocation = rotateIfFinalFailure(allocation);
         if (allocation.providerDocumentId() != null) {
             InvoiceResult queried = queryInvoiceByProviderId(allocation.providerDocumentId(), context);
             allocator.recordResult(allocation.id(), queried);
@@ -135,6 +131,40 @@ public class AlegraInvoiceClient {
             return InvoiceResult.error(incompleteRange.getMessage());
         }
 
+        return submitInvoice(access, allocation, body);
+    }
+
+    private InvoiceResult findAcceptedPrevious(BillingDocumentContext context, Long storeId, String reference) {
+        if (context == null) {
+            return null;
+        }
+        if (!context.storeId().equals(storeId)) {
+            throw new IllegalStateException("El contexto pertenece a otro local");
+        }
+        return allocator.findAllocation(context.storeId(), context.environment(), INVOICE_DOCUMENT, reference)
+                .filter(allocation -> ACCEPTED.equals(allocation.outcome()))
+                .map(allocator::receipt)
+                .orElse(null);
+    }
+
+    private InvoiceResult resolveExistingAllocation(Allocation allocation) {
+        if (ACCEPTED.equals(allocation.outcome())) {
+            return allocator.receipt(allocation);
+        }
+        if (allocation.completed() && allocation.outcome() == null && allocation.requestPayload() == null) {
+            return InvoiceResult.pending("Asignación histórica sin resultado verificable; requiere conciliación manual");
+        }
+        return null;
+    }
+
+    private Allocation rotateIfFinalFailure(Allocation allocation) {
+        if ("REJECTED".equals(allocation.outcome()) || "FAILED".equals(allocation.outcome())) {
+            return allocator.rotateIdempotencyKey(allocation.id());
+        }
+        return allocation;
+    }
+
+    private InvoiceResult submitInvoice(AlegraAccess access, Allocation allocation, Map<String, Object> body) {
         try {
             ResponseEntity<Envelope> response = helper.authorizedPost("/invoices", access)
                     .header("Idempotency-Key", allocation.idempotencyKey())
@@ -200,7 +230,7 @@ public class AlegraInvoiceClient {
 
     public byte[] downloadInvoiceXML(String providerDocumentId, BillingDocumentContext context) {
         AlegraAccess access = context == null ? accessResolver.resolve(null) : accessResolver.resolveDocument(context);
-        return downloadXML("/invoices/" + providerDocumentId, access);
+        return downloadXML(INVOICES_PATH + providerDocumentId, access);
     }
 
     byte[] downloadXML(String path, AlegraAccess access) {
@@ -247,7 +277,7 @@ public class AlegraInvoiceClient {
 
     public byte[] downloadInvoicePDF(String providerDocumentId, BillingDocumentContext context) {
         AlegraAccess access = context == null ? accessResolver.resolve(null) : accessResolver.resolveDocument(context);
-        return downloadPDF("/invoices/" + providerDocumentId, access);
+        return downloadPDF(INVOICES_PATH + providerDocumentId, access);
     }
 
     byte[] downloadPDF(String path, AlegraAccess access) {
@@ -275,7 +305,7 @@ public class AlegraInvoiceClient {
     private static byte[] extractPdf(byte[] zipBytes) {
         Path temp = null;
         try {
-            temp = Files.createTempFile("alegra-invoice-", ".zip");
+            temp = createPrivateTempFile();
             Files.write(temp, zipBytes);
             try (ZipFile zip = new ZipFile(temp.toFile())) {
                 var entries = zip.entries();
@@ -310,6 +340,16 @@ public class AlegraInvoiceClient {
         throw new IllegalStateException("El paquete de Alegra no incluye el PDF de la factura");
     }
 
+    private static Path createPrivateTempFile() throws IOException {
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            return Files.createTempFile("alegra-invoice-", ".zip",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        }
+        Path privateDir = Path.of(System.getProperty("user.home"), ".pos-tmp");
+        Files.createDirectories(privateDir);
+        return Files.createTempFile(privateDir, "alegra-invoice-", ".zip");
+    }
+
     /** Lee un documento ya recibido por Alegra (para conciliar una factura pendiente en vez de emitirla de nuevo). */
     public InvoiceResult queryInvoiceByProviderId(String providerDocumentId) {
         return queryInvoiceByProviderId(providerDocumentId, null);
@@ -318,7 +358,7 @@ public class AlegraInvoiceClient {
     public InvoiceResult queryInvoiceByProviderId(String providerDocumentId, BillingDocumentContext context) {
         AlegraAccess access = context == null ? accessResolver.resolve(null) : accessResolver.resolveDocument(context);
         try {
-            Envelope envelope = helper.authorizedGet("/invoices/" + providerDocumentId, access)
+            Envelope envelope = helper.authorizedGet(INVOICES_PATH + providerDocumentId, access)
                     .retrieve()
                     .body(Envelope.class);
             return fromInvoice(envelope != null ? envelope.invoice() : null, null);
@@ -339,7 +379,7 @@ public class AlegraInvoiceClient {
     /** Estado actual del documento (GET); si no se puede leer se usa el guardado, que nunca es peor que no saber nada. */
     private Invoice refreshed(AlegraAccess access, Invoice stored) {
         try {
-            Envelope envelope = helper.authorizedGet("/invoices/" + stored.id(), access).retrieve().body(Envelope.class);
+            Envelope envelope = helper.authorizedGet(INVOICES_PATH + stored.id(), access).retrieve().body(Envelope.class);
             return envelope != null && envelope.invoice() != null ? envelope.invoice() : stored;
         } catch (Exception ex) {
             log.warn("No se pudo refrescar el documento {} tras un replay: {}", stored.id(), ex.getMessage());
@@ -367,9 +407,10 @@ public class AlegraInvoiceClient {
         String legalStatus = invoice.legalStatus();
         String status = invoice.status();
 
-        if ("ACCEPTED".equalsIgnoreCase(legalStatus) || "ACCEPTED_WITH_OBSERVATIONS".equalsIgnoreCase(legalStatus)) {
+        if (ACCEPTED.equalsIgnoreCase(legalStatus) || "ACCEPTED_WITH_OBSERVATIONS".equalsIgnoreCase(legalStatus)) {
+            String fallbackNumber = (invoice.prefix() == null ? "" : invoice.prefix()) + invoice.number();
             String legalNumber = invoice.fullNumber() != null && !invoice.fullNumber().isBlank()
-                    ? invoice.fullNumber() : (invoice.prefix() == null ? "" : invoice.prefix()) + invoice.number();
+                    ? invoice.fullNumber() : fallbackNumber;
             String code = invoice.cufe() != null ? invoice.cufe() : invoice.cude();
             return recorded(allocation, InvoiceResult.success(legalNumber, code, invoice.qrCodeContent(), null)
                     .withProviderDocumentId(invoice.id()));

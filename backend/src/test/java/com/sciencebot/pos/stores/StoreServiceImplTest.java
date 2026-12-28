@@ -57,6 +57,7 @@ class StoreServiceImplTest {
     @Mock private com.sciencebot.pos.stores.internal.services.StoreApprovalMailer approvalMailer;
     @Mock private com.sciencebot.pos.settings.SettingsFacade settingsFacade;
     @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
+    @Mock private com.sciencebot.pos.stores.PlanStoreResolver planStores;
     @InjectMocks private StoreServiceImpl storeService;
 
     @AfterEach
@@ -578,6 +579,22 @@ class StoreServiceImplTest {
         verify(planExtraPackRepository, never()).saveAll(any());
     }
 
+    /** Billing without a number of documents would mean no limit (DocumentQuotaService): it must be explicit. */
+    @Test
+    void updatePlan_BillingWithoutDocuments_Is400AndChangesNothing() {
+        var pro = plan("PRO", "Pro", 10, 3);
+        when(planRepository.findByCodeForUpdate("PRO")).thenReturn(Optional.of(pro));
+
+        var ex = assertThrows(IllegalArgumentException.class, () -> storeService.updatePlan("PRO",
+                command("Otro", 3, "5.00", null, null, true)));
+
+        assertEquals("Un plan con facturación electrónica debe indicar cuántos documentos incluye por año", ex.getMessage());
+        assertEquals("Pro", pro.getName());
+        verify(planRepository, never()).save(any(PlanEntity.class));
+        verify(planExtraPackRepository, never()).deleteByPlanCode(any());
+        verify(planExtraPackRepository, never()).saveAll(any());
+    }
+
     @Test
     void updatePlan_BlankNameOrMissingMandatoryFields_Is400AndChangesNothing() {
         var pro = plan("PRO", "Pro", 10, 3);
@@ -615,6 +632,14 @@ class StoreServiceImplTest {
         TenantContext.setStoreId(9L);
         when(storeRepository.findById(9L)).thenReturn(Optional.empty());
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.getOwnPlanCatalog());
+    }
+
+    @Test
+    void getOwnPlanCatalog_ABranchHasNoPlanScreen() {
+        TenantContext.setStoreId(8L);
+        when(planStores.inheritsPlan(8L)).thenReturn(true);
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> storeService.getOwnPlanCatalog());
     }
 
     @Test
@@ -697,6 +722,14 @@ class StoreServiceImplTest {
         verify(statusAuditRepository).save(captor.capture());
         assertEquals("system", captor.getValue().getPerformedBy());
         assertThrows(IllegalArgumentException.class, () -> storeService.changePlan(5L, " ", "wompi"));
+    }
+
+    @Test
+    void changePlan_OfABranchIsRefused_becauseItInheritsTheMainStores() {
+        when(planStores.inheritsPlan(5L)).thenReturn(true);
+
+        assertThrows(IllegalStateException.class, () -> storeService.changePlan(5L, "PRO"));
+        verify(storeRepository, never()).save(any(StoreEntity.class));
     }
 
     @Test
@@ -1238,5 +1271,121 @@ class StoreServiceImplTest {
         assertThrows(IllegalArgumentException.class, () -> storeService.updateExtraTemplates(4L, new UpdateStoreTemplatesCommand(null)));
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> storeService.updateExtraTemplates(404L, new UpdateStoreTemplatesCommand(java.util.List.of())));
         verify(storeRepository, never()).save(any());
+    }
+
+    @Test
+    void createBranch_allowsAnEmailAlreadyUsedInsideTheSameBusiness() {
+        StoreEntity saved = storeWithStatus("PENDING_VERIFICATION");
+        saved.setId(8L);
+        when(storeRepository.existsByEmail("main@test.com")).thenReturn(true);
+        when(storeRepository.existsByEmailOutsideBusiness("main@test.com", 3L)).thenReturn(false);
+        when(storeRepository.save(any(StoreEntity.class))).thenReturn(saved);
+        when(storeRepository.findById(8L)).thenReturn(Optional.of(saved));
+        when(storeMapper.toDto(any(), any())).thenReturn(new StoreDto(8L, "Sucursal", null, null, "300", "main@test.com", null,
+                "Calle 1", "900111", "PENDING_VERIFICATION", false, null, null, "BASIC", "RETAIL", "DEFAULT", List.of("RETAIL"), List.of()));
+
+        storeService.createBranch(3L, new CreateStoreCommand("Sucursal", null, "300", "main@test.com", null, "Calle 1", "900111"));
+
+        assertEquals(3L, saved.getBusinessId());
+        verify(settingsFacade).seedSettings(8L, new com.sciencebot.pos.settings.SettingsDto(
+                "Sucursal", "Calle 1", "300", "900111", "main@test.com", null));
+    }
+
+    @Test
+    void createBranch_rejectsAnEmailOfAStoreOutsideTheBusiness() {
+        when(storeRepository.existsByEmailOutsideBusiness("other@test.com", 3L)).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class, () -> storeService.createBranch(3L,
+                new CreateStoreCommand("Sucursal", null, null, "other@test.com", null, null, null)));
+        verify(storeRepository, never()).save(any());
+    }
+
+    @Test
+    void updateStore_letsABranchTakeTheEmailOfItsBusiness() {
+        StoreEntity branch = storeWithStatus("ACTIVE");
+        branch.setEmail("branch@test.com");
+        branch.setBusinessId(3L);
+        when(storeRepository.findById(8L)).thenReturn(Optional.of(branch));
+        when(storeRepository.existsByEmail("main@test.com")).thenReturn(true);
+        when(storeRepository.save(branch)).thenReturn(branch);
+
+        storeService.updateStore(8L, new UpdateStoreCommand("Sucursal", null, null, "main@test.com", null, null, null));
+
+        assertEquals("main@test.com", branch.getEmail());
+    }
+
+    private StoreEntity storeToReset() {
+        StoreEntity store = new StoreEntity();
+        store.setId(1L);
+        store.setName("Tienda 1");
+        store.setStatus("ACTIVE");
+        when(storeRepository.findById(1L)).thenReturn(java.util.Optional.of(store));
+        return store;
+    }
+
+    @Test
+    void resetSales_requiresTheExactStoreName() {
+        storeToReset();
+
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetSales(1L, "Otra"));
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetSales(1L, null));
+
+        verify(storePurgeDao, never()).resetSales(anyLong());
+    }
+
+    @Test
+    void resetSales_isRefusedWithProductionDocuments() {
+        storeToReset();
+        when(storePurgeDao.countProductionDocuments(1L)).thenReturn(1L);
+
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetSales(1L, "Tienda 1"));
+
+        verify(storePurgeDao, never()).resetSales(anyLong());
+    }
+
+    @Test
+    void resetSales_deletesAndLeavesAnAuditEntry() {
+        storeToReset();
+        when(storePurgeDao.countSales(1L)).thenReturn(3L);
+
+        storeService.resetSales(1L, " tienda 1 ");
+
+        verify(storePurgeDao).resetSales(1L);
+        var captor = org.mockito.ArgumentCaptor.forClass(
+                com.sciencebot.pos.stores.internal.entities.StoreStatusAuditEntity.class);
+        verify(statusAuditRepository).save(captor.capture());
+        assertEquals("SALES_RESET", captor.getValue().getNewStatus());
+        assertEquals("Ventas reiniciadas: 3 eliminadas", captor.getValue().getReason());
+    }
+
+    @Test
+    void resetCatalog_isRefusedWithWrongName_productionDocuments_orPhotoEvidence() {
+        storeToReset();
+        TenantContext.setStoreId(1L);
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetCatalog("Otra"));
+
+        when(storePurgeDao.countProductionDocuments(1L)).thenReturn(1L);
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetCatalog("Tienda 1"));
+
+        when(storePurgeDao.countProductionDocuments(1L)).thenReturn(0L);
+        when(storePurgeDao.countPurchaseInvoiceEvidence(1L)).thenReturn(1L);
+        assertThrows(IllegalArgumentException.class, () -> storeService.resetCatalog("Tienda 1"));
+
+        verify(storePurgeDao, never()).resetCatalog(anyLong());
+    }
+
+    @Test
+    void resetCatalog_deletesTheStoreInContext_andLeavesAnAuditEntry() {
+        storeToReset();
+        TenantContext.setStoreId(1L);
+        when(storePurgeDao.countProducts(1L)).thenReturn(4L);
+
+        storeService.resetCatalog(" tienda 1 ");
+
+        verify(storePurgeDao).resetCatalog(1L);
+        var captor = org.mockito.ArgumentCaptor.forClass(
+                com.sciencebot.pos.stores.internal.entities.StoreStatusAuditEntity.class);
+        verify(statusAuditRepository).save(captor.capture());
+        assertEquals("CATALOG_RESET", captor.getValue().getNewStatus());
     }
 }

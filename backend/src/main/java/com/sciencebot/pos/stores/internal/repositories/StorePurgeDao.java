@@ -101,6 +101,9 @@ public class StorePurgeDao {
         delete("DELETE FROM sale_return_items WHERE sale_return_id IN (SELECT id FROM sale_returns WHERE store_id = :storeId)", storeId);
         delete("DELETE FROM sale_returns WHERE store_id = :storeId", storeId);
         delete("DELETE FROM electronic_invoices WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM sale_item_components WHERE sale_item_id IN (SELECT si.id FROM sale_items si "
+                + "JOIN sales s ON s.id = si.sale_id WHERE s.store_id = :storeId)", storeId);
+        delete("DELETE FROM sale_correction_requests WHERE store_id = :storeId", storeId);
         delete("DELETE FROM sale_items WHERE sale_id IN (SELECT id FROM sales WHERE store_id = :storeId)", storeId);
         // Citas antes que clientes y servicios (FK); los servicios, después de los renglones de venta que los referencian.
         delete("DELETE FROM appointments WHERE store_id = :storeId", storeId);
@@ -114,6 +117,12 @@ public class StorePurgeDao {
         delete("DELETE FROM purchases WHERE store_id = :storeId", storeId);
         // Antes que productos y proveedores, a los que apuntan las equivalencias.
         delete("DELETE FROM purchase_line_aliases WHERE store_id = :storeId", storeId);
+        // Combos point at products and presentations: they go first.
+        delete("DELETE FROM combo_items WHERE combo_id IN (SELECT id FROM combos WHERE store_id = :storeId)", storeId);
+        delete("DELETE FROM combos WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM promotions WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_promotions WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_presentations WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
         delete("DELETE FROM products WHERE store_id = :storeId", storeId);
         delete("DELETE FROM product_subcategories WHERE store_id = :storeId", storeId);
@@ -138,10 +147,14 @@ public class StorePurgeDao {
         delete("DELETE FROM billing_document_number WHERE store_id = :storeId", storeId);
         delete("DELETE FROM billing_numbering_range WHERE store_id = :storeId", storeId);
         delete("DELETE FROM billing_company_registration WHERE store_id = :storeId", storeId);
+        // Yearly document quota of the plan (V75): its grants first, then the pool.
+        delete("DELETE FROM billing_document_quota_grants WHERE plan_store_id = :storeId", storeId);
+        delete("DELETE FROM billing_document_quota WHERE plan_store_id = :storeId", storeId);
         delete("DELETE FROM store_billing_config WHERE store_id = :storeId", storeId);
         delete("DELETE FROM billing_company_profile WHERE store_id = :storeId", storeId);
         delete("DELETE FROM settings WHERE id = :storeId", storeId);
         delete("DELETE FROM purchase_import_settings WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM voice_assistant_stores WHERE store_id = :storeId", storeId);
         // Catalog files and public code; the R2 objects are left to the brochure orphan cleaner.
         delete("DELETE FROM store_brochure_files WHERE store_id = :storeId", storeId);
         delete("DELETE FROM store_brochure_links WHERE store_id = :storeId", storeId);
@@ -151,6 +164,77 @@ public class StorePurgeDao {
         delete("DELETE FROM subscription_events WHERE store_id = :storeId", storeId);
         delete("DELETE FROM store_subscriptions WHERE store_id = :storeId", storeId);
         delete("DELETE FROM stores WHERE id = :storeId", storeId);
+    }
+
+    /**
+     * Electronic documents that exist, or may exist, at DIAN in production: a rejected one never counts, and a
+     * validated one with no recorded environment (issued before it was stored) is treated as production.
+     */
+    public long countProductionDocuments(Long storeId) {
+        long total = 0;
+        for (String table : List.of("electronic_invoices", "electronic_credit_notes", "electronic_debit_notes")) {
+            total += jdbcClient.sql("SELECT COUNT(*) FROM " + table + " WHERE store_id = :storeId AND status <> 'REJECTED' "
+                            + "AND (environment = 'PRODUCTION' OR (environment IS NULL AND status = 'VALIDATED'))")
+                    .param("storeId", storeId).query(Long.class).single();
+        }
+        return total;
+    }
+
+    /** Sales registered by the store. */
+    public long countSales(Long storeId) {
+        return jdbcClient.sql("SELECT COUNT(*) FROM sales WHERE store_id = :storeId")
+                .param("storeId", storeId).query(Long.class).single();
+    }
+
+    /**
+     * Deletes the sales and everything hanging from them (returns, corrections, documents, cash sessions and credit
+     * movements), in foreign key order. Catalog, stock, customers, purchases and credit limits stay. Numbers already
+     * assigned to documents are kept so a consecutive is never reused. Must run inside a transaction.
+     */
+    public void resetSales(Long storeId) {
+        String salesOfStore = "(SELECT id FROM sales WHERE store_id = :storeId)";
+
+        delete("DELETE FROM sale_return_items WHERE sale_return_id IN (SELECT id FROM sale_returns WHERE store_id = :storeId)", storeId);
+        delete("DELETE FROM sale_returns WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM electronic_credit_notes WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM electronic_debit_notes WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM electronic_invoices WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM sale_correction_requests WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM sale_item_components WHERE sale_item_id IN (SELECT id FROM sale_items WHERE sale_id IN "
+                + salesOfStore + ")", storeId);
+        delete("DELETE FROM sale_items WHERE sale_id IN " + salesOfStore, storeId);
+        delete("DELETE FROM sale_payments WHERE sale_id IN " + salesOfStore, storeId);
+        delete("DELETE FROM credit_movements WHERE store_id = :storeId", storeId);
+        delete("UPDATE credit_accounts SET balance = 0, updated_at = CURRENT_TIMESTAMP WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM sales WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM cash_movements WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM cash_session_totals WHERE session_id IN (SELECT id FROM cash_sessions WHERE store_id = :storeId)", storeId);
+        delete("DELETE FROM cash_sessions WHERE store_id = :storeId", storeId);
+    }
+
+    /**
+     * Deletes every product of the store with its inventory and all the history hanging from them: sales (see
+     * {@link #resetSales}), purchases, stock movements, lots, presentations and combos. Customers, suppliers,
+     * subcategories and configuration stay. Must run inside a transaction.
+     */
+    public void resetCatalog(Long storeId) {
+        resetSales(storeId);
+        delete("DELETE FROM inventory_movements WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM purchase_items WHERE purchase_id IN (SELECT id FROM purchases WHERE store_id = :storeId)", storeId);
+        delete("DELETE FROM purchases WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM purchase_line_aliases WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM combo_items WHERE combo_id IN (SELECT id FROM combos WHERE store_id = :storeId)", storeId);
+        delete("DELETE FROM combos WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_promotions WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_presentations WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM product_lots WHERE store_id = :storeId", storeId);
+        delete("DELETE FROM products WHERE store_id = :storeId", storeId);
+    }
+
+    /** Products of the store, active or not. */
+    public long countProducts(Long storeId) {
+        return jdbcClient.sql("SELECT COUNT(*) FROM products WHERE store_id = :storeId")
+                .param("storeId", storeId).query(Long.class).single();
     }
 
     private void delete(String sql, Long storeId) {

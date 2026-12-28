@@ -7,6 +7,7 @@ import com.sciencebot.pos.categories.SubcategoryDeleteValidator;
 import com.sciencebot.pos.categories.SubcategoryFacade;
 import com.sciencebot.pos.categories.SubcategoryProductCountProvider;
 import com.sciencebot.pos.config.tenant.TenantContext;
+import com.sciencebot.pos.inventory.InventoryFacade;
 import com.sciencebot.pos.products.*;
 import com.sciencebot.pos.products.internal.entities.Product;
 import com.sciencebot.pos.products.internal.entities.ProductLot;
@@ -57,6 +58,18 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     private final SubcategoryFacade subcategoryFacade;
     private final ProductMapper productMapper;
     private final StorageFacade storageFacade;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final PresentationService presentations;
+    private final InventoryFacade inventoryFacade;
+
+    /** Other modules that may refuse selling a product by weight (combos). Setter-injected and lazy: combos need products. */
+    private List<com.sciencebot.pos.products.WeightChangeValidator> weightChangeValidators = List.of();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setWeightChangeValidators(
+            @org.springframework.context.annotation.Lazy List<com.sciencebot.pos.products.WeightChangeValidator> validators) {
+        this.weightChangeValidators = validators;
+    }
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -64,13 +77,19 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             @org.springframework.context.annotation.Lazy CategoryFacade categoryFacade,
             @org.springframework.context.annotation.Lazy SubcategoryFacade subcategoryFacade,
             ProductMapper productMapper,
-            StorageFacade storageFacade) {
+            StorageFacade storageFacade,
+            org.springframework.context.ApplicationEventPublisher events,
+            PresentationService presentations,
+            @org.springframework.context.annotation.Lazy InventoryFacade inventoryFacade) {
+        this.inventoryFacade = inventoryFacade;
         this.productRepository = productRepository;
         this.productLotRepository = productLotRepository;
         this.storageFacade = storageFacade;
         this.categoryFacade = categoryFacade;
         this.subcategoryFacade = subcategoryFacade;
         this.productMapper = productMapper;
+        this.events = events;
+        this.presentations = presentations;
     }
 
     @Override
@@ -79,6 +98,29 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         return Optional.of(toDto(product));
     }
 
+
+    @Override
+    @Transactional
+    public int generateMissingBarcodes() {
+        Long storeId = requireCurrentStoreId();
+        List<Product> missing = productRepository.findByStoreIdAndBarcodeIsNullOrderById(storeId);
+        if (missing.isEmpty()) {
+            return 0;
+        }
+        java.util.Set<String> taken = new java.util.HashSet<>(productRepository.findBarcodesWithPrefix(storeId, BarcodeGenerator.PREFIX));
+        taken.addAll(presentations.barcodesWithPrefix(storeId, BarcodeGenerator.PREFIX));
+        long sequence = taken.stream().mapToLong(BarcodeGenerator::sequenceOf).max().orElse(0);
+        for (Product product : missing) {
+            String code;
+            do {
+                code = BarcodeGenerator.build(++sequence);
+            } while (taken.contains(code));
+            taken.add(code);
+            product.setBarcode(code);
+        }
+        productRepository.saveAll(missing);
+        return missing.size();
+    }
 
     @Override
     @Transactional
@@ -92,9 +134,17 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
 
         if (command.barcode() != null && !command.barcode().isBlank()) {
             String cleanBarcode = command.barcode().trim();
-            if (productRepository.existsByStoreIdAndBarcode(storeId, cleanBarcode)) {
+            if (productRepository.existsByStoreIdAndBarcode(storeId, cleanBarcode) || presentations.barcodeInUse(storeId, cleanBarcode)) {
                 throw new IllegalArgumentException("Ya existe un producto con el código de barras: " + cleanBarcode);
             }
+        }
+
+        if (command.weighed() && command.presentations() != null && !command.presentations().isEmpty()) {
+            throw new IllegalArgumentException("Un producto por peso no puede tener presentaciones");
+        }
+        String scalePlu = scalePluFor(command.weighed(), command.scalePlu());
+        if (scalePlu != null && productRepository.existsByStoreIdAndScalePlu(storeId, scalePlu)) {
+            throw new IllegalArgumentException("Ya existe un producto con el código de balanza: " + scalePlu);
         }
 
         categoryFacade.getById(command.categoryId())
@@ -127,12 +177,19 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         product.setTaxRate(command.taxRate() != null ? command.taxRate() : BigDecimal.ZERO);
         product.setUnspscCode(command.unspscCode() != null ? command.unspscCode().trim() : null);
         product.setQuantityAvailable(command.quantityAvailable());
+        // Sold by weight: the initial and minimum stock above are grams and both prices are per kilo.
+        product.setSoldByWeight(command.weighed());
+        product.setScalePlu(scalePlu);
         product.setActive(true);
 
         Product saved = productRepository.save(product);
         if (command.expirationDate() != null) {
             // El stock inicial entra con su vencimiento: un solo lote con todas las unidades.
             saveLot(saved, command.quantityAvailable(), command.expirationDate(), null);
+        }
+        // Same rules as adding them later, and in this same transaction: one invalid presentation undoes the product.
+        if (command.presentations() != null) {
+            command.presentations().forEach(presentation -> presentations.create(saved.getId(), presentation));
         }
         return toDto(saved);
     }
@@ -152,10 +209,13 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         if (command.barcode() != null && !command.barcode().isBlank()) {
             String cleanBarcode = command.barcode().trim();
             if (!cleanBarcode.equals(product.getBarcode())
-                    && productRepository.existsByStoreIdAndBarcode(product.getStoreId(), cleanBarcode)) {
+                    && (productRepository.existsByStoreIdAndBarcode(product.getStoreId(), cleanBarcode)
+                    || presentations.barcodeInUse(product.getStoreId(), cleanBarcode))) {
                 throw new IllegalArgumentException("Ya existe un producto con el código de barras: " + cleanBarcode);
             }
         }
+
+        applyWeight(product, command);
 
         String previousImageUrl = product.getImageUrl();
         product.setName(command.name().trim());
@@ -177,6 +237,37 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         Product saved = productRepository.save(product);
         releaseReplacedImage(saved, previousImageUrl);
         return toDto(saved);
+    }
+
+    private static final java.util.regex.Pattern PRODUCT_IMAGE_KEY = java.util.regex.Pattern.compile(
+            "(?:imagenes-productos/tienda-(\\d+)|tienda-(\\d+)/imagenes-productos)/([A-Za-z0-9._-]+)");
+
+    @Override
+    public Optional<String> importedImageUrl(String sourceUrl) {
+        return imageKeys(sourceUrl).map(keys -> storageFacade.publicUrlOf(keys[1]));
+    }
+
+    @Override
+    public boolean importImage(String sourceUrl) {
+        return imageKeys(sourceUrl).map(keys -> storageFacade.copyFile(keys[0], keys[1])).orElse(false);
+    }
+
+    /**
+     * {origen, destino}. Una foto del propio local se queda donde está; la de otro local se copia a la carpeta del
+     * actual con el mismo nombre (así repetir la importación no duplica nada y borrar la original no la afecta).
+     */
+    private Optional<String[]> imageKeys(String sourceUrl) {
+        Long storeId = requireCurrentStoreId();
+        return storageFacade.publicKeyOf(sourceUrl).map(key -> {
+            java.util.regex.Matcher match = PRODUCT_IMAGE_KEY.matcher(key);
+            if (!match.matches()) {
+                return null;
+            }
+            String owner = match.group(1) != null ? match.group(1) : match.group(2);
+            String target = owner.equals(String.valueOf(storeId))
+                    ? key : "imagenes-productos/tienda-" + storeId + "/" + match.group(3);
+            return new String[] {key, target};
+        });
     }
 
     /**
@@ -254,6 +345,44 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         Page<Product> page = productRepository.findAll(spec, pageable);
         Map<Long, LocalDate> nextExpirations = nextExpirations(page.getContent());
         return page.map(product -> productMapper.toDto(product, nextExpirations.get(product.getId())));
+    }
+
+    @Override
+    public List<PosProductDto> listForPos() {
+        Map<Long, String> categoryNames = categoryFacade.namesById();
+        Map<Long, List<PresentationDto>> presentationsByProduct = presentations.activeByProduct();
+        return productRepository.findByStoreIdAndActiveTrueOrderByName(requireCurrentStoreId()).stream()
+                .map(product -> productMapper.toPosDto(product, categoryNames,
+                        presentationsByProduct.getOrDefault(product.getId(), List.of())))
+                .toList();
+    }
+
+    @Override
+    public List<PresentationDto> listPresentations(Long productId) {
+        return presentations.list(productId);
+    }
+
+    @Override
+    public Optional<PresentationDto> findActivePresentation(Long productId, Long presentationId) {
+        return presentations.findActive(productId, presentationId);
+    }
+
+    @Override
+    @Transactional
+    public PresentationDto createPresentation(Long productId, SavePresentationCommand command) {
+        return presentations.create(productId, command);
+    }
+
+    @Override
+    @Transactional
+    public PresentationDto updatePresentation(Long productId, Long presentationId, SavePresentationCommand command) {
+        return presentations.update(productId, presentationId, command);
+    }
+
+    @Override
+    @Transactional
+    public void changePresentationStatus(Long productId, Long presentationId, boolean active) {
+        presentations.changeStatus(productId, presentationId, active);
     }
 
     @Override
@@ -542,6 +671,53 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         validatePrices(purchasePrice, salePrice);
     }
 
+    /**
+     * The scale code a product keeps: null when it has none. Only a product sold by weight has one, and it is digits
+     * only, at most 6 (RN-PESO-001). Uniqueness inside the store is checked by the caller.
+     */
+    private static String scalePluFor(boolean weighed, String scalePlu) {
+        String clean = scalePlu == null ? null : scalePlu.trim();
+        if (clean == null || clean.isEmpty()) {
+            return null;
+        }
+        if (!weighed) {
+            throw new IllegalArgumentException("El código de balanza solo aplica a productos por peso");
+        }
+        if (!clean.matches("\\d{1,6}")) {
+            throw new IllegalArgumentException("El código de balanza debe tener solo dígitos (máximo 6)");
+        }
+        return clean;
+    }
+
+    /**
+     * Applies the weight fields of an update. The flag changes only while the product has never moved and has no stock
+     * nor presentations: switching it would read its stock as grams instead of units, or the other way around. An absent
+     * flag or code keeps the current one; a blank code removes it.
+     */
+    private void applyWeight(Product product, UpdateProductCommand command) {
+        boolean weighed = command.soldByWeight() != null ? command.soldByWeight() : product.isSoldByWeight();
+        if (weighed != product.isSoldByWeight()) {
+            if (product.getQuantityAvailable() != 0 || inventoryFacade.hasMovements(product.getId())) {
+                throw new IllegalArgumentException("No se puede cambiar la venta por peso de un producto que ya tiene stock, "
+                        + "ventas, compras o movimientos de inventario: crea otro producto");
+            }
+            if (weighed && presentations.anyFor(product.getStoreId(), product.getId())) {
+                throw new IllegalArgumentException("Un producto por peso no puede tener presentaciones");
+            }
+            if (weighed) {
+                weightChangeValidators.forEach(v -> v.validateBeforeSellingByWeight(product.getId(), product.getName()));
+            }
+        }
+        String requested = command.scalePlu() != null ? command.scalePlu() : (weighed ? product.getScalePlu() : null);
+        String scalePlu = scalePluFor(weighed, requested);
+        if (scalePlu != null && !scalePlu.equals(product.getScalePlu())
+                && productRepository.existsByStoreIdAndScalePlu(product.getStoreId(), scalePlu)) {
+            throw new IllegalArgumentException("Ya existe un producto con el código de balanza: " + scalePlu);
+        }
+        product.setSoldByWeight(weighed);
+        product.setScalePlu(scalePlu);
+    }
+
     private void validatePrices(BigDecimal purchasePrice, BigDecimal salePrice) {
         if (purchasePrice == null || purchasePrice.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("El precio de compra no puede ser negativo");
@@ -561,6 +737,20 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     }
 
     @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockStock(java.util.Collection<Long> productIds) {
+        Long storeId = TenantContext.getStoreId();
+        // An update that changes nothing takes the same row lock as the stock update, on PostgreSQL and on H2.
+        productIds.stream().filter(java.util.Objects::nonNull).distinct().sorted().forEach(id -> {
+            if (storeId != null) {
+                productRepository.adjustStockInStore(id, storeId, 0);
+            } else {
+                productRepository.adjustStock(id, 0);
+            }
+        });
+    }
+
+    @Override
     @Transactional
     public int adjustStock(Long id, int quantityDelta) {
         Long storeId = TenantContext.getStoreId();
@@ -574,7 +764,12 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
                     .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Producto no encontrado con ID: " + id));
             throw new IllegalArgumentException("No hay suficiente stock para el producto: " + product.getName());
         }
-        return productRepository.findStockById(id);
+        int stock = productRepository.findStockById(id);
+        Long eventStoreId = storeId != null ? storeId : productRepository.findById(id).map(Product::getStoreId).orElse(null);
+        if (eventStoreId != null) {
+            events.publishEvent(new StockChangedEvent(eventStoreId, id));
+        }
+        return stock;
     }
 
     @Override
@@ -585,6 +780,27 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         product.setPurchasePrice(purchasePrice);
         product.setSalePrice(salePrice);
         productRepository.save(product);
+    }
+
+    @Override
+    @Transactional
+    public ProductDto updateMinStock(Long id, int minStock) {
+        Product product = requireOwnProduct(id);
+        if (minStock < 0) {
+            throw new IllegalArgumentException("El stock mínimo no puede ser negativo");
+        }
+        product.setMinStock(minStock);
+        // @DynamicUpdate: solo se escriben min_stock y updated_at, nunca un stock leído antes de una venta concurrente.
+        return toDto(productRepository.save(product));
+    }
+
+    @Override
+    @Transactional
+    public ProductDto setRevenueTracking(Long id, boolean tracked) {
+        Product product = requireOwnProduct(id);
+        product.setTrackRevenue(tracked);
+        // @DynamicUpdate: solo se escriben track_revenue y updated_at.
+        return toDto(productRepository.save(product));
     }
 
     @Override

@@ -25,7 +25,8 @@ public class UserDirectoryDao {
 
     private static final String SELECT_USER = """
             SELECT u.id, u.full_name, u.username, u.email, u.role, u.active, u.email_verified, u.store_id,
-                   s.name AS store_name, s.status AS store_status, u.created_at
+                   s.name AS store_name, s.status AS store_status, u.created_at,
+                   u.document_type, u.document_number
             """;
 
     private final JdbcClient jdbcClient;
@@ -56,7 +57,7 @@ public class UserDirectoryDao {
         }
         if (q != null) {
             filters.add("(LOWER(u.full_name) LIKE :q OR LOWER(u.username) LIKE :q OR LOWER(u.email) LIKE :q"
-                    + " OR LOWER(s.name) LIKE :q)");
+                    + " OR LOWER(s.name) LIKE :q OR LOWER(u.document_number) LIKE :q)");
             params.put("q", "%" + q.toLowerCase() + "%");
         }
         String where = filters.isEmpty() ? "" : " WHERE " + String.join(" AND ", filters);
@@ -100,13 +101,18 @@ public class UserDirectoryDao {
     /** Plan de cada local y usuarios activos que usa (el tope incluye al administrador). */
     public List<StorePlanUsageDto> findStorePlanUsage() {
         return jdbcClient.sql("""
-                SELECT s.id, s.plan_code, p.name AS plan_name, p.max_additional_users,
-                       (SELECT COUNT(*) FROM users u WHERE u.store_id = s.id AND u.active = TRUE) AS active_users
-                FROM stores s JOIN plans p ON p.code = s.plan_code
+                SELECT s.id, p.code AS plan_code, p.name AS plan_name, p.max_additional_users,
+                       (SELECT COUNT(*) FROM users u WHERE u.store_id = s.id AND u.active = TRUE) AS active_users,
+                       m.id AS main_store_id, m.name AS main_store_name
+                FROM stores s
+                LEFT JOIN businesses b ON b.id = s.business_id
+                LEFT JOIN stores m ON m.id = b.main_store_id AND m.id <> s.id
+                JOIN plans p ON p.code = COALESCE(m.plan_code, s.plan_code)
                 ORDER BY s.id
                 """).query((rs, i) -> new StorePlanUsageDto(
                 rs.getLong("id"), rs.getString("plan_code"), rs.getString("plan_name"),
-                1 + rs.getInt("max_additional_users"), rs.getLong("active_users"))).list();
+                1 + rs.getInt("max_additional_users"), rs.getLong("active_users"),
+                rs.getObject("main_store_id", Long.class), rs.getString("main_store_name"))).list();
     }
 
     private static BackofficeUserDto mapUser(ResultSet rs, int rowNum) throws SQLException {
@@ -123,6 +129,8 @@ public class UserDirectoryDao {
                 storeIdOrNull,
                 rs.getString("store_name"),
                 rs.getString("store_status"),
-                rs.getTimestamp("created_at").toLocalDateTime());
+                rs.getTimestamp("created_at").toLocalDateTime(),
+                rs.getString("document_type"),
+                rs.getString("document_number"));
     }
 }

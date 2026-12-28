@@ -46,6 +46,19 @@ public interface StoreFacade {
      * del local en {@code confirmName}.
      */
     void deleteStore(Long id, String confirmName);
+
+    /**
+     * Borra las ventas del local y todo lo que cuelga de ellas (devoluciones, correcciones, caja, fiado y documentos
+     * de prueba), conservando catálogo, stock y clientes. Exige el nombre exacto del local y lo rechaza si tiene
+     * documentos electrónicos en producción.
+     */
+    void resetSales(Long id, String confirmName);
+    /**
+     * Borra todos los productos del local activo con su inventario y todo su historial (ventas, compras, movimientos,
+     * caja). Exige el nombre exacto del local y lo rechaza si hay documentos electrónicos en producción o compras con
+     * fotos de factura guardadas como auditoría.
+     */
+    void resetCatalog(String confirmName);
     /** Asigna un ADMINISTRATOR sin local a un local sin administrador activo (solo SUPER_ADMIN; auditado). */
     StoreDto assignOwner(Long storeId, Long userId);
     /** Historial de solo lectura de las asignaciones de usuarios a locales, de la más reciente a la más antigua. */
@@ -62,8 +75,8 @@ public interface StoreFacade {
     StoreDto changePlan(Long storeId, String planCode, String actor);
     /**
      * Reemplaza todo el contenido editable de un plan (SUPER_ADMIN): nombre, usuarios, precios, documentos, facturación
-     * y paquetes; null limpia el precio o los documentos y una lista vacía quita los paquetes. Solo catálogo: no cuenta
-     * ni bloquea documentos electrónicos. Se registra en el log, no en auditoría.
+     * y paquetes; null limpia el precio o los documentos y una lista vacía quita los paquetes. Los documentos y la
+     * facturación fijan el cupo anual de facturas (RN-BILL-022). Se registra en el log, no en auditoría.
      */
     PlanDto updatePlan(String planCode, UpdatePlanCommand command);
     /** Catálogo de planes y plan actual del local en contexto (TenantContext). Lanza EntityNotFoundException si no hay local. */
@@ -79,6 +92,10 @@ public interface StoreFacade {
     /** Replaces the extra templates of a store (SUPER_ADMIN); an empty list removes them. */
     StoreDto updateExtraTemplates(Long storeId, UpdateStoreTemplatesCommand command);
     List<StoreCategoryDto> listCategories();
+    /** Whether the store shows the point of sale (true unless its administrator turned it off). */
+    boolean usesPos(Long storeId);
+    /** Shows or hides the point of sale for that store; a UI preference, sales endpoints are not affected. */
+    void updateUsesPos(Long storeId, boolean usesPos);
     StoreCategoryDto createCategory(CreateStoreCategoryCommand command);
     StoreCategoryDto updateCategory(Long id, CreateStoreCategoryCommand command);
     void deleteCategory(Long id);

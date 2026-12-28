@@ -14,6 +14,7 @@ import com.sciencebot.pos.billing.internal.repositories.ElectronicInvoiceReposit
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.sales.SaleDto;
 import com.sciencebot.pos.sales.SaleFacade;
+import com.sciencebot.pos.sales.SaleItemDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -87,10 +88,19 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (sale.id() == null) {
             throw new IllegalArgumentException("El ID de la venta es obligatorio para facturar");
         }
+        if (sale.voided()) {
+            throw new IllegalArgumentException("No se puede facturar la venta " + sale.id() + ": está anulada");
+        }
         // Sin local no se factura: antes se asumía el local 1 y se podía emitir con el equivocado.
         Long effectiveStoreId = sale.storeId() != null ? sale.storeId() : TenantContext.getStoreId();
         if (effectiveStoreId == null) {
             throw new IllegalStateException("No se puede facturar la venta " + sale.id() + " sin un local asociado");
+        }
+        // A weighed line is invoiced in kilos (KGM), not yet validated with the provider: until then the sale stays a
+        // ticket. Refused before reserving, so it takes no number, quota or invoice row (weighed-products.md, decision 5).
+        if (sale.items() != null && sale.items().stream().anyMatch(SaleItemDto::soldByWeight)) {
+            throw new BillingNotEnabledException(
+                    "Las ventas con productos por peso todavía no se facturan electrónicamente: quedan como tiquete");
         }
 
         // Paso A: reservar.
@@ -104,6 +114,13 @@ public class InvoiceServiceImpl implements InvoiceService {
             log.info("La venta ID {} ya tiene una emisión en curso; no se emite de nuevo", sale.id());
             return reservation.invoice();
         }
+        if (reservation.outcome() == ElectronicInvoice.ReserveOutcome.QUOTA_EXCEEDED) {
+            log.info("La venta ID {} no se facturó: el plan agotó sus documentos del año", sale.id());
+            return reservation.invoice();
+        }
+
+        // The invoice row now blocks corrections: read the sale again, it may have changed since the caller loaded it.
+        sale = saleFacade.getById(sale.id()).orElse(sale);
 
         // Paso B: llamada al proveedor, sin transacción. Cualquier fallo se convierte en un resultado de error.
         InvoiceResult result = null;

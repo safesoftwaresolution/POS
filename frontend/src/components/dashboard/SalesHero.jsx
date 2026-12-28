@@ -4,6 +4,7 @@ import useCountUp from '../../hooks/useCountUp';
 import { formatNumber, money } from '../../utils/format';
 import { AreaChart, Sparkline } from './charts';
 import { percentChange } from './chartMath';
+import { periodLabel, previousLabel } from '../../utils/dashboardPeriod';
 
 function ChangePill({ change, label }) {
   if (change == null) {
@@ -33,7 +34,7 @@ function MiniStat({ title, value, hint, spark, onClick }) {
 
 /**
  * Bloque principal del Dashboard: ventas del período en grande, variación frente al período anterior,
- * curva por día y tres métricas con su tendencia. `daily` trae `{ key, label, detail, value, count }` por día.
+ * curva y tres métricas con su tendencia. `daily` trae `{ key, label, detail, value, count }` por día, o por hora si es hoy.
  */
 export default function SalesHero({ days, loading, totalSold, previousTotal, daily, previousDaily, transactions, averageTicket, dianCount, personal = false, onNavigate }) {
   const animatedTotal = useCountUp(totalSold);
@@ -45,10 +46,10 @@ export default function SalesHero({ days, loading, totalSold, previousTotal, dai
     <div className="bento-card hover:transform-none p-6 sm:p-7 card-rise">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div>
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-ink-muted">{personal ? 'Mis ventas' : 'Ventas'} · últimos {days} días</span>
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-ink-muted">{personal ? 'Mis ventas' : 'Ventas'} · {periodLabel(days)}</span>
           <div className="text-4xl sm:text-5xl font-black tracking-tight text-ink tabular-nums mt-1">{money(Math.round(animatedTotal))}</div>
         </div>
-        <ChangePill change={change} label={`vs ${days} días antes`} />
+        <ChangePill change={change} label={`vs ${previousLabel(days)}`} />
       </div>
 
       <div className="mt-2">
@@ -62,7 +63,7 @@ export default function SalesHero({ days, loading, totalSold, previousTotal, dai
       {previousDaily && (
         <div className="mt-3 flex items-center gap-4 text-[10px] font-semibold text-ink-muted">
           <span className="flex items-center gap-1.5"><span className="w-4 h-0.5 bg-brand rounded" /> Este período</span>
-          <span className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-ink-muted opacity-60" /> {days} días antes</span>
+          <span className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-ink-muted opacity-60" /> {previousLabel(days)}</span>
         </div>
       )}
 
@@ -70,7 +71,7 @@ export default function SalesHero({ days, loading, totalSold, previousTotal, dai
         <MiniStat
           title="Transacciones"
           value={formatNumber(Math.round(animatedCount))}
-          hint="ventas por día"
+          hint={days === 1 ? 'ventas por hora' : 'ventas por día'}
           spark={daily.map((d) => d.count)}
           onClick={() => onNavigate('/sales')}
         />

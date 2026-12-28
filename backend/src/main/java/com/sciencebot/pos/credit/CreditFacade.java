@@ -30,6 +30,20 @@ public interface CreditFacade {
      */
     CreditMovementDto registerCharge(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate);
 
+    /**
+     * Locks the credit accounts of these customers until the current transaction ends, always in ascending customer id
+     * order, opening the ones that do not exist yet. Lock order of a money transaction: products, then these accounts,
+     * then the cash session. Call it before taking the session, and with every account the transaction will move.
+     */
+    void lockAccounts(java.util.Collection<Long> customerIds);
+
+    /**
+     * Como {@link #registerCharge}, a nombre de quien hizo la venta: lo usa una corrección aprobada por otra persona,
+     * para que el vendedor no pierda de vista la cuenta.
+     */
+    CreditMovementDto registerChargeFor(Long customerId, Long saleId, BigDecimal amount, LocalDate dueDate,
+                                        Long userId, String username);
+
     /** Registra un abono. No puede superar la deuda ni hacerse con el método CREDIT. */
     CreditMovementDto registerPayment(Long customerId, RegisterPaymentCommand command);
 

@@ -99,7 +99,9 @@ public class VoiceSaleResolver implements SaleDraftResolver {
         var productPage = products.searchProducts(query, null, true, CANDIDATE_PAGE);
         var servicePage = services.searchServices(query, null, true, CANDIDATE_PAGE);
         List<Match> matches = new ArrayList<>();
-        productPage.getContent().stream().filter(product -> product.active() && product.id() != null)
+        productPage.getContent().stream()
+                // A dictated quantity is never a weight (weighed-products.md, RN-PESO-010).
+                .filter(product -> product.active() && product.id() != null && !product.soldByWeight())
                 .forEach(product -> matches.add(new Match(new Candidate(PRODUCT, product.id(), product.internalCode(),
                         product.name()), equal(mention, product.name()) || equal(mention, product.internalCode())
                         || equal(mention, product.barcode()))));

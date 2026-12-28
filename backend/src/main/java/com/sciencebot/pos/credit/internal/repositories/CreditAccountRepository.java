@@ -21,6 +21,11 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
      * no pueden pasarse del límite. Devuelve 0 filas si superaría el cupo. No usar {@code clearAutomatically}: se
      * ejecuta dentro de la transacción de la venta y soltaría sus entidades.
      */
+    /** An update that changes nothing, to take the row lock until the transaction ends. */
+    @Modifying
+    @Query("update CreditAccount a set a.balance = a.balance where a.id = :id and a.storeId = :storeId")
+    int lockRow(@Param("id") Long id, @Param("storeId") Long storeId);
+
     @Modifying
     @Query("update CreditAccount a set a.balance = a.balance + :amount, a.updatedAt = :now "
             + "where a.id = :id and a.storeId = :storeId "

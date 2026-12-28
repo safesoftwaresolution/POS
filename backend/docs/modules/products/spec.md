@@ -36,6 +36,9 @@
 - **Las salidas manuales no permiten elegir el lote** (decisión 2026-10-25): *Mover stock → Salida* siempre descuenta del que vence primero, igual que una venta. Si se necesita sacar unidades de un lote concreto, el selector de lote en la salida quedó descartado por ahora.
 - **Límites**: si se vende en otro orden, el reparto por lote puede diferir de la realidad; una entrada sin fecha en un producto que ya tiene lotes deja esas unidades sin fecha (por eso la pantalla pide la fecha en cada entrada de un producto que ya vence); la consolidación usa el stock que lee en ese instante, así que una venta concurrente justo entre la lectura y el movimiento puede mover unas pocas unidades entre lotes; la importación por Excel no crea lotes.
 
+## Presentaciones (paquete y unidad)
+Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un solo stock contado en unidades sueltas. Reglas, API (`/products/{id}/presentations`) y fases en `presentations.md`.
+
 ## Requerimientos Funcionales
 
 ### RF-PROD-001 — Crear Producto
@@ -55,12 +58,37 @@
   - Validar RN-PROD-001 al cambiar precios.
   - No editar directamente quantityAvailable (se modifica vía Inventario/Compras/Ventas).
 
+### RF-PROD-002b — Generar códigos de barras faltantes
+- **Prioridad**: Media
+- **Endpoint**: `POST /api/v1/products/barcodes/generate` (`ADMINISTRATOR`, `SUPERVISOR`). Sin cuerpo; responde `{ "generated": n }`.
+- **Criterios de Aceptación**:
+  - Asigna un código a cada producto del local (activo o no) cuyo `barcode` es `NULL`; los que ya tienen código no se tocan.
+  - Formato EAN-13 interno: prefijo `200` (rango GS1 de circulación restringida en tienda, no choca con códigos de fabricante) + secuencia de 9 dígitos + dígito de control. Continúa desde el mayor código `200…` del local, buscando en productos **y** presentaciones (RN-PROD-002).
+  - Una sola transacción: si falla, no se asigna ninguno. Dos ejecuciones simultáneas pueden chocar con `UK_products_store_barcode`; la segunda falla y se repite.
+  - Frontend: botón "Generar códigos (n)" en Productos (visible si hay productos cargados sin código), con confirmación.
+
 ### RF-PROD-003 — Consultar y Buscar Productos
 - **Prioridad**: Alta
 - **Criterios de Aceptación**:
   - Búsqueda por: barcode, internalCode, name.
   - Filtro por: categoryId, active.
   - Paginación: `page` (default 0), `size` (default 20).
+
+### RF-PROD-006 — Cambiar el Stock Mínimo desde Inventario
+- **Prioridad**: Media
+- **Criterios de Aceptación**:
+  - Administrator y Supervisor cambian solo `minStock` de un producto de su local, sin el formulario completo (`PATCH /products/{id}/min-stock`). En la pestaña Stock de Inventario se edita desde el lápiz de la columna "Stock Mínimo".
+  - Entero de 0 o más: sin valor → 400 "El stock mínimo es obligatorio"; negativo → 400 "El stock mínimo no puede ser negativo". Producto de otro local → 404.
+  - No mueve stock ni escribe en el kardex. `Product` es `@DynamicUpdate`: solo se escriben `min_stock` y `updated_at`.
+  - El nuevo mínimo es el umbral de RN-INV-003 para los movimientos siguientes; cambiarlo no envía la alerta por sí solo.
+
+### RF-PROD-007 — Seguir cuánto genera un producto
+- **Prioridad**: Media
+- **Criterios de Aceptación**:
+  - El Administrator marca o desmarca un producto de su local para ver en Ventas → "Por producto" cuánto ha generado (`PATCH /products/{id}/revenue-tracking`). En Productos se hace con el ícono de tendencia de la fila (resaltado si está marcado).
+  - Sin `tracked` → 400 "Indica si el producto se sigue (tracked)". Producto de otro local → 404. Supervisor y Seller → 403.
+  - Sin límite de productos marcados. No mueve stock, precios ni kardex. `Product` es `@DynamicUpdate`: solo se escriben `track_revenue` y `updated_at`.
+  - El total lo calcula `GET /reports/tracked-products` (ver `modules/reports/spec.md`, RF-REP-009).
 
 ### RF-PROD-004 — Activar/Desactivar Producto
 - **Prioridad**: Alta
@@ -90,8 +118,9 @@
   { "internalCode": "PROD-002", "barcode": "7701112223334", "name": "Papas Fritas", "categoryId": 2, "subcategoryId": 7, "purchasePrice": 0.50, "salePrice": 0.90, "minStock": 20, "expirationDate": "2027-03-01" }
   ```
   `expirationDate` (ISO `yyyy-MM-dd`) es opcional y exige `quantityAvailable > 0` (crea un lote); la respuesta y el listado devuelven siempre `expirationDate` (derivado de los lotes, `null` si no vence).
+  `presentations` es opcional: `[{ "name": "Caja x24", "unitsPerPresentation": 24, "salePrice": 30000, "barcode": null, "unitMeasureCode": null }]`. Se crean en la misma transacción que el producto y con las mismas reglas que `POST /products/{id}/presentations` (`presentations.md`); si una no es válida, no se crea nada.
 - **Response 201**: Objeto producto creado
-- **Errores**: 400 (código duplicado, RN-PROD-001 violado, subcategoría inconsistente con la categoría, fecha de vencimiento a más de 20 años o sin stock inicial)
+- **Errores**: 400 (código duplicado, RN-PROD-001 violado, subcategoría inconsistente con la categoría, fecha de vencimiento a más de 20 años o sin stock inicial, presentación inválida)
 
 ### PUT /api/v1/products/{id}
 - **Permisos**: Administrator, Supervisor
@@ -113,6 +142,14 @@
 
 ### PATCH /api/v1/products/{id}/status
 - **Permisos**: Administrator, Supervisor
+
+### PATCH /api/v1/products/{id}/min-stock
+- **Permisos**: Administrator, Supervisor
+- **Request**: `{ "minStock": 10 }` (entero, 0 o más). **Response 200**: el producto actualizado (RF-PROD-006).
+
+### PATCH /api/v1/products/{id}/revenue-tracking
+- **Permisos**: Administrator
+- **Request**: `{ "tracked": true }`. **Response 200**: el producto actualizado, con `trackRevenue` (RF-PROD-007).
 
 ### DELETE /api/v1/products/{id}
 - **Permisos**: Administrator
@@ -138,6 +175,7 @@
 | min_stock | INT | NOT NULL, DEFAULT 0 |
 | active | BOOLEAN | NOT NULL, DEFAULT TRUE |
 | image_url | VARCHAR(255) | NULLABLE |
+| track_revenue | BOOLEAN | NOT NULL, DEFAULT FALSE (`V80`; marcado para ver su total en Ventas, RF-PROD-007) |
 | created_at | TIMESTAMP | NOT NULL |
 | updated_at | TIMESTAMP | NOT NULL |
 
@@ -170,4 +208,6 @@
 | Lotes: crear, corregir, quitar | ✓ | - | - |
 | Leer | ✓ | ✓ | ✓ |
 | Editar | ✓ | ✓ | - |
+| Cambiar stock mínimo | ✓ | ✓ | - |
+| Marcar para ver su total en Ventas | ✓ | - | - |
 | Eliminar | ✓ | - | - |

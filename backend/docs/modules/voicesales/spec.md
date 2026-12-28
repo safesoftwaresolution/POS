@@ -1,9 +1,18 @@
-<!-- spec-version: 1.1 | last-updated: 2026-11-24 -->
+<!-- spec-version: 1.2 | last-updated: 2026-12-12 -->
 # Dictado de ventas y asistente de caja
 
 El dictado prepara una propuesta editable, no una factura emitida. Solo la confirmación explícita en el flujo normal de ventas registra el cobro, mueve stock y, si se solicita, inicia la emisión electrónica.
 
 El POS usa el **asistente de caja** (sección siguiente): conversa por voz o texto y arma el ticket en el propio panel. El borrador de una sola vez (`/preview`) sigue disponible en el backend como contrato independiente, pero el POS ya no lo usa.
+
+## Activación por local
+
+El interruptor del servidor (`VOICE_SALES_ENABLED`, `VOICE_SALES_AGENT_ENABLED`) no basta: el `SUPER_ADMIN` activa el asistente local por local (botón del micrófono en la lista de locales). Todos empiezan **desactivados**.
+
+- `GET`/`PUT /api/v1/backoffice/stores/{storeId}/voice-assistant` (`SUPER_ADMIN`): `{"enabled": true}`; la respuesta añade `serverEnabled`. Se puede preparar un local aunque el servidor esté apagado.
+- `GET /api/v1/voice-sales/availability` (`ADMINISTRATOR`, `SUPERVISOR`, `SELLER`): `{"enabled": true}` solo si el servidor está encendido y el local activado. El POS no muestra el panel si no.
+- Un local no activado recibe **403** en `/preview`, `/agent/transcribe` y `/agent/turn`, antes de leer el audio o llamar al proveedor.
+- Tabla `voice_assistant_stores` (`V73`): `store_id` (PK), `enabled`.
 
 ## Asistente de caja (agente conversacional)
 
@@ -57,6 +66,8 @@ El ciclo modelo-herramientas se escribe a mano en `SpringAiAgentModel` sobre `Ch
 - **Arnés determinista (siempre corre):** `AgentHarnessScriptedTest` reproduce 10 dictados reales en español (factura con productos y pago, cobro con efectivo, artículo ambiguo, sin stock, quitar, cambiar cantidad, cliente nombrado con servicio, cliente homónimo, vaciar, pedir factura electrónica) con un `ChatModel` guionado, a través del servicio, las herramientas y el ciclo reales. `AgentOpenAiProtocolTest` ejecuta el cliente real de Spring AI contra un servidor local con el protocolo de OpenAI, sin clave ni internet.
 - **Evaluación en vivo (opcional):** `AgentHarnessLiveEval` repite los mismos casos con el modelo real. Requiere `VOICE_SALES_LIVE_EVAL=true` y una `GROQ_API_KEY` de prueba; exige una tasa de aciertos mínima (`VOICE_SALES_LIVE_MIN_PASS_RATE`, 0,8 por defecto) porque los modelos no son deterministas. Usa datos ficticios del propio arnés.
 
+**Productos por peso** (`../products/weighed-products.md`, RN-PESO-010): el asistente no pesa. Los productos por peso no son candidatos ni en la vista previa (`POST /voice-sales/preview`) ni en el agente (`VoiceSaleResolver`, `LooseMatcher`), así que no se agregan al ticket; si llegan por id, `addProduct` los rechaza ("X se vende por peso: pésala en la caja. No la agregué al ticket.") y al restaurar el ticket del POS se descarta la línea con aviso.
+
 ## Contrato y ejemplo
 
 `POST /api/v1/voice-sales/preview` — autenticación del POS, un único audio en el cuerpo binario. Tipos: `audio/webm` (incluido `audio/webm;codecs=opus`) y `audio/wav`; máximo 5 MiB (5 242 880 bytes). No acepta enlaces, JSON ni formularios multipart (se rechazan con 415 para cualquier método HTTP, antes de que el servidor los almacene en disco). El local se obtiene de la sesión; no es un campo de entrada.
@@ -105,7 +116,7 @@ Para servicios, enviar `serviceId` en lugar de `productId`. Ventas valida catál
 
 - Transcripción → extracción de menciones → consultas a las fachadas públicas de productos, servicios, clientes y parámetros. Solo opciones activas; catálogo comercial y clientes del local autenticado. Los métodos de pago activos pertenecen al catálogo global `PAYMENT_METHODS`.
 - Roles: `ADMINISTRATOR`, `SUPERVISOR` y `SELLER` con tienda. No se permite `SUPER_ADMIN`. El endpoint usa las protecciones de sesión del POS.
-- Sin tablas, borradores persistidos, auditorías con contenido ni grabaciones en disco. No se devuelve la transcripción. El proveedor de transcripción recibe el audio; el de extracción, el texto. Ninguno recibe precios, opciones de clientes ni el catálogo. No habilitar trazas de cuerpos HTTP en servidores, proxies ni clientes.
+- Sin borradores persistidos, auditorías con contenido ni grabaciones en disco. No se devuelve la transcripción. El proveedor de transcripción recibe el audio; el de extracción, el texto. Ninguno recibe precios, opciones de clientes ni el catálogo. No habilitar trazas de cuerpos HTTP en servidores, proxies ni clientes.
 - Contrato de salida de cualquier proveedor: el servicio valida, sin importar el adaptador, un máximo de 30 artículos, cantidades de 1 a 1000, menciones de hasta 200 caracteres (medio de pago, 100) y un efectivo de 0 a 999 999 999 999,99 con a lo sumo dos decimales. Una salida fuera de contrato responde 503, igual que una respuesta inválida.
 - Registro: los fallos del proveedor o inesperados se registran únicamente con el nombre de la clase de la excepción; nunca con mensajes, transcripciones, menciones ni audio.
 - Errores: 401/403 para acceso no autorizado; 413 para tamaño excesivo, 415 para tipo no admitido, 429 para cuota local y 503 para indisponibilidad del proveedor o salida inválida. La venta manual sigue disponible. No reenviar automáticamente datos personales a otro proveedor.

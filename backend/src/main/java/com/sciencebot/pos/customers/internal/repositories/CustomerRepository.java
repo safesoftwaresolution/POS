@@ -12,6 +12,12 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     Optional<Customer> findByStoreIdAndIdentification(Long storeId, String identification);
 
+    /** An update that changes nothing, to take the row lock until the transaction ends. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Customer c set c.active = c.active where c.id = :id and c.storeId = :storeId")
+    int lockRow(@org.springframework.data.repository.query.Param("id") Long id,
+                @org.springframework.data.repository.query.Param("storeId") Long storeId);
+
     boolean existsByStoreIdAndIdentification(Long storeId, String identification);
 
     Page<Customer> findAllByStoreId(Long storeId, Pageable pageable);

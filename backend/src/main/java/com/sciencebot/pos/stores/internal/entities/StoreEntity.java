@@ -23,7 +23,7 @@ public class StoreEntity {
     private java.util.Set<com.sciencebot.pos.stores.StoreTemplate> extraTemplates = new java.util.LinkedHashSet<>();
     @Column(length = 20)
     private String phone;
-    @Column(nullable = false, length = 100, unique = true)
+    @Column(nullable = false, length = 100)
     private String email;
     @Column(length = 255)
     private String website;
@@ -35,6 +35,9 @@ public class StoreEntity {
     private String status = "PENDING_VERIFICATION";
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified = false;
+    /** False hides the point of sale from this store's menu (V60). */
+    @Column(name = "uses_pos", nullable = false)
+    private boolean usesPos = true;
     @Column(name = "plan_code", nullable = false, length = 20)
     private String planCode = "BASIC";
     /** Business (group of branches) this store belongs to; null for a standalone store (V45). */

@@ -9,6 +9,12 @@ describe('permissionsFor', () => {
     expect(permissionsFor('SUPER_ADMIN').isStoreManager).toBe(false);
   });
 
+  it('el vendedor no ve notificaciones; el resto del personal sí', () => {
+    expect(permissionsFor('SELLER').canSeeNotifications).toBe(false);
+    expect(permissionsFor('SUPERVISOR').canSeeNotifications).toBe(true);
+    expect(permissionsFor('ADMINISTRATOR').canSeeNotifications).toBe(true);
+  });
+
   it('solo el administrador cambia el stock; el supervisor lo consulta', () => {
     expect(permissionsFor('ADMINISTRATOR').canModifyStock).toBe(true);
     expect(permissionsFor('SUPERVISOR').canModifyStock).toBe(false);

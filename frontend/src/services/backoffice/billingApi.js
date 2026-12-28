@@ -32,6 +32,19 @@ export async function switchBackofficeBillingEnvironmentApi(storeId, environment
   });
 }
 
+/** Cupo anual de facturas electrónicas del plan del local (compartido con sus sucursales). */
+export async function getBackofficeDocumentQuotaApi(storeId) {
+  return await fetchApi(`/backoffice/stores/${storeId}/billing/document-quota`);
+}
+
+/** Suma documentos extra al año del cupo en curso del local, con un motivo obligatorio. */
+export async function grantBackofficeDocumentsApi(storeId, documents, reason) {
+  return await fetchApi(`/backoffice/stores/${storeId}/billing/document-quota/grants`, {
+    method: 'POST',
+    body: JSON.stringify({ documents, reason }),
+  });
+}
+
 export async function transitionBackofficeBillingStatusApi(storeId, status, reason = null) {
   return await fetchApi(`/backoffice/stores/${storeId}/billing/transition`, {
     method: 'POST',

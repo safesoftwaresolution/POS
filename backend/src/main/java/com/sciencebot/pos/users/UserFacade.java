@@ -19,6 +19,12 @@ public interface UserFacade {
     void changeStatus(Long id, boolean active);
     void changePassword(Long id, ChangePasswordCommand command);
     UserDto getById(Long id);
+    /**
+     * Nombre de usuario del autor de un registro (kardex, venta, compra), sin filtrar por local: el dueño de un
+     * negocio opera en sucursales distintas a la suya. No lanza si no existe, para no revertir la transacción que
+     * lo consulta. Solo para registros ya filtrados por el local del llamador.
+     */
+    Optional<String> findUsernameById(Long id);
     Page<UserDto> listUsers(Pageable pageable);
     Page<UserDto> listUsersByRole(String role, Pageable pageable);
 

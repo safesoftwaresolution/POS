@@ -5,18 +5,25 @@ import com.sciencebot.pos.backoffice.BackofficeUserDto;
 import com.sciencebot.pos.backoffice.StorePlanUsageDto;
 import com.sciencebot.pos.backoffice.StoreWithoutOwnerDto;
 import com.sciencebot.pos.backoffice.internal.repositories.UserDirectoryDao;
+import com.sciencebot.pos.stores.StoreFacade;
+import com.sciencebot.pos.users.CreateUserCommand;
 import com.sciencebot.pos.users.UserDeletionAuditDto;
+import com.sciencebot.pos.users.UserDto;
 import com.sciencebot.pos.users.UserFacade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -30,19 +37,44 @@ import java.util.Set;
 @RequestMapping("/api/v1/backoffice")
 @PreAuthorize("hasRole('SUPER_ADMIN')")
 @Tag(name = "Back Office - Directorio de usuarios",
-        description = "Solo lectura: usuarios de la plataforma con su local y rol, locales sin dueño y candidatos a asignar")
+        description = "Usuarios de la plataforma con su local y rol, alta de usuarios de local, locales sin dueño y candidatos a asignar")
 public class BackofficeUserDirectoryController {
 
     private static final Set<String> ROLES = Set.of("SUPER_ADMIN", "ADMINISTRATOR", "SUPERVISOR", "SELLER");
 
+    private static final Set<String> STORE_ROLES = Set.of("ADMINISTRATOR", "SUPERVISOR", "SELLER");
+
     private final UserDirectoryDao userDirectoryDao;
     private final AuthFacade authFacade;
     private final UserFacade userFacade;
+    private final StoreFacade storeFacade;
 
-    public BackofficeUserDirectoryController(UserDirectoryDao userDirectoryDao, AuthFacade authFacade, UserFacade userFacade) {
+    public BackofficeUserDirectoryController(UserDirectoryDao userDirectoryDao, AuthFacade authFacade, UserFacade userFacade,
+                                             StoreFacade storeFacade) {
         this.userDirectoryDao = userDirectoryDao;
         this.authFacade = authFacade;
         this.userFacade = userFacade;
+        this.storeFacade = storeFacade;
+    }
+
+    @PostMapping("/users")
+    @Operation(summary = "Crear un usuario de un local",
+            description = "Rol ADMINISTRATOR, SUPERVISOR o SELLER; el local y el correo son obligatorios. Responde 404 si el local "
+                    + "no existe y 400 si el rol no es de local, el usuario o correo ya existen o el plan no admite mas usuarios.")
+    public ResponseEntity<UserDto> createStoreUser(@Valid @RequestBody CreateUserCommand command) {
+        if (!STORE_ROLES.contains(command.role().toUpperCase())) {
+            throw new IllegalArgumentException("El rol debe ser ADMINISTRATOR, SUPERVISOR o SELLER.");
+        }
+        if (command.storeId() == null) {
+            throw new IllegalArgumentException("El local es obligatorio.");
+        }
+        if (command.email() == null || command.email().isBlank()) {
+            throw new IllegalArgumentException("El correo electrónico es obligatorio.");
+        }
+        if (storeFacade.getStoreStatus(command.storeId()) == null) {
+            throw new EntityNotFoundException("Local no encontrado con ID: " + command.storeId());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(userFacade.createUser(command));
     }
 
     @GetMapping("/users")

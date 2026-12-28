@@ -1,4 +1,5 @@
 import { fetchApi } from './http';
+import { parseMinStock } from '../utils/stockCheck';
 
 export async function getProductsApi(search = '', categoryId = null, page = 0, size = 50, active = true) {
   const params = new URLSearchParams({ page, size });
@@ -27,6 +28,14 @@ export async function getAllProductsApi(active = true, pageSize = 200) {
   return all;
 }
 
+/**
+ * Catálogo activo para pantallas que solo dibujan, buscan o cuentan (POS, alerta de stock bajo): una sola petición
+ * liviana, sin paginar y sin costos ni descripciones. Para editar productos use `getAllProductsApi`.
+ */
+export async function getPosCatalogApi() {
+  return await fetchApi('/products/pos');
+}
+
 export async function getProductApi(id) {
   return await fetchApi(`/products/${id}`);
 }
@@ -43,8 +52,9 @@ export async function createProductApi(productData) {
       subcategoryId: productData.subcategoryId || null,
       purchasePrice: parseFloat(productData.purchasePrice),
       salePrice: parseFloat(productData.price || productData.salePrice),
-      minStock: parseInt(productData.minStock || 5),
+      minStock: parseMinStock(productData.minStock),
       imageUrl: productData.imageUrl || null,
+      presentations: productData.presentations || [],
     }),
   });
 }
@@ -54,6 +64,27 @@ export async function updateProductApi(id, productData) {
     method: 'PUT',
     body: JSON.stringify(productData),
   });
+}
+
+// Cambia solo el umbral de reabastecimiento (no mueve stock). Devuelve el producto actualizado.
+export async function updateMinStockApi(id, minStock) {
+  return await fetchApi(`/products/${id}/min-stock`, {
+    method: 'PATCH',
+    body: JSON.stringify({ minStock }),
+  });
+}
+
+// Marca (o desmarca) el producto para ver en Ventas cuánto ha generado. Devuelve el producto actualizado.
+export async function setRevenueTrackingApi(id, tracked) {
+  return await fetchApi(`/products/${id}/revenue-tracking`, {
+    method: 'PATCH',
+    body: JSON.stringify({ tracked }),
+  });
+}
+
+/** Da un código de barras interno a cada producto del local que no tiene uno. Devuelve { generated }. */
+export async function generateMissingBarcodesApi() {
+  return await fetchApi('/products/barcodes/generate', { method: 'POST' });
 }
 
 export async function deleteProductApi(id) {
@@ -85,6 +116,27 @@ export async function deleteProductLotApi(productId, lotId) {
   return await fetchApi(`/products/${productId}/lots/${lotId}`, { method: 'DELETE' });
 }
 
+// Presentaciones de un producto (paquetes): { id, name, unitsPerPresentation, salePrice, barcode, unitMeasureCode, active }.
+// El stock sigue contándose en unidades sueltas; la presentación solo trae su factor, su precio y su código.
+export async function getProductPresentationsApi(productId) {
+  return await fetchApi(`/products/${productId}/presentations`);
+}
+
+export async function createProductPresentationApi(productId, command) {
+  return await fetchApi(`/products/${productId}/presentations`, { method: 'POST', body: JSON.stringify(command) });
+}
+
+export async function updateProductPresentationApi(productId, presentationId, command) {
+  return await fetchApi(`/products/${productId}/presentations/${presentationId}`, { method: 'PUT', body: JSON.stringify(command) });
+}
+
+export async function changeProductPresentationStatusApi(productId, presentationId, active) {
+  return await fetchApi(`/products/${productId}/presentations/${presentationId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ active }),
+  });
+}
+
 export async function changeProductStatusApi(id, active) {
   return await fetchApi(`/products/${id}/status`, {
     method: 'PATCH',
@@ -95,4 +147,9 @@ export async function changeProductStatusApi(id, active) {
 /** Borra de R2 una foto recién subida que no llegó a guardarse en ningún producto. */
 export async function deleteStorageFileApi(key) {
   return fetchApi(`/storage/files?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
+}
+
+// Borra TODOS los productos del local activo con su inventario e historial. Solo ADMINISTRATOR.
+export async function resetCatalogApi(confirmName) {
+  return await fetchApi('/stores/me/reset-catalog', { method: 'POST', body: JSON.stringify({ confirmName }) });
 }

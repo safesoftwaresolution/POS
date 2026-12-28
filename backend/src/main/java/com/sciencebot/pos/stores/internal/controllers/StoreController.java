@@ -153,6 +153,18 @@ public class StoreController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/api/v1/backoffice/stores/{id}/reset-sales")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Reiniciar las ventas de un local",
+            description = "Borra ventas, devoluciones, correcciones, turnos de caja, movimientos de fiado (saldos en 0) "
+                    + "y documentos de prueba. Conserva productos, stock, clientes, compras y configuracion. Body "
+                    + "{\"confirmName\": \"...\"}. 400 si el nombre no coincide o hay documentos en produccion.")
+    public ResponseEntity<Void> resetSales(@PathVariable Long id,
+                                           @RequestBody(required = false) Map<String, String> body) {
+        storeFacade.resetSales(id, body == null ? null : body.get("confirmName"));
+        return ResponseEntity.noContent().build();
+    }
+
     @PatchMapping("/api/v1/backoffice/stores/{id}/verify-email")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "Marcar correo del local como verificado")

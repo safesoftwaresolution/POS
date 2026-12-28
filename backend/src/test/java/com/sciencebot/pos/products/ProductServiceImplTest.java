@@ -48,6 +48,12 @@ class ProductServiceImplTest {
     @Mock
     private StorageFacade storageFacade;
 
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    @Mock
+    private com.sciencebot.pos.products.internal.services.PresentationService presentations;
+
     @InjectMocks
     private ProductServiceImpl productService;
 
@@ -215,6 +221,92 @@ class ProductServiceImplTest {
                 () -> productService.createProduct(createCommand(5, LocalDate.now().plusYears(21))));
 
         assertTrue(ex.getMessage().contains("fecha de vencimiento"));
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    // ---- Stock mínimo ----
+
+    @Test
+    void updateMinStock_SavesTheNewMinimumAndReturnsTheProduct() {
+        Product product = ownProduct(30);
+        product.setMinStock(5);
+        product.setSalePrice(BigDecimal.valueOf(3000));
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        stubMapper();
+
+        ProductDto result = productService.updateMinStock(10L, 12);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals(12, captor.getValue().getMinStock());
+        assertEquals(30, captor.getValue().getQuantityAvailable());
+        assertEquals(0, BigDecimal.valueOf(3000).compareTo(captor.getValue().getSalePrice()));
+        assertNotNull(result);
+    }
+
+    @Test
+    void updateMinStock_Zero_IsAccepted() {
+        ownProduct(30);
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        stubMapper();
+
+        productService.updateMinStock(10L, 0);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals(0, captor.getValue().getMinStock());
+    }
+
+    @Test
+    void updateMinStock_Negative_ThrowsException() {
+        ownProduct(30);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> productService.updateMinStock(10L, -1));
+
+        assertEquals("El stock mínimo no puede ser negativo", ex.getMessage());
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    void updateMinStock_ProductOfAnotherStore_IsNotFound() {
+        Product other = new Product();
+        other.setId(10L);
+        other.setStoreId(99L);
+        when(productRepository.findById(10L)).thenReturn(Optional.of(other));
+
+        assertThrows(EntityNotFoundException.class, () -> productService.updateMinStock(10L, 8));
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    // ---- Seguimiento del total generado ----
+
+    @Test
+    void setRevenueTracking_MarksAndUnmarksTheProductWithoutTouchingStock() {
+        Product product = ownProduct(30);
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        stubMapper();
+
+        ProductDto marked = productService.setRevenueTracking(10L, true);
+        assertTrue(product.isTrackRevenue());
+        assertNotNull(marked);
+
+        productService.setRevenueTracking(10L, false);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository, times(2)).save(captor.capture());
+        assertFalse(captor.getValue().isTrackRevenue());
+        assertEquals(30, captor.getValue().getQuantityAvailable());
+    }
+
+    @Test
+    void setRevenueTracking_ProductOfAnotherStore_IsNotFound() {
+        Product other = new Product();
+        other.setId(10L);
+        other.setStoreId(99L);
+        when(productRepository.findById(10L)).thenReturn(Optional.of(other));
+
+        assertThrows(EntityNotFoundException.class, () -> productService.setRevenueTracking(10L, true));
         verify(productRepository, never()).save(any(Product.class));
     }
 

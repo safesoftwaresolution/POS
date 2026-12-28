@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cx } from './cx';
 
@@ -14,14 +15,15 @@ export default function Modal({ title, subtitle, onClose, size = 'md', footer, d
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose, dismissible]);
 
-  return (
+  // Fuera del árbol: una tarjeta con `transform` (hover) atraparía el `fixed` y el diálogo saltaría al mover el mouse.
+  return createPortal(
     <div
       className="fixed inset-0 bg-black/60 backdrop-blur-xs z-100 flex items-center justify-center p-4"
       onMouseDown={(e) => dismissible && e.target === e.currentTarget && onClose?.()}
       role="dialog"
       aria-modal="true"
     >
-      <div className={cx('bento-card w-full max-h-[90vh] flex flex-col shadow-2xl', WIDTHS[size])}>
+      <div className={cx('bento-card w-full max-h-[90dvh] flex flex-col shadow-2xl', WIDTHS[size])}>
         {(title || onClose) && (
           <div className="flex items-start justify-between gap-4 p-6 pb-4">
             <div className="min-w-0">
@@ -41,8 +43,9 @@ export default function Modal({ title, subtitle, onClose, size = 'md', footer, d
           </div>
         )}
         <div className="px-6 pb-6 overflow-y-auto space-y-4">{children}</div>
-        {footer && <div className="px-6 py-4 border-t border-line flex justify-end gap-2">{footer}</div>}
+        {footer && <div className="px-6 py-4 border-t border-line flex flex-wrap justify-end gap-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

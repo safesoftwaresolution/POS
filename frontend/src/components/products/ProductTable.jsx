@@ -1,13 +1,18 @@
 import React from 'react';
-import { Package, Barcode, Edit3, Trash2, Power, PowerOff } from 'lucide-react';
+import { Package, Barcode, Edit3, Trash2, Power, PowerOff, ArrowLeftRight, TrendingUp } from 'lucide-react';
 import { Button, EmptyState } from '../ui';
 import ExpiryBadge from './ExpiryBadge';
+import { isLowStock } from '../../utils/stockCheck';
 
 const ICON_BTN = 'p-1.5 text-ink-muted rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer';
 
-/** Tabla del catálogo: una fila por producto, con acciones de código de barras, edición, estado y borrado. */
+/**
+ * Tabla del catálogo: una fila por producto, con acciones de stock, código de barras, edición, estado y borrado.
+ * `onToggleRevenueTracking` (solo administrador) marca el producto para ver en Ventas cuánto ha generado.
+ */
 export default function ProductTable({
   products, loading, canEdit = true, canToggleStatus, canDelete = true, onCreate, onEdit, onBarcode, onToggleStatus, onDelete,
+  onMoveStock, onToggleRevenueTracking,
 }) {
   if (loading) {
     return <div className="py-12 text-center text-xs font-bold text-ink-muted">Consultando catálogo de productos...</div>;
@@ -40,7 +45,7 @@ export default function ProductTable({
         <tbody className="divide-y divide-gray-100 dark:divide-line">
           {products.map(p => {
             const stockVal = p.quantityAvailable ?? p.stock ?? 0;
-            const isLow = stockVal <= (p.minStock || 5);
+            const isLow = isLowStock(p);
             return (
               <tr
                 key={p.id}
@@ -93,6 +98,28 @@ export default function ProductTable({
                 </td>
                 <td data-label="Acciones" className="py-3 px-6 text-right" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-end gap-1">
+                    {/* Un producto inactivo no se mueve: igual que en Inventario, que solo lista los activos. */}
+                    {onMoveStock && p.active !== false && (
+                      <button
+                        onClick={() => onMoveStock(p)}
+                        title="Mover stock"
+                        aria-label={`Mover stock de ${p.name}`}
+                        className={`${ICON_BTN} hover:text-brand`}
+                      >
+                        <ArrowLeftRight className="w-4 h-4" />
+                      </button>
+                    )}
+                    {onToggleRevenueTracking && (
+                      <button
+                        onClick={() => onToggleRevenueTracking(p)}
+                        title={p.trackRevenue ? 'Dejar de ver su total en Ventas' : 'Ver su total en Ventas'}
+                        aria-label={`${p.trackRevenue ? 'Dejar de ver' : 'Ver'} total en Ventas de ${p.name}`}
+                        aria-pressed={Boolean(p.trackRevenue)}
+                        className={`${ICON_BTN} hover:text-brand ${p.trackRevenue ? 'text-brand bg-brand/10' : ''}`}
+                      >
+                        <TrendingUp className="w-4 h-4" />
+                      </button>
+                    )}
                     <button onClick={() => onBarcode(p)} title="Ver código de barras" className={`${ICON_BTN} hover:text-brand`}>
                       <Barcode className="w-4 h-4" />
                     </button>

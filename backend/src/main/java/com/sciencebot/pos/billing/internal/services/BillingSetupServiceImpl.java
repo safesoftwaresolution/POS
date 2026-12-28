@@ -13,12 +13,14 @@ import com.sciencebot.pos.billing.dto.NumberingImportResultDto;
 import com.sciencebot.pos.billing.dto.NumberingRangeDto;
 import com.sciencebot.pos.billing.exception.BillingNotEnabledException;
 import com.sciencebot.pos.billing.exception.BillingProviderException;
+import com.sciencebot.pos.billing.exception.DianTestSetPendingException;
 import com.sciencebot.pos.billing.internal.adapters.ActiveBillingProvider;
 import com.sciencebot.pos.billing.internal.adapters.BillingOnboardingProvider;
 import com.sciencebot.pos.billing.internal.adapters.ElectronicInvoicingProvider;
 import com.sciencebot.pos.billing.internal.adapters.dto.CompanyProfileData;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianEnablementStatus;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianResolutionData;
+import com.sciencebot.pos.billing.internal.adapters.dto.ProviderCompanyMatch;
 import com.sciencebot.pos.billing.internal.entities.BillingCompanyProfile;
 import com.sciencebot.pos.billing.internal.entities.StoreBillingConfig;
 import com.sciencebot.pos.billing.internal.mappers.BillingSetupMapper;
@@ -59,6 +61,8 @@ public class BillingSetupServiceImpl implements BillingSetupService {
     static final String SYSTEM_ACTOR = "system";
     static final String PLATFORM_NOT_READY =
             "La facturación electrónica aún no está disponible en la plataforma. Guardamos tus datos y te avisaremos.";
+    private static final String COMPANY_NEEDS_SUPPORT = "Ya existe una empresa con este NIT en el proveedor de "
+            + "facturación y no podemos asociarla automáticamente. Contacta al soporte para vincularla a tu local.";
     private static final BillingEnvironment PRODUCTION = BillingEnvironment.PRODUCTION;
 
     /** Rangos de notas: no llevan resolución de la DIAN (spec «Alta de una empresa en Alegra», paso 6). */
@@ -204,10 +208,27 @@ public class BillingSetupServiceImpl implements BillingSetupService {
     }
 
     private void registerCompany(Long storeId, CompanyProfileData data, String actor) {
-        BillingCompanyRegistrationTransactions.Reservation reservation = registrations.reserve(
-                storeId, PRODUCTION, activeBillingProvider.configuredName(), data.identification());
+        String providerName = activeBillingProvider.configuredName();
+        // Looked up before reserving: a failed lookup created nothing, so it must stay retryable.
+        ProviderCompanyMatch existing = registrations.hasReceipt(storeId, PRODUCTION, providerName) ? null
+                : onboardingProvider.findCompany(PRODUCTION, data.identification()).orElse(null);
+        if (existing != null && !existing.linkable()) {
+            throw new BillingNotEnabledException(COMPANY_NEEDS_SUPPORT);
+        }
+        BillingCompanyRegistrationTransactions.Reservation reservation = existing != null
+                ? registrations.reserveExisting(storeId, PRODUCTION, providerName, data.identification())
+                : registrations.reserve(storeId, PRODUCTION, providerName, data.identification());
         String companyId = reservation.providerCompanyId();
-        if (!reservation.hasReceipt()) {
+        if (!reservation.hasReceipt() && existing != null) {
+            companyId = existing.companyId();
+            try {
+                registrations.recordReceipt(reservation, companyId);
+            } catch (RuntimeException ex) {
+                // Refused locally (or another store linked it first): nothing was created at the provider.
+                registrations.recordFailure(reservation, true);
+                throw ex;
+            }
+        } else if (!reservation.hasReceipt()) {
             try {
                 companyId = onboardingProvider.createCompany(PRODUCTION, data);
             } catch (RuntimeException ex) {
@@ -222,7 +243,7 @@ public class BillingSetupServiceImpl implements BillingSetupService {
         // Receipt commits separately BEFORE attachment. A failed local write never triggers another external CREATE.
         configService.updateProviderCompanyId(storeId, PRODUCTION, companyId, actor);
         registrations.markAttached(reservation);
-        if (reservation.hasReceipt()) {
+        if (reservation.hasReceipt() || existing != null) {
             onboardingProvider.updateCompany(PRODUCTION, companyId, data);
         }
     }
@@ -236,14 +257,17 @@ public class BillingSetupServiceImpl implements BillingSetupService {
                     "Primero registra los datos fiscales de tu empresa: la habilitación ante la DIAN se hace con ella.");
         }
         Map<Key, String> errors = new EnumMap<>(Key.class);
+        boolean testSetPending = false;
         try {
             onboardingProvider.startDianEnablement(PRODUCTION, snapshot.companyId(), testSetId.trim());
+        } catch (DianTestSetPendingException ex) {
+            testSetPending = true;
         } catch (RuntimeException ex) {
             log.warn("No se pudo iniciar la habilitación DIAN del local {}: {}", storeId, ex.toString());
             errors.put(Key.DIAN_ENABLEMENT, describe(ex,
                     "No pudimos enviar el set de pruebas a la DIAN. Intenta de nuevo en unos minutos."));
         }
-        return evaluate(storeId, errors);
+        return evaluate(storeId, errors, testSetPending);
     }
 
     @Override
@@ -374,6 +398,11 @@ public class BillingSetupServiceImpl implements BillingSetupService {
      * de hacer y se muestra en su paso.
      */
     private BillingSetupDto evaluate(Long storeId, Map<Key, String> errors) {
+        return evaluate(storeId, errors, false);
+    }
+
+    /** {@code testSetPending}: the provider already holds a test set that the DIAN has not answered. */
+    private BillingSetupDto evaluate(Long storeId, Map<Key, String> errors, boolean testSetPending) {
         Snapshot snapshot = snapshot(storeId);
         boolean platformReady = onboardingProvider.isPlatformReady(PRODUCTION);
         Map<Key, String> problems = new EnumMap<>(Key.class);
@@ -398,6 +427,10 @@ public class BillingSetupServiceImpl implements BillingSetupService {
                 problems.put(Key.DIAN_ENABLEMENT, "No pudimos consultar tu habilitación ante la DIAN: "
                         + describe(ex, "intenta de nuevo en unos minutos."));
             }
+        }
+        if (testSetPending && enablement != null
+                && enablement.stage() == DianEnablementStatus.Stage.NOT_STARTED) {
+            enablement = DianEnablementStatus.of("PENDING");
         }
         if (enablement != null && enablement.stage() == DianEnablementStatus.Stage.OTHER) {
             problems.putIfAbsent(Key.DIAN_ENABLEMENT, "La DIAN respondió «" + enablement.rawValue()

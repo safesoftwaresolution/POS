@@ -98,7 +98,7 @@ class PlanRequestServiceTest {
         SubscriptionPolicy policy = new SubscriptionPolicy(Clock.fixed(now.toInstant(ZoneOffset.UTC), ZoneOffset.UTC), 8, 3);
         service = new SubscriptionServiceImpl(subscriptions, events, planRequests, policy,
                 new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade,
-                org.mockito.Mockito.mock(com.sciencebot.pos.payments.PaymentFacade.class));
+                org.mockito.Mockito.mock(com.sciencebot.pos.payments.PaymentFacade.class), storeId -> storeId);
     }
 
     private StoreSubscription subscription(SubscriptionKind kind, LocalDateTime end) {

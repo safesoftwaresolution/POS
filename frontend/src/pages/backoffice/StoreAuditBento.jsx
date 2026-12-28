@@ -13,6 +13,8 @@ const STATUS_LABELS = {
   INACTIVE: 'Inactivo',
   DELETED: 'Eliminado',
   PLAN_CHANGED: 'Plan cambiado',
+  SALES_RESET: 'Ventas reiniciadas',
+  CATALOG_RESET: 'Catálogo eliminado',
 };
 
 const STATUS_STYLES = {
@@ -23,6 +25,8 @@ const STATUS_STYLES = {
   INACTIVE: 'bg-gray-100 dark:bg-line text-gray-600 dark:text-gray-300',
   DELETED: 'bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-400',
   PLAN_CHANGED: 'bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300',
+  SALES_RESET: 'bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-400',
+  CATALOG_RESET: 'bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-400',
 };
 
 const FILTERS = [
@@ -34,6 +38,8 @@ const FILTERS = [
   { value: 'INACTIVE', label: 'Inactivos' },
   { value: 'DELETED', label: 'Eliminados' },
   { value: 'PLAN_CHANGED', label: 'Cambios de plan' },
+  { value: 'SALES_RESET', label: 'Reinicios de ventas' },
+  { value: 'CATALOG_RESET', label: 'Catálogos eliminados' },
 ];
 
 function StatusBadge({ status }) {

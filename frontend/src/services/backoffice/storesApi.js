@@ -75,6 +75,13 @@ export async function deleteBackofficeStoreApi(id, confirmName) {
   });
 }
 
+export async function resetBackofficeStoreSalesApi(id, confirmName) {
+  return await fetchApi(`/backoffice/stores/${id}/reset-sales`, {
+    method: 'POST',
+    body: JSON.stringify({ confirmName }),
+  });
+}
+
 export async function verifyBackofficeStoreEmailApi(id) {
   return await fetchApi(`/backoffice/stores/${id}/verify-email`, {
     method: 'PATCH',
@@ -116,6 +123,17 @@ export async function setStoreInvoiceReadingApi(storeId, enabled) {
   });
 }
 
+export async function getStoreVoiceAssistantApi(storeId) {
+  return await fetchApi(`/backoffice/stores/${storeId}/voice-assistant`);
+}
+
+export async function setStoreVoiceAssistantApi(storeId, enabled) {
+  return await fetchApi(`/backoffice/stores/${storeId}/voice-assistant`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
+}
+
 export async function getBackofficeStoreCategoriesApi() {
   return await fetchApi('/backoffice/store-categories');
 }
@@ -136,4 +154,16 @@ export async function updateBackofficeStoreCategoryApi(id, name, description = '
 
 export async function deleteBackofficeStoreCategoryApi(id) {
   return await fetchApi(`/backoffice/store-categories/${id}`, { method: 'DELETE' });
+}
+
+// Caja obligatoria por tienda: con ella, nadie vende sin abrir antes su turno de caja (solo SUPER_ADMIN).
+export async function getStoreCashRegisterApi(storeId) {
+  return await fetchApi(`/backoffice/stores/${storeId}/cash-register`);
+}
+
+export async function setStoreCashRegisterApi(storeId, required) {
+  return await fetchApi(`/backoffice/stores/${storeId}/cash-register`, {
+    method: 'PUT',
+    body: JSON.stringify({ required }),
+  });
 }

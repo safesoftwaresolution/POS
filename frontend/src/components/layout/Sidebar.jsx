@@ -24,14 +24,19 @@ import {
   HandCoins,
   CalendarDays,
   Network,
-  BadgeCheck
+  Boxes,
+  BadgeCheck,
+  Gift
 } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
+import usePermissions from '../../hooks/usePermissions';
 import useStoreTemplate from '../../hooks/useStoreTemplate';
 import useTheme from '../../hooks/useTheme';
-import { getAllProductsApi } from '../../services/productsApi';
+import { getPosCatalogApi } from '../../services/productsApi';
 import useLoad from '../../hooks/useLoad';
 import asList from '../../utils/asList';
+import { isLowStock } from '../../utils/stockCheck';
+import { isPathHiddenForRole } from '../../utils/roleHome';
 import { ROLE_LABELS } from '../../constants/roles';
 import StoreBrandLogo from '../brand/StoreBrandLogo';
 import Avatar from '../ui/Avatar';
@@ -40,20 +45,20 @@ import useBusiness from '../../hooks/useBusiness';
 
 export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse, unreadCount = 0 }) {
   const { logout, user } = useAuth();
-  const { features } = useStoreTemplate();
+  const { features, showPos, inheritsPlan } = useStoreTemplate();
   const { business } = useBusiness();
   const { darkMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [profileOpen, setProfileOpen] = useState(false);
+  const { canSeeNotifications } = usePermissions();
+  // La alerta de stock bajo es para quien repone inventario; el vendedor no la ve ni descarga el catálogo para calcularla.
   const { data: lowStockCount } = useLoad(
     async () => {
-      // La alerta de stock bajo es para quien repone inventario; el vendedor no la ve.
-      if (user?.role === 'SELLER') return 0;
-      const products = await asList(getAllProductsApi());
-      return products.filter((p) => (p.quantityAvailable ?? p.stock ?? 0) <= (p.minStock || 5)).length;
+      const products = await asList(getPosCatalogApi());
+      return products.filter(isLowStock).length;
     },
     [user?.role],
-    { initial: 0 },
+    { initial: 0, enabled: canSeeNotifications },
   );
 
   const {
@@ -66,19 +71,23 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
       title: 'Principal',
       items: [
         { path: '/', label: 'Dashboard', icon: LayoutDashboard },
-        ...(business ? [{ path: '/business', label: 'Mi negocio', icon: Network }] : []),
+        ...(business ? [
+          { path: '/business', label: 'Mi negocio', icon: Network },
+          { path: '/my-inventory', label: 'Mis inventarios', icon: Boxes },
+        ] : []),
       ],
     },
     {
       title: 'Operación',
       items: [
-        { path: '/pos', label: 'Punto de Venta', icon: ShoppingCart },
+        ...(showPos ? [{ path: '/pos', label: 'Punto de Venta', icon: ShoppingCart }] : []),
         ...(features.appointments ? [{ path: '/appointments', label: 'Citas', icon: CalendarDays }] : []),
         { path: '/sales', label: 'Ventas', icon: Receipt },
-        ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/cash', label: 'Caja', icon: Wallet }] : []),
+        { path: '/cash', label: 'Caja', icon: Wallet },
         ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/finance', label: 'Finanzas', icon: PiggyBank }] : []),
         { path: '/products', label: 'Productos', icon: Tag },
         { path: '/services', label: 'Servicios', icon: Sparkles },
+        ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/combos', label: 'Combos', icon: Gift }] : []),
         { path: '/inventory', label: 'Inventario', icon: Package, badge: lowStockCount > 0 ? lowStockCount : undefined },
       ],
     },
@@ -94,11 +103,16 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
       title: 'Sistema',
       items: [
         ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/users', label: 'Usuarios', icon: UserCog }] : []),
-        ...(user?.role === 'ADMINISTRATOR' ? [{ path: '/plan', label: 'Mi plan', icon: BadgeCheck }] : []),
+        ...(user?.role === 'ADMINISTRATOR' && !inheritsPlan ? [{ path: '/plan', label: 'Mi plan', icon: BadgeCheck }] : []),
         ...(user?.role !== 'SELLER' ? [{ path: '/settings', label: 'Configuración', icon: Settings }] : []),
       ],
     },
   ];
+
+  // Lo que el rol no usa no se muestra: el vendedor ve solo lo de caja (ver utils/roleHome).
+  const visibleNavGroups = navGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !isPathHiddenForRole(user?.role, item.path)) }))
+    .filter((group) => group.items.length > 0);
 
   const handleLogout = async () => {
     await logout();
@@ -148,7 +162,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
 
         {/* Navigation Menu */}
         <nav className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-4 w-full px-3 mt-4">
-          {navGroups.map((group, groupIdx) => (
+          {visibleNavGroups.map((group, groupIdx) => (
             <div key={group.title} className="flex flex-col gap-1.5 w-full">
               {(!isCollapsed || isOpen) ? (
                 <p className="px-3.5 text-[10px] font-extrabold uppercase tracking-wider text-ink-muted">
@@ -259,7 +273,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-card rounded-3xl shadow-2xl border border-line overflow-hidden animate-in fade-in zoom-in duration-150"
+            className="w-full max-w-sm bg-card rounded-3xl shadow-2xl border border-line max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in fade-in zoom-in duration-150"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-line">
@@ -342,8 +356,8 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
                 </button>
               </div>
 
-              {/* Notifications */}
-              <div className="flex items-center justify-between pl-[30px] pr-4 py-3.5 rounded-xl">
+              {/* Notifications (el vendedor no las ve) */}
+              {canSeeNotifications && <div className="flex items-center justify-between pl-[30px] pr-4 py-3.5 rounded-xl">
                 <div className="flex items-center gap-3 text-sm font-medium text-gray-600 dark:text-gray-300">
                   <Bell className="w-4 h-4 text-gray-400" />
                   Notificaciones
@@ -353,7 +367,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed, onToggleCollapse
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
-              </div>
+              </div>}
 
               {/* Settings: el vendedor no tiene acceso (RequireRole lo devolvería a /) */}
               {user?.role !== 'SELLER' && <button

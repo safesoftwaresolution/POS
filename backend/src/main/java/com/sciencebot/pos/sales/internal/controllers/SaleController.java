@@ -74,9 +74,10 @@ public class SaleController {
             // Reenvío concurrente: otro request con la misma Idempotency-Key ganó la carrera y
             // esta transacción se revirtió por completo. Devolvemos la venta ya persistida.
             if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-                return saleFacade.findByIdempotencyKey(idempotencyKey)
-                        .map(existing -> ResponseEntity.status(HttpStatus.CREATED).body(existing))
-                        .orElseThrow(() -> ex);
+                if (saleFacade.findByIdempotencyKey(idempotencyKey).isPresent()) {
+                    // Repeats the call so the winner is returned only if it is this same ticket.
+                    return ResponseEntity.status(HttpStatus.CREATED).body(saleFacade.registerSale(command, idempotencyKey));
+                }
             }
             throw ex;
         }

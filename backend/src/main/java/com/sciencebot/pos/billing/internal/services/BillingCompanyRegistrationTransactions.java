@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -22,6 +23,9 @@ public class BillingCompanyRegistrationTransactions {
 
     private static final String UNCERTAIN_MESSAGE = "El registro anterior de tu empresa está en curso o su resultado "
             + "no pudo confirmarse. No crearemos otra empresa: contacta al soporte para verificar la asociación.";
+
+    /** Tiempo tras el que un registro en curso se considera abandonado (el proceso murió antes de anotar su fin). */
+    private static final Duration ABANDONED_AFTER = Duration.ofMinutes(5);
 
     private final BillingCompanyRegistrationRepository repository;
     private final EntityManager entityManager;
@@ -38,6 +42,21 @@ public class BillingCompanyRegistrationTransactions {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Reservation reserve(Long storeId, BillingEnvironment environment, String providerName, String identification) {
+        return reserve(storeId, environment, providerName, identification, false);
+    }
+
+    /**
+     * Reserva para asociar una empresa que ya se encontró en el proveedor: no habrá otra creación, así que también
+     * toma un registro del mismo NIT de resultado incierto o abandonado. Uno en curso se respeta.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Reservation reserveExisting(Long storeId, BillingEnvironment environment, String providerName,
+                                       String identification) {
+        return reserve(storeId, environment, providerName, identification, true);
+    }
+
+    private Reservation reserve(Long storeId, BillingEnvironment environment, String providerName,
+                                String identification, boolean foundAtProvider) {
         // Lock the existing parent, not an absent registration row: this also serializes the first INSERT.
         lockStore(storeId);
         BillingCompanyRegistration registration = repository.findByStoreIdAndEnvironmentAndProviderName(
@@ -54,7 +73,7 @@ public class BillingCompanyRegistrationTransactions {
                     + "Contacta al soporte antes de cambiar la identificación fiscal.");
         } else if (registration.getProviderCompanyId() != null) {
             return reservation(registration);
-        } else if (registration.getState() != State.REJECTED) {
+        } else if (registration.getState() != State.REJECTED && !(foundAtProvider && isUnresolved(registration))) {
             throw new BillingNotEnabledException(UNCERTAIN_MESSAGE);
         }
         registration.setIdentification(identification);
@@ -64,6 +83,18 @@ public class BillingCompanyRegistrationTransactions {
         registration.setUpdatedAt(LocalDateTime.now());
         repository.saveAndFlush(registration);
         return reservation(registration);
+    }
+
+    private static boolean isUnresolved(BillingCompanyRegistration registration) {
+        return registration.getState() == State.UNCERTAIN || (registration.getState() == State.CREATING
+                && registration.getProcessingStartedAt().isBefore(LocalDateTime.now().minus(ABANDONED_AFTER)));
+    }
+
+    /** El proveedor ya devolvió la empresa de este local (falta asociarla): no hay que buscarla ni crearla. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public boolean hasReceipt(Long storeId, BillingEnvironment environment, String providerName) {
+        return repository.findByStoreIdAndEnvironmentAndProviderName(storeId, environment, providerName)
+                .filter(registration -> registration.getProviderCompanyId() != null).isPresent();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)

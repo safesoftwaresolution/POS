@@ -35,6 +35,8 @@ Lee las fotos de una factura de proveedor y devuelve un borrador para revisar. A
 
 Tablas: `purchase_line_aliases` (`V52`); `purchase_import_settings`, `purchase_invoice_audits`, `purchase_invoice_photos` y `purchase_invoice_orphan_files` (`V53`).
 
+**Productos por peso**: una línea asociada a un producto por peso se rechaza ("X se vende por peso: regístralo en Compras"): la foto lee unidades y ese producto cuenta gramos (`../products/weighed-products.md`).
+
 ## API
 `POST /api/v1/purchase-imports/read` (`multipart/form-data`, campo `photos` repetido). Responde `InvoiceDraftDto` con `Cache-Control: no-store`: proveedor, número, fecha, totales, líneas, alertas y la huella SHA-256 de cada foto.
 

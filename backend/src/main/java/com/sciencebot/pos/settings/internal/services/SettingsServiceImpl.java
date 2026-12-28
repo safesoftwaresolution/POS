@@ -17,6 +17,7 @@ public class SettingsServiceImpl implements SettingsFacade {
     private static final String DEFAULT_BUSINESS_NAME = "Mi Negocio";
     private static final String DEFAULT_ADDRESS = "Por definir";
     private static final String DEFAULT_PHONE = "Por definir";
+    private static final int MAX_TICKET_FOOTER = 600;
 
     private final SettingsRepository settingsRepository;
     private final SettingsMapper settingsMapper;
@@ -34,6 +35,11 @@ public class SettingsServiceImpl implements SettingsFacade {
         Setting setting = settingsRepository.findById(requireCurrentStoreId())
                 .orElseGet(this::createDefaultSettingsForCurrentStore);
         return settingsMapper.toDto(setting);
+    }
+
+    @Override
+    public Optional<SettingsDto> findSettings(Long storeId) {
+        return settingsRepository.findById(storeId).map(settingsMapper::toDto);
     }
 
     /**
@@ -73,9 +79,48 @@ public class SettingsServiceImpl implements SettingsFacade {
         setting.setTaxId(command.taxId() != null ? command.taxId().trim() : null);
         setting.setEmail(command.email() != null ? command.email().trim() : null);
         setting.setLogoUrl(command.logoUrl() != null ? command.logoUrl().trim() : null);
+        String footer = command.ticketFooter() == null ? "" : command.ticketFooter().strip();
+        if (footer.length() > MAX_TICKET_FOOTER) {
+            throw new IllegalArgumentException("El texto al pie del tiquete no puede pasar de " + MAX_TICKET_FOOTER + " caracteres");
+        }
+        setting.setTicketFooter(footer.isEmpty() ? null : footer);
 
         Setting saved = settingsRepository.save(setting);
         return settingsMapper.toDto(saved);
+    }
+
+    @Override
+    public PosSettingsDto getPosSettings() {
+        return settingsRepository.findById(requireCurrentStoreId())
+                .map(s -> new PosSettingsDto(s.isShowPosImages(), s.getMaxSellerDiscountPercent()))
+                .orElseGet(() -> new PosSettingsDto(true, java.math.BigDecimal.ZERO));
+    }
+
+    @Override
+    @Transactional
+    public PosSettingsDto updatePosSettings(PosSettingsDto command) {
+        Setting setting = settingsRepository.findById(requireCurrentStoreId())
+                .orElseGet(this::createDefaultSettingsForCurrentStore);
+        setting.setShowPosImages(command.showProductImages());
+        if (command.maxSellerDiscountPercent() != null) {
+            setting.setMaxSellerDiscountPercent(command.maxSellerDiscountPercent());
+        }
+        Setting saved = settingsRepository.save(setting);
+        return new PosSettingsDto(saved.isShowPosImages(), saved.getMaxSellerDiscountPercent());
+    }
+
+    @Override
+    public boolean promotionsEnabled() {
+        return settingsRepository.findById(requireCurrentStoreId()).map(Setting::isPromotionsEnabled).orElse(false);
+    }
+
+    @Override
+    @Transactional
+    public void setPromotionsEnabled(boolean enabled) {
+        Setting setting = settingsRepository.findById(requireCurrentStoreId())
+                .orElseGet(this::createDefaultSettingsForCurrentStore);
+        setting.setPromotionsEnabled(enabled);
+        settingsRepository.save(setting);
     }
 
     @Override

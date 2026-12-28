@@ -1,18 +1,43 @@
 import React, { useMemo, useState } from 'react';
-import { Receipt, Search, RefreshCw, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Receipt, Search, RefreshCw, ChevronLeft, ChevronRight, Eye, Printer, Flag, ClipboardCheck, TrendingUp } from 'lucide-react';
 import { searchSalesApi } from '../services/salesApi';
+import { getBrandingApi } from '../services/settingsApi';
 import useLoad from '../hooks/useLoad';
+import useModal from '../hooks/useModal';
 import usePermissions from '../hooks/usePermissions';
-import { Badge, Button, DateRangeFilter, EmptyState, Modal, PageHeader, inputClass } from '../components/ui';
+import { Badge, Button, DateRangeFilter, EmptyState, Modal, PageHeader, SegmentedControl, inputClass } from '../components/ui';
+import CorrectionsPanel from '../components/sales/CorrectionsPanel';
+import TrackedProductsPanel from '../components/sales/TrackedProductsPanel';
+import SellerReceiptButton from '../components/sales/SellerReceiptButton';
+import ReportSaleModal from '../components/sales/ReportSaleModal';
 import { dayEnd, dayStart, formatDateTime, isoDaysAgo, money, paymentLabel } from '../utils/format';
+import { printSaleTicket, saleToTicket } from '../utils/printTicket';
 
 const PAGE_SIZE = 20;
 const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0 };
+const TABS = [
+  { id: 'sales', label: 'Ventas', icon: Receipt },
+  { id: 'review', label: 'Revisión', icon: ClipboardCheck },
+  { id: 'products', label: 'Por producto', icon: TrendingUp },
+];
+
+function SaleState({ sale }) {
+  if (sale.voided) return <Badge tone="danger">Anulada</Badge>;
+  if (sale.correctionPending) return <Badge tone="warning">En revisión</Badge>;
+  return null;
+}
 
 /** Historial de todas las ventas del local: filtro por fechas, búsqueda y detalle de cada venta. */
 export default function SalesBento() {
   // El backend ya limita al vendedor a sus propias ventas; aquí solo se ajusta el texto.
-  const { isSeller } = usePermissions();
+  const { isSeller, isAdmin } = usePermissions();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Solo el administrador revisa las solicitudes (mismo permiso que GET /sales/corrections) y ve el total por producto
+  // (GET /reports/tracked-products).
+  const requestedTab = isAdmin ? searchParams.get('tab') : null;
+  const activeTab = TABS.some((t) => t.id === requestedTab) ? requestedTab : 'sales';
+  const [reported, setReported] = useState(null);
   const [dateFrom, setDateFrom] = useState(isoDaysAgo(6));
   const [dateTo, setDateTo] = useState(isoDaysAgo(0));
   const [search, setSearch] = useState('');
@@ -25,6 +50,16 @@ export default function SalesBento() {
     [dateFrom, dateTo, page],
     { initial: EMPTY_PAGE, autoRefresh: true, errorMessage: 'No se pudieron cargar las ventas.' },
   );
+
+  // Se carga con la pantalla: pedirlo al imprimir haría que el navegador bloquee la ventana emergente.
+  const { data: store, loading: loadingStore } = useLoad(getBrandingApi, [], { initial: null });
+  const { notify } = useModal();
+
+  const printTicket = (sale) => {
+    if (!printSaleTicket(saleToTicket(sale), store)) {
+      notify('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes e inténtalo de nuevo.', { title: 'Imprimir tiquete' });
+    }
+  };
 
   const changeRange = (from, to) => { setDateFrom(from); setDateTo(to); setPage(0); };
 
@@ -42,7 +77,7 @@ export default function SalesBento() {
     () => [...new Set((data.content || []).map((s) => s.paymentMethod).filter(Boolean))],
     [data.content]
   );
-  const pageTotal = rows.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+  const pageTotal = rows.reduce((sum, s) => sum + (s.voided ? 0 : Number(s.totalAmount || 0)), 0);
 
   return (
     <div className="space-y-6">
@@ -50,9 +85,23 @@ export default function SalesBento() {
         title={isSeller ? 'Mis ventas' : 'Ventas'}
         subtitle={isSeller ? 'Historial de las ventas que has registrado' : 'Historial de todas las ventas de tu local'}
         actions={
-          <Button size="sm" icon={RefreshCw} loading={loading} onClick={() => reload({ silent: false })}>Actualizar</Button>
+          activeTab === 'sales' && (
+            <div className="flex flex-wrap gap-2">
+              {isSeller && <SellerReceiptButton store={store} />}
+              <Button size="sm" icon={RefreshCw} loading={loading} onClick={() => reload({ silent: false })}>Actualizar</Button>
+            </div>
+          )
         }
       />
+
+      {isAdmin && (
+        <SegmentedControl options={TABS} value={activeTab}
+          onChange={(tab) => setSearchParams(tab === 'sales' ? {} : { tab }, { replace: true })}
+          ariaLabel="Secciones de ventas" pill equal={false} className="w-fit max-w-full" />
+      )}
+
+      {activeTab === 'review' ? <CorrectionsPanel /> : activeTab === 'products' ? <TrackedProductsPanel /> : (
+      <>
 
       <div className="bento-card p-4 flex flex-col lg:flex-row gap-3 lg:items-center">
         <div className="relative flex-1">
@@ -105,9 +154,30 @@ export default function SalesBento() {
                   <td data-label="Fecha" className="py-3 px-3 text-ink-soft">{formatDateTime(s.createdAt)}</td>
                   <td data-label="Cliente" className="py-3 px-3 font-semibold text-ink">{s.customerName || 'Cliente General'}</td>
                   <td data-label="Vendedor" className="py-3 px-3 text-ink-soft">{s.sellerUsername || '—'}</td>
-                  <td data-label="Pago" className="py-3 px-3"><Badge>{paymentLabel(s.paymentMethod)}</Badge></td>
+                  <td data-label="Pago" className="py-3 px-3"><span className="inline-flex flex-wrap gap-1"><Badge>{paymentLabel(s.paymentMethod)}</Badge><SaleState sale={s} /></span></td>
                   <td data-label="Total" className="py-3 px-3 text-right font-black text-ink tabular-nums">{money(s.totalAmount)}</td>
-                  <td data-label="Detalle" className="py-3 px-3 text-right">
+                  <td data-label="Acciones" className="py-3 px-3 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      aria-label={`Imprimir ${s.invoiceNumber || `#${s.id}`}`}
+                      title="Imprimir tiquete"
+                      disabled={loadingStore}
+                      onClick={(e) => { e.stopPropagation(); printTicket(s); }}
+                      className="p-1.5 text-ink-muted hover:text-brand disabled:opacity-50 cursor-pointer"
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
+                    {!s.voided && !s.correctionPending && (
+                      <button
+                        type="button"
+                        aria-label={`Reportar ${s.invoiceNumber || `#${s.id}`}`}
+                        title="Reportar para revisión"
+                        onClick={(e) => { e.stopPropagation(); setReported(s); }}
+                        className="p-1.5 text-ink-muted hover:text-brand cursor-pointer"
+                      >
+                        <Flag className="w-4 h-4" />
+                      </button>
+                    )}
                     <button type="button" aria-label="Ver detalle" className="p-1.5 text-ink-muted hover:text-brand cursor-pointer">
                       <Eye className="w-4 h-4" />
                     </button>
@@ -128,6 +198,18 @@ export default function SalesBento() {
           </div>
         )}
       </div>
+      </>
+      )}
+
+      {reported && (
+        <ReportSaleModal sale={reported} onClose={() => setReported(null)}
+          onSent={() => {
+            setReported(null);
+            setSelected(null);
+            reload();
+            notify('El administrador revisará la solicitud.', { title: 'Venta reportada' });
+          }} />
+      )}
 
       {selected && (
         <Modal
@@ -152,6 +234,7 @@ export default function SalesBento() {
                     <td className="py-2 font-bold text-ink">
                       {it.productName}
                       {it.itemType === 'SERVICE' && <Badge tone="brand" className="ml-2">Servicio</Badge>}
+                      {it.itemType === 'COMBO' && <Badge tone="brand" className="ml-2">Combo</Badge>}
                     </td>
                     <td className="py-2 text-center tabular-nums">{it.quantity}</td>
                     <td className="py-2 text-right tabular-nums">{money(it.unitPrice)}</td>
@@ -163,7 +246,19 @@ export default function SalesBento() {
             <div className="space-y-1.5 text-xs font-semibold text-ink-soft border-t border-line pt-3">
               <div className="flex justify-between"><span>Método de pago</span><span className="text-ink">{paymentLabel(selected.paymentMethod)}</span></div>
               <div className="flex justify-between"><span>Vendedor</span><span className="text-ink">{selected.sellerUsername || '—'}</span></div>
-              {selected.paymentMethod === 'CASH' && (
+              {(selected.payments || []).map((p) => (
+                <div key={p.paymentMethod} className="flex justify-between gap-3">
+                  <span>
+                    {paymentLabel(p.paymentMethod)}
+                    {p.recordedBy && <span className="block text-[10px] font-medium text-ink-muted">{p.recordedBy} · {formatDateTime(p.createdAt)}</span>}
+                  </span>
+                  <span className="text-ink tabular-nums">{money(p.amount)}</span>
+                </div>
+              ))}
+              {Number(selected.discountAmount) > 0 && (
+                <div className="flex justify-between"><span>Descuento</span><span className="text-ink tabular-nums">−{money(selected.discountAmount)}</span></div>
+              )}
+              {(selected.paymentMethod === 'CASH' || selected.payments?.some((p) => p.paymentMethod === 'CASH')) && (
                 <>
                   <div className="flex justify-between"><span>Efectivo recibido</span><span className="text-ink tabular-nums">{money(selected.cashReceived)}</span></div>
                   <div className="flex justify-between"><span>Cambio</span><span className="text-ink tabular-nums">{money(selected.cashChange)}</span></div>
@@ -172,6 +267,14 @@ export default function SalesBento() {
               <div className="flex justify-between text-base font-black text-ink pt-2 border-t border-line">
                 <span>Total</span><span className="text-brand tabular-nums">{money(selected.totalAmount)}</span>
               </div>
+              {!selected.voided && !selected.correctionPending && (
+                <Button variant="soft" icon={Flag} onClick={() => setReported(selected)} className="w-full justify-center">
+                  Reportar venta
+                </Button>
+              )}
+              <Button variant="outline" icon={Printer} disabled={loadingStore} onClick={() => printTicket(selected)} className="w-full justify-center">
+                Imprimir tiquete
+              </Button>
             </div>
           </div>
         </Modal>

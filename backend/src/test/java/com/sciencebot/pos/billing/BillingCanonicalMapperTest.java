@@ -15,6 +15,7 @@ import com.sciencebot.pos.products.ProductFacade;
 import com.sciencebot.pos.sales.SaleDto;
 import com.sciencebot.pos.sales.SaleItemDto;
 import com.sciencebot.pos.sales.SaleItemType;
+import com.sciencebot.pos.sales.SalePaymentDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -211,6 +212,26 @@ class BillingCanonicalMapperTest {
     }
 
     @Test
+    void toInvoiceRequest_SplitSale_ListsEveryMeansOfPaymentLargestFirstWithoutRepeatingACode() {
+        List<SalePaymentDto> parts = List.of(
+                new SalePaymentDto("NEQUI", BigDecimal.valueOf(5000), LocalDateTime.now(), "admin"),
+                new SalePaymentDto("CASH", BigDecimal.valueOf(8000), LocalDateTime.now(), "admin"),
+                new SalePaymentDto("DAVIPLATA", BigDecimal.valueOf(1000), LocalDateTime.now(), "admin"),
+                new SalePaymentDto("CARD", BigDecimal.valueOf(2000), LocalDateTime.now(), "admin"));
+        SaleDto split = new SaleDto(7L, 5L, null, "FACT-0007", LocalDateTime.now(), null, BigDecimal.valueOf(16000),
+                BigDecimal.valueOf(8000), BigDecimal.ZERO, "admin", List.of(), "MIXED", BigDecimal.ZERO, parts, false, false);
+
+        InvoiceRequest request = mapper.toInvoiceRequest(split);
+
+        assertEquals("10", request.paymentMethodCode());
+        assertEquals(List.of("10", "42", "48"), request.paymentMethodCodes()); // NEQUI and DAVIPLATA are both 42
+
+        SaleDto oneMethod = new SaleDto(8L, 5L, null, "FACT-0008", LocalDateTime.now(), null, BigDecimal.TEN,
+                BigDecimal.TEN, BigDecimal.ZERO, "admin", List.of(), "CASH");
+        assertTrue(mapper.toInvoiceRequest(oneMethod).paymentMethodCodes().isEmpty());
+    }
+
+    @Test
     void toInvoiceRequest_ResolvesProductUnspscCode() {
         Long productId = 50L;
         ProductDto prod = new ProductDto(
@@ -311,6 +332,49 @@ class BillingCanonicalMapperTest {
         assertMoney(expectedGross, totals.get("payableTotal"));
         assertMoney(subtotal.toPlainString(), totals.get("grossTotal"));
         assertMoney(tax.toPlainString(), totals.get("taxTotal"));
+    }
+
+    private static SaleItemDto packLine(String unitMeasureCode) {
+        // 2 x "Paquete x20" at 50.000 with 19% VAT: 40 loose units leave the stock, but the line bills 2 packs.
+        return new SaleItemDto(1L, 9L, "Chicles — Paquete x20", 2, new BigDecimal("50000"), new BigDecimal("100000"),
+                new BigDecimal("19"), new BigDecimal("15966.39"), SaleItemType.PRODUCT, null, unitMeasureCode, null, 7L, 40);
+    }
+
+    @Test
+    void aPackLineIsInvoicedByPacksWithThePackPriceNameAndUnitCode() {
+        InvoiceItemData line = mapper.toInvoiceItems(List.of(packLine("XPK"))).get(0);
+
+        assertEquals("Chicles — Paquete x20", line.productName());
+        assertEquals(0, BigDecimal.valueOf(2).compareTo(line.quantity()), "the quantity is packs, never the 40 loose units");
+        assertEquals(0, new BigDecimal("84033.61").compareTo(line.subtotal()));
+        assertEquals("XPK", line.unitMeasureCode());
+    }
+
+    @Test
+    void aPackWithoutItsOwnUnitCodeIsInvoicedAsAStandardUnit() {
+        InvoiceItemData line = mapper.toInvoiceItems(List.of(packLine(null))).get(0);
+
+        assertEquals("94", line.unitMeasureCode());
+        assertEquals(0, BigDecimal.valueOf(2).compareTo(line.quantity()));
+    }
+
+    @Test
+    void aComboIsInvoicedAsOneLineWithItsNamePriceAndOwnTax() {
+        // 2 x "Combo Desayuno" at 10.000 with the combo's own 19% VAT; its products are not invoiced one by one.
+        SaleItemDto combo = new SaleItemDto(1L, null, "Combo Desayuno", 2, new BigDecimal("10000"), new BigDecimal("20000"),
+                new BigDecimal("19"), new BigDecimal("3193.28"), SaleItemType.COMBO, null, null, null, null, 2, 4L);
+
+        List<InvoiceItemData> lines = mapper.toInvoiceItems(List.of(combo));
+
+        assertEquals(1, lines.size());
+        InvoiceItemData line = lines.get(0);
+        assertEquals("Combo Desayuno", line.productName());
+        assertEquals(0, new BigDecimal("19").compareTo(line.taxRate()));
+        assertEquals(0, BigDecimal.valueOf(2).compareTo(line.quantity()));
+        assertEquals(0, new BigDecimal("16806.72").compareTo(line.subtotal()));
+        assertEquals("94", line.unitMeasureCode());
+        assertEquals("999", line.standardCode());
+        verifyNoInteractions(productFacade);
     }
 
     private static void assertMoney(String expected, Object actual) {

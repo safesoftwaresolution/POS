@@ -144,6 +144,8 @@ class InvoiceConfirmationService {
             throw new IllegalStateException("La clave de idempotencia ya se usó en otra compra");
         }
         Long supplierId = command.supplierId() != null ? command.supplierId() : createSupplier(command.newSupplier());
+        // The reprices below write products in map order: lock them all first (see ProductFacade.lockStock).
+        products.lockStock(priced.stream().map(line -> line.item().productId()).toList());
         // The typed sale prices go first: the purchase rejects a cost above the sale price.
         repriced.forEach((productId, price) ->
                 products.updatePrices(productId, price.unitCost(), price.salePrice()));
@@ -348,8 +350,14 @@ class InvoiceConfirmationService {
             if (productId == null) {
                 continue;
             }
+            ProductDto current = products.getById(productId).orElse(null);
+            // A photo line reads units, a weighed product counts grams (weighed-products.md).
+            if (current != null && current.soldByWeight()) {
+                throw new IllegalArgumentException(label(items, line.item()) + current.name()
+                        + " se vende por peso: regístralo en Compras");
+            }
             BigDecimal salePrice = typed.containsKey(productId) ? typed.get(productId)
-                    : products.getById(productId).map(ProductDto::salePrice).orElse(null);
+                    : current == null ? null : current.salePrice();
             if (salePrice != null && salePrice.compareTo(line.unitCost()) < 0) {
                 throw new IllegalArgumentException(label(items, line.item()) + "el precio de venta ("
                         + salePrice.toPlainString() + ") queda por debajo del costo ("

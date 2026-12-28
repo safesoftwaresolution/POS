@@ -12,8 +12,38 @@ public interface ProductFacade {
     ProductDto createProduct(CreateProductCommand command);
     ProductDto updateProduct(Long id, UpdateProductCommand command);
     void changeStatus(Long id, boolean active);
+
+    /**
+     * Gives an in-store EAN-13 barcode to every product of the current store (active or not) that has none, and
+     * returns how many were generated. Products that already have a barcode are never touched.
+     */
+    int generateMissingBarcodes();
     void deleteProduct(Long id);
+
+    /**
+     * URL que tendría en el local actual la foto de un Excel exportado. Vacío si la dirección no es una foto de
+     * producto de este sistema. No toca el almacenamiento.
+     */
+    java.util.Optional<String> importedImageUrl(String sourceUrl);
+
+    /** Deja la foto en la carpeta del local actual (ver {@link #importedImageUrl}); false si ya no existe. */
+    boolean importImage(String sourceUrl);
     Page<ProductDto> searchProducts(String search, Long categoryId, Boolean active, Pageable pageable);
+
+    /** Presentaciones (paquete, unidad...) del producto; el stock sigue contándose en unidades base. */
+    List<PresentationDto> listPresentations(Long productId);
+
+    /** Una presentación ACTIVA del producto en el local actual; vacío si no existe, está inactiva o es de otro producto. */
+    Optional<PresentationDto> findActivePresentation(Long productId, Long presentationId);
+
+    PresentationDto createPresentation(Long productId, SavePresentationCommand command);
+
+    PresentationDto updatePresentation(Long productId, Long presentationId, SavePresentationCommand command);
+
+    void changePresentationStatus(Long productId, Long presentationId, boolean active);
+
+    /** Catálogo activo del local actual para la pantalla de ventas: una sola consulta, sin paginar y solo con lo que el POS usa. */
+    List<PosProductDto> listForPos();
 
     /** Productos del local actual (activos o no) cuyo código interno está en la lista. Coincidencia exacta. */
     List<ProductDto> findByInternalCodes(Collection<String> internalCodes);
@@ -28,10 +58,23 @@ public interface ProductFacade {
      * {@link jakarta.persistence.EntityNotFoundException} si el producto no existe en el local.
      */
     int adjustStock(Long id, int quantityDelta);
+
+    /**
+     * Locks the rows of these products until the current transaction ends, always in ascending id order. Every
+     * transaction that writes several products calls it before its first write, so two of them listing the same
+     * products in a different order wait for each other instead of deadlocking. Null and unknown ids are ignored.
+     */
+    void lockStock(java.util.Collection<Long> productIds);
     void updatePurchasePrice(Long id, java.math.BigDecimal newPrice);
 
     /** Cambia costo y precio de venta de un producto del local actual; el precio no puede ser menor que el costo. */
     void updatePrices(Long id, java.math.BigDecimal purchasePrice, java.math.BigDecimal salePrice);
+
+    /** Cambia solo el stock mínimo (umbral de la alerta de stock bajo) de un producto del local actual; no puede ser negativo. */
+    ProductDto updateMinStock(Long id, int minStock);
+
+    /** Marca o desmarca un producto del local actual para ver en Ventas cuánto ha generado; no toca stock ni precios. */
+    ProductDto setRevenueTracking(Long id, boolean tracked);
 
     /**
      * Registra un lote de {@code quantity} unidades con su vencimiento para un producto del local actual. Lo usan

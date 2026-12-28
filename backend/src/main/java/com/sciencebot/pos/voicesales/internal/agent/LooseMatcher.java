@@ -55,7 +55,7 @@ final class LooseMatcher {
                 continue;
             }
             products.searchProducts(token, null, true, PAGE).getContent().stream()
-                    .filter(p -> p.active() && p.id() != null)
+                    .filter(p -> p.active() && p.id() != null && !p.soldByWeight())
                     .forEach(p -> found.putIfAbsent("P" + p.id(),
                             score(new Candidate(PRODUCT, p.id(), p.internalCode(), p.name()), wanted)));
             services.searchServices(token, null, true, PAGE).getContent().stream()

@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -110,6 +111,59 @@ public class ReportController {
             @RequestParam(defaultValue = "10") int limit
     ) {
         return ResponseEntity.ok(reportService.getTopProductsReport(dateFrom, dateTo, limit));
+    }
+
+    @GetMapping("/tracked-products")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(
+            summary = "Cuánto generó cada producto seguido",
+            description = """
+                    Para cada producto que el administrador marcó en Productos (`PATCH /api/v1/products/{id}/revenue-tracking`):
+                    lo vendido en el período como línea de producto (los packs cuentan; lo vendido dentro de combos no),
+                    menos las devoluciones de esas ventas. Las ventas anuladas no cuentan. Un producto marcado sin ventas
+                    sale en 0. Ordenado por total generado, de mayor a menor.
+                    - Sin fechas: los últimos 30 días.
+
+                    Solo para **ADMINISTRATOR**.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Total generado por producto seguido",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            array = @ArraySchema(schema = @Schema(implementation = TrackedProductRevenueDto.class)))),
+            @ApiResponse(responseCode = "401", description = "No autenticado", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Sin permisos suficientes", content = @Content)
+    })
+    public ResponseEntity<List<TrackedProductRevenueDto>> getTrackedProductsRevenue(
+            @Parameter(description = "Fecha inicial del período (ISO 8601)", example = "2025-01-01T00:00:00")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dateFrom,
+            @Parameter(description = "Fecha final del período (ISO 8601)", example = "2025-12-31T23:59:59")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dateTo
+    ) {
+        return ResponseEntity.ok(reportService.getTrackedProductsRevenue(dateFrom, dateTo));
+    }
+
+    @GetMapping("/tracked-products/today")
+    @PreAuthorize("hasRole('SELLER')")
+    @Operation(
+            summary = "Tirilla del vendedor: productos seguidos de hoy",
+            description = """
+                    Lo mismo que `/tracked-products`, pero solo del día de hoy (hora del servidor) y sin parámetros: el
+                    vendedor imprime la tirilla de los productos que el administrador marcó, sin elegir productos ni fechas.
+
+                    Solo para **SELLER**.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Total generado hoy por producto seguido",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            array = @ArraySchema(schema = @Schema(implementation = TrackedProductRevenueDto.class)))),
+            @ApiResponse(responseCode = "401", description = "No autenticado", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Sin permisos suficientes", content = @Content)
+    })
+    public ResponseEntity<List<TrackedProductRevenueDto>> getTodayTrackedProductsRevenue() {
+        LocalDate today = LocalDate.now();
+        return ResponseEntity.ok(reportService.getTrackedProductsRevenue(today.atStartOfDay(), today.atTime(23, 59, 59)));
     }
 
     @GetMapping("/stock")

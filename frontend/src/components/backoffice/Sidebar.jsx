@@ -11,6 +11,7 @@ import {
   UserCog,
   Clock,
   History,
+  CalendarDays,
   Users,
   BarChart3,
   Receipt,
@@ -37,6 +38,7 @@ export default function BackofficeSidebar({ isOpen, onClose, isCollapsed, onTogg
       title: 'Locales',
       items: [
         { path: '/backoffice/stats', label: 'Estadísticas', icon: BarChart3 },
+        { path: '/backoffice/activity', label: 'Actividad diaria', icon: CalendarDays },
         { path: '/backoffice', label: 'Locales', icon: Store, end: true },
         { path: '/backoffice/businesses', label: 'Negocios', icon: Network },
         { path: '/backoffice/onboarding', label: 'Pendientes', icon: Clock },

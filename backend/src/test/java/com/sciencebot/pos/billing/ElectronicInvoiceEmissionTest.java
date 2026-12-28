@@ -43,7 +43,7 @@ class ElectronicInvoiceEmissionTest {
         config.assignCompanyId(BillingEnvironment.PRODUCTION, "production-company");
         when(repository.findBySaleIdForUpdate(1L)).thenReturn(Optional.of(invoice));
         when(configRepository.findById(1L)).thenReturn(Optional.of(config));
-        var emissions = new InvoiceEmissionTransactions(repository, new ElectronicInvoiceMapper(), configRepository, ownSources(), LEASE);
+        var emissions = new InvoiceEmissionTransactions(repository, new ElectronicInvoiceMapper(), configRepository, ownSources(), LEASE, org.mockito.Mockito.mock(com.sciencebot.pos.sales.SaleFacade.class));
 
         var first = emissions.reserve(1L, 1L);
         config.setEnvironment(BillingEnvironment.PRODUCTION);
@@ -194,7 +194,7 @@ class ElectronicInvoiceEmissionTest {
         when(configs.findById(1L)).thenReturn(Optional.of(configIn(BillingEnvironment.PRODUCTION)));
 
         InvoiceEmissionTransactions.Reservation reservation =
-                new InvoiceEmissionTransactions(invoices, new ElectronicInvoiceMapper(), configs, ownSources(), LEASE).reserve(10L, 1L);
+                new InvoiceEmissionTransactions(invoices, new ElectronicInvoiceMapper(), configs, ownSources(), LEASE, org.mockito.Mockito.mock(com.sciencebot.pos.sales.SaleFacade.class)).reserve(10L, 1L);
 
         assertEquals(ReserveOutcome.RESERVED, reservation.outcome());
         assertEquals(BillingEnvironment.PRODUCTION, reservation.invoice().environment());
@@ -209,7 +209,7 @@ class ElectronicInvoiceEmissionTest {
         when(configs.findById(1L)).thenReturn(Optional.of(configIn(BillingEnvironment.PRODUCTION)));
 
         InvoiceEmissionTransactions.Reservation reservation =
-                new InvoiceEmissionTransactions(invoices, new ElectronicInvoiceMapper(), configs, ownSources(), LEASE).reserve(10L, 1L);
+                new InvoiceEmissionTransactions(invoices, new ElectronicInvoiceMapper(), configs, ownSources(), LEASE, org.mockito.Mockito.mock(com.sciencebot.pos.sales.SaleFacade.class)).reserve(10L, 1L);
 
         assertEquals(BillingEnvironment.SANDBOX, reservation.invoice().environment());
         assertNull(reservation.context(), "An environment alone is not proof of the original provider company");
@@ -222,10 +222,58 @@ class ElectronicInvoiceEmissionTest {
         when(configs.findById(1L)).thenReturn(Optional.empty());
 
         InvoiceEmissionTransactions.Reservation reservation =
-                new InvoiceEmissionTransactions(invoices, new ElectronicInvoiceMapper(), configs, ownSources(), LEASE).reserve(10L, 1L);
+                new InvoiceEmissionTransactions(invoices, new ElectronicInvoiceMapper(), configs, ownSources(), LEASE, org.mockito.Mockito.mock(com.sciencebot.pos.sales.SaleFacade.class)).reserve(10L, 1L);
 
         assertEquals(ReserveOutcome.RESERVED, reservation.outcome());
         assertNull(reservation.invoice().environment());
+    }
+
+    @Test
+    void retryingARejectedInvoiceTakesAQuotaUnitAgainButRetryingAFailedOneKeepsItsUnit() {
+        ElectronicInvoice rejected = newInvoice();
+        rejected.assignEnvironmentIfMissing(BillingEnvironment.PRODUCTION);
+        assertTrue(rejected.needsQuota());
+        rejected.countAgainstQuota(NOW);
+        assertFalse(rejected.needsQuota());
+        rejected.markAsRejected("NIT inválido");
+        rejected.prepareForRetry();
+        assertNull(rejected.getQuotaCountedAt());
+        assertTrue(rejected.needsQuota(), "a rejected invoice gave its unit back");
+
+        ElectronicInvoice failed = newInvoice();
+        failed.assignEnvironmentIfMissing(BillingEnvironment.PRODUCTION);
+        failed.countAgainstQuota(NOW);
+        failed.markAsError("timeout");
+        failed.prepareForRetry();
+        assertEquals(NOW, failed.getQuotaCountedAt());
+        assertFalse(failed.needsQuota());
+    }
+
+    @Test
+    void onlyAProductionInvoiceNeverSentToTheProviderNeedsQuota() {
+        ElectronicInvoice sandbox = newInvoice();
+        sandbox.assignEnvironmentIfMissing(BillingEnvironment.SANDBOX);
+        assertFalse(sandbox.needsQuota());
+        assertFalse(newInvoice().needsQuota(), "without a known environment it is not a production invoice");
+
+        ElectronicInvoice sent = newInvoice();
+        sent.assignEnvironmentIfMissing(BillingEnvironment.PRODUCTION);
+        sent.trackProviderDocument("doc-1");
+        assertFalse(sent.needsQuota(), "a document the provider already has is reconciled, never charged again");
+    }
+
+    @Test
+    void aBlockedInvoiceIsAnErrorWithoutAnAutomaticRetry() {
+        ElectronicInvoice invoice = newInvoice();
+        invoice.reserveForEmission(NOW, LEASE);
+
+        invoice.blockByQuota("Se agotaron los documentos");
+
+        assertEquals(ElectronicInvoiceStatus.ERROR, invoice.getStatus());
+        assertEquals("Se agotaron los documentos", invoice.getErrorMessage());
+        assertNull(invoice.getNextRetryAt());
+        assertNull(invoice.getProcessingStartedAt());
+        assertTrue(invoice.canBeRetried(), "a manual retry stays possible");
     }
 
     /** Repositorio simulado: devuelve {@code existing} al bloquear la fila o, si es null, la factura recién creada. */

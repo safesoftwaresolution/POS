@@ -1,8 +1,8 @@
-<!-- spec-version: 1.0 | last-updated: 2026-10-16 -->
+<!-- spec-version: 1.0 | last-updated: 2026-12-10 -->
 # Módulo: Backoffice (Operadores de plataforma y embudo de registro)
 
 ## Dependencias
-- **Requiere**: `users` (`UserFacade`). `OnboardingStatsDao` consulta además las tablas `users` y `stores` directamente con SQL de solo lectura (excepción CQRS declarada, igual que `reports`).
+- **Requiere**: `users` (`UserFacade`), `stores` (`StoreFacade`) y `auth` (`AuthFacade`). `OnboardingStatsDao` consulta además las tablas `users` y `stores` directamente con SQL de solo lectura (excepción CQRS declarada, igual que `reports`).
 - **Requerido por**: nadie.
 
 ## Bounded Context
@@ -16,6 +16,8 @@ Todo el módulo es **solo `SUPER_ADMIN`** (`@PreAuthorize` a nivel de clase y re
 - **RN-BO-002 (Sin auto-bloqueo)**: no se puede desactivar ni eliminar la propia cuenta (reglas heredadas de `users`).
 - **RN-BO-004 (Invitación)**: un operador nuevo nace con `email_verified = false` y no puede iniciar sesión hasta aceptar el enlace del correo (`/verify-email?token=…`, vence en 24 h), que lo deja activo y lo lleva al backoffice. Si el correo no sale, la creación se revierte. `BackofficeStaffDto.emailVerified = false` se muestra como «Invitación pendiente».
 - **RN-BO-003 (Embudo)**: `pendingUsers` = administradores con correo sin verificar; `pendingStores` = locales pendientes de revisión; `approvedStoresLast30Days` y `rejectedStoresTotal` miden el resultado de la revisión.
+- **RN-BO-005 (Alta de usuarios de local)**: el `SUPER_ADMIN` puede crear usuarios `ADMINISTRATOR`, `SUPERVISOR` o `SELLER` en un local existente. El local y el correo son obligatorios, aplica el tope de usuarios del plan y la cuenta nace verificada, igual que la que crea el administrador del local.
+- **RN-BO-006 (Documento de identidad)**: opcional. Tipo (`CC`, `CE`, `TI`, `PA`, `PPT`, `NIT`) y número (3 a 20 letras, números o guiones) van juntos; no es único. El directorio permite buscar por número.
 
 ## API Endpoints
 **Staff** (`/api/v1/backoffice/staff`)
@@ -25,9 +27,19 @@ Todo el módulo es **solo `SUPER_ADMIN`** (`@PreAuthorize` a nivel de clase y re
 - `PATCH /{id}/status` — body `{ "active": true|false }`. `PATCH /{id}/password` — restablecer contraseña.
 - `DELETE /{id}` — desactivar (borrado lógico).
 
+**Usuarios de local** (`/api/v1/backoffice/users`)
+- `POST /` — crear (`CreateUserCommand`). `404` si el local no existe; `400` por rol no permitido, datos repetidos o cupo del plan agotado.
+
 **Onboarding** (`/api/v1/backoffice/onboarding`)
 - `GET /pending-users` — administradores pendientes de verificar el correo (paginado).
 - `GET /stats` — `OnboardingStatsDto { pendingUsers, pendingStores, approvedStoresLast30Days, rejectedStoresTotal }`.
+
+### Actividad diaria (`/api/v1/backoffice/activity`, solo `SUPER_ADMIN`, solo lectura)
+
+- `GET /?date=yyyy-MM-dd` — `BackofficeActivityDto`: lo vendido y devuelto en el día, por local y por persona, con el número de movimientos de cada una.
+- `GET /stores/{storeId}/users/{userId}?date=yyyy-MM-dd` — lista de `BackofficeActivityEventDto` en orden de hora: ventas (con sus ítems), devoluciones, apertura, cierre, ingresos y salidas de caja, compras, movimientos de inventario hechos a mano (los que causan ventas, devoluciones y compras no se repiten), abonos de fiado, otros ingresos y gastos.
+- El día va de 00:00 a 24:00 en la zona horaria del servidor (`America/Bogota` en la imagen de producción). Un usuario eliminado aparece con su nombre de usuario original.
+- No incluye cambios de productos o precios (no tienen historial) ni la auditoría de clientes y cupos de fiado. Un movimiento de finanzas borrado deja de aparecer.
 
 ## Modelo de Datos
 Sin tablas propias (opera sobre `users` y `stores`).

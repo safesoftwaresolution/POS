@@ -44,6 +44,7 @@ class CreditServiceSellerScopeTest {
     @Mock private CustomerFacade customerFacade;
     @Mock private UserFacade userFacade;
     @Mock private AuditFacade auditFacade;
+    @Mock private com.sciencebot.pos.cashregister.CashRegisterFacade cashRegisterFacade;
 
     private CreditServiceImpl service;
 
@@ -51,7 +52,7 @@ class CreditServiceSellerScopeTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new CreditServiceImpl(accountRepository, movementRepository, readDao, new CreditMovementMapper(),
-                customerFacade, userFacade, auditFacade);
+                customerFacade, userFacade, auditFacade, cashRegisterFacade);
         TenantContext.setStoreId(STORE);
     }
 

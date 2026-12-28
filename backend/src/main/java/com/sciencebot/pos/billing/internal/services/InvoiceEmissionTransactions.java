@@ -7,6 +7,7 @@ import com.sciencebot.pos.billing.internal.entities.ElectronicInvoice.ReserveOut
 import com.sciencebot.pos.billing.internal.mappers.ElectronicInvoiceMapper;
 import com.sciencebot.pos.billing.internal.repositories.ElectronicInvoiceRepository;
 import com.sciencebot.pos.billing.internal.repositories.StoreBillingConfigRepository;
+import com.sciencebot.pos.sales.SaleFacade;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -42,22 +43,34 @@ public class InvoiceEmissionTransactions {
     private final StoreBillingConfigRepository configRepository;
     private final Duration lease;
     private final BillingSourceResolver billingSources;
+    private final SaleFacade saleFacade;
 
     @Autowired
     public InvoiceEmissionTransactions(ElectronicInvoiceRepository repository, ElectronicInvoiceMapper mapper,
                                        StoreBillingConfigRepository configRepository,
                                        BillingSourceResolver billingSources,
-                                       @Value("${billing.emission.lease:PT5M}") Duration lease) {
+                                       @Value("${billing.emission.lease:PT5M}") Duration lease,
+                                       @org.springframework.context.annotation.Lazy SaleFacade saleFacade) {
         this.repository = repository;
         this.mapper = mapper;
         this.configRepository = configRepository;
         this.billingSources = billingSources;
+        this.saleFacade = saleFacade;
         this.lease = lease;
+    }
+
+    /** Yearly document quota of the plan. Always injected by Spring; unit tests that build this by hand skip it. */
+    private DocumentQuotaService documentQuota;
+
+    @Autowired
+    public void setDocumentQuota(DocumentQuotaService documentQuota) {
+        this.documentQuota = documentQuota;
     }
 
     /** Paso A: bloquea (o crea) la factura de la venta y toma la reserva de emisión. */
     @Transactional
     public Reservation reserve(Long saleId, Long storeId) {
+        saleFacade.lockForInvoicing(storeId, saleId);
         ElectronicInvoice invoice = repository.findBySaleIdForUpdate(saleId)
                 .orElseGet(() -> repository.saveAndFlush(ElectronicInvoice.initialize(saleId, storeId)));
         invoice.assignStoreIdIfMissing(storeId);
@@ -66,9 +79,11 @@ public class InvoiceEmissionTransactions {
         }
         // Si el proveedor ya recibió el documento, quien emite lo concilia por su id en vez de emitirlo otra vez.
         String reconcile = invoice.awaitsProviderResponse() ? invoice.getProviderDocumentId() : null;
-        ReserveOutcome outcome = invoice.reserveForEmission(LocalDateTime.now(), lease);
+        LocalDateTime now = LocalDateTime.now();
+        ReserveOutcome outcome = invoice.reserveForEmission(now, lease);
         if (outcome == ReserveOutcome.RESERVED) {
             assignStoreEnvironment(invoice);
+            outcome = takeQuota(invoice, now);
         }
         repository.save(invoice);
         BillingDocumentContext context = invoice.getProviderName() != null ? invoice.documentContext() : null;
@@ -95,6 +110,9 @@ public class InvoiceEmissionTransactions {
             invoice.markAsError("Respuesta incompleta del proveedor de facturación: " + incomplete.getMessage());
             retryAt = EmissionRetryPolicy.nextRetryAt(invoice.getAttempts(), now);
         }
+        if (result != null && InvoiceResult.NOT_ENABLED.equals(result.status())) {
+            invoice.releaseQuotaOfUnsentAttempt();
+        }
         invoice.completeAttempt(retryAt);
         repository.save(invoice);
         return mapper.toDto(invoice);
@@ -107,6 +125,22 @@ public class InvoiceEmissionTransactions {
             invoice.prepareForRetry();
             repository.save(invoice);
         });
+    }
+
+    /**
+     * Once the environment is known, a production invoice takes a unit of its plan's yearly quota. With the quota
+     * used up it is not sent: it stays ERROR without an automatic retry, and a manual retry can emit it later.
+     */
+    private ReserveOutcome takeQuota(ElectronicInvoice invoice, LocalDateTime now) {
+        if (documentQuota == null) {
+            return ReserveOutcome.RESERVED;
+        }
+        DocumentQuotaService.Decision decision = documentQuota.tryConsume(invoice, now);
+        if (decision.allowed()) {
+            return ReserveOutcome.RESERVED;
+        }
+        invoice.blockByQuota(decision.message());
+        return ReserveOutcome.QUOTA_EXCEEDED;
     }
 
     /** La factura que se va a emitir toma el entorno actual de su local, si aún no tiene uno. */

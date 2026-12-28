@@ -89,6 +89,12 @@ public class CategoryServiceImpl implements CategoryFacade {
     }
 
     @Override
+    public java.util.Map<Long, String> namesById() {
+        return categoryRepository.findAll().stream()
+                .collect(Collectors.toMap(c -> c.getId(), c -> c.getName(), (a, b) -> a));
+    }
+
+    @Override
     public List<CategoryDto> listAll() {
         return categoryRepository.findAll().stream()
                 .map(categoryMapper::toDto)

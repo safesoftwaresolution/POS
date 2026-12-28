@@ -15,5 +15,11 @@ public record SettingsDto(
         @Schema(description = "Correo electrónico del negocio", example = "info@tienda.com")
         String email,
         @Schema(description = "URL del logo del negocio", example = "https://storage.example.com/logo.png")
-        String logoUrl
-) {}
+        String logoUrl,
+        @Schema(description = "Texto al pie del tiquete (p. ej. leyenda legal); nulo imprime el agradecimiento por defecto")
+        String ticketFooter
+) {
+    public SettingsDto(String businessName, String address, String phone, String taxId, String email, String logoUrl) {
+        this(businessName, address, phone, taxId, email, logoUrl, null);
+    }
+}

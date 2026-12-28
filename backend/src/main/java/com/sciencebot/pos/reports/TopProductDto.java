@@ -8,6 +8,8 @@ public record TopProductDto(
         Long productId,
         @Schema(description = "Nombre del producto", example = "Arroz Diana 500g")
         String productName,
-        @Schema(description = "Total de unidades vendidas en el período", example = "350")
-        long quantitySold
+        @Schema(description = "Total vendido en el período: unidades, o gramos si el producto se vende por peso", example = "350")
+        long quantitySold,
+        @Schema(description = "Se vende por peso: quantitySold son gramos", example = "false")
+        boolean soldByWeight
 ) {}

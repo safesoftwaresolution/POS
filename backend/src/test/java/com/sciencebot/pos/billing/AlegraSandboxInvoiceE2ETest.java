@@ -79,9 +79,12 @@ class AlegraSandboxInvoiceE2ETest {
         configRepository.save(config);
 
         long first = 991_000_000L + ThreadLocalRandom.current().nextLong(3_000_000L);
-        rangeRepository.save(new NumberingRange(storeId, BillingEnvironment.SANDBOX, "01", "SETP", "18760000001",
-                first, first + 50, LocalDate.of(2019, 1, 19), LocalDate.of(2030, 1, 19),
-                "fc8eac422eba16e22ffd8c6f94b3f40a6e38162c"));
+        // The DIAN checks the range bounds against the authorized ones (990000000..995000000); the number is random inside it.
+        NumberingRange invoiceRange = new NumberingRange(storeId, BillingEnvironment.SANDBOX, "01", "SETP", "18760000001",
+                990_000_000L, 995_000_000L, LocalDate.of(2019, 1, 19), LocalDate.of(2030, 1, 19),
+                "fc8eac422eba16e22ffd8c6f94b3f40a6e38162c");
+        invoiceRange.moveNextNumberTo(first);
+        rangeRepository.save(invoiceRange);
 
         CustomerBillingData customer = new CustomerBillingData("13", "222222222222", "", "2", "ZZ", List.of("R-99-PN"),
                 "Consumidor Final", null, null, "consumidorfinal@tienda.com", null, null, "CO", "11001");

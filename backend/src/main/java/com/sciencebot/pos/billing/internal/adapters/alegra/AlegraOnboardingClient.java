@@ -4,21 +4,27 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.sciencebot.pos.billing.dto.BillingEnvironment;
 import com.sciencebot.pos.billing.exception.AlegraApiException;
 import com.sciencebot.pos.billing.exception.BillingNotEnabledException;
+import com.sciencebot.pos.billing.exception.DianTestSetPendingException;
 import com.sciencebot.pos.billing.internal.adapters.BillingOnboardingProvider;
 import com.sciencebot.pos.billing.internal.adapters.dto.CompanyProfileData;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianEnablementStatus;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianResolutionData;
+import com.sciencebot.pos.billing.internal.adapters.dto.ProviderCompanyMatch;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Alta del local en Alegra con el token de plataforma del entorno ({@link AlegraAccessResolver#platformAccess}):
@@ -40,6 +46,26 @@ public class AlegraOnboardingClient implements BillingOnboardingProvider {
     private record CompanyEnvelope(AlegraCompany company) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    private record CompaniesEnvelope(List<FoundCompany> companies) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record FoundCompanyEnvelope(FoundCompany company) {}
+
+    /** Empresa encontrada por NIT. {@code type} no está documentado en la consulta: si llega, se respeta. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record FoundCompany(String id, String identification, String type, String status,
+                                Map<String, String> governmentStatus) {
+
+        ProviderCompanyMatch toMatch(String companyId) {
+            String invoices = governmentStatus == null ? null : governmentStatus.get("invoices");
+            boolean enablementNotStarted = !hasText(invoices) || "UNAUTHORIZED".equalsIgnoreCase(invoices.trim());
+            boolean active = !hasText(status) || "active".equalsIgnoreCase(status.trim());
+            boolean associated = !hasText(type) || "associated".equalsIgnoreCase(type.trim());
+            return new ProviderCompanyMatch(companyId, enablementNotStarted && active && associated);
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record ResolutionsEnvelope(List<Resolution> resolutions) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -52,6 +78,61 @@ public class AlegraOnboardingClient implements BillingOnboardingProvider {
     public AlegraOnboardingClient(AlegraClientHelper helper, AlegraAccessResolver accessResolver) {
         this.helper = helper;
         this.accessResolver = accessResolver;
+    }
+
+    @Override
+    public Optional<ProviderCompanyMatch> findCompany(BillingEnvironment environment, String nit) {
+        AlegraAccess access = accessResolver.platformAccess(environment);
+        String identification = required(nit, "NIT");
+        CompaniesEnvelope envelope;
+        try {
+            envelope = helper.authorizedGet("/companies?identification="
+                            + URLEncoder.encode(identification, StandardCharsets.UTF_8), access)
+                    .retrieve()
+                    .body(CompaniesEnvelope.class);
+        } catch (HttpClientErrorException.NotFound ex) {
+            return Optional.empty();
+        } catch (Exception ex) {
+            throw helper.translate("No se pudo buscar la empresa en Alegra", ex);
+        }
+        // Una respuesta que no se entiende no prueba que la empresa no exista: se falla en vez de crear otra.
+        if (envelope == null || envelope.companies() == null) {
+            throw new AlegraApiException(0, "Alegra devolvió una respuesta vacía al buscar la empresa", null);
+        }
+        List<FoundCompany> matches = envelope.companies().stream()
+                .filter(company -> company != null && company.identification() != null
+                        && identification.equals(company.identification().trim()))
+                .toList();
+        if (matches.isEmpty()) {
+            return Optional.empty();
+        }
+        if (matches.size() > 1) {
+            throw new BillingNotEnabledException("Hay varias empresas con este NIT en el proveedor de facturación. "
+                    + "Contacta al soporte para asociar la correcta a tu local.");
+        }
+        if (!hasText(matches.getFirst().id())) {
+            throw new AlegraApiException(0, "Alegra encontró la empresa pero no devolvió su identificador", null);
+        }
+        return Optional.of(readFound(matches.getFirst().id().trim(), access));
+    }
+
+    /**
+     * El listado solo ubica la empresa: puede omitir su estado, y una empresa habilitada parecería sin empezar. El
+     * estado se lee del detalle, el mismo del que sale {@link #readEnablement}.
+     */
+    private ProviderCompanyMatch readFound(String companyId, AlegraAccess access) {
+        FoundCompanyEnvelope envelope;
+        try {
+            envelope = helper.authorizedGet("/companies/" + companyId, access)
+                    .retrieve()
+                    .body(FoundCompanyEnvelope.class);
+        } catch (Exception ex) {
+            throw helper.translate("No se pudo leer la empresa encontrada en Alegra", ex);
+        }
+        if (envelope == null || envelope.company() == null) {
+            throw new AlegraApiException(0, "Alegra devolvió una respuesta vacía al consultar la empresa", null);
+        }
+        return envelope.company().toMatch(companyId);
     }
 
     @Override
@@ -101,9 +182,19 @@ public class AlegraOnboardingClient implements BillingOnboardingProvider {
                     .body(body)
                     .retrieve()
                     .toBodilessEntity();
+        } catch (RestClientResponseException ex) {
+            if (isTestSetAwaitingDian(ex.getResponseBodyAsString())) {
+                throw new DianTestSetPendingException(ex);
+            }
+            throw helper.translate("No se pudo iniciar la habilitación ante la DIAN en Alegra", ex);
         } catch (Exception ex) {
             throw helper.translate("No se pudo iniciar la habilitación ante la DIAN en Alegra", ex);
         }
+    }
+
+    /** AEP4001 alone is not enough: the text tells that this test set is still waiting for the DIAN. */
+    private static boolean isTestSetAwaitingDian(String body) {
+        return body != null && body.contains("AEP4001") && body.contains("waiting for a response");
     }
 
     @Override

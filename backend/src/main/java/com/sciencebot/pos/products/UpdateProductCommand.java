@@ -26,8 +26,20 @@ public record UpdateProductCommand(
     @Schema(description = "Nueva tasa de impuesto / IVA del producto (0.00, 5.00, 19.00)", example = "19.00")
     BigDecimal taxRate,
     @Schema(description = "Nuevo código estándar UNSPSC para facturación electrónica DIAN", example = "50202301")
-    String unspscCode
+    String unspscCode,
+    @Schema(description = "Se vende por peso (opcional; ausente = no cambia). Solo cambia si el producto no tiene ventas, compras ni movimientos",
+            example = "false", nullable = true)
+    Boolean soldByWeight,
+    @Schema(description = "Código de balanza (PLU) (opcional; ausente = no cambia, vacío = lo quita)", example = "12345", nullable = true)
+    String scalePlu
 ) {
+    public UpdateProductCommand(String name, String description, Long categoryId, Long subcategoryId,
+                                BigDecimal purchasePrice, BigDecimal salePrice, String barcode, int minStock, String imageUrl,
+                                BigDecimal taxRate, String unspscCode) {
+        this(name, description, categoryId, subcategoryId, purchasePrice, salePrice, barcode, minStock, imageUrl,
+                taxRate, unspscCode, null, null);
+    }
+
     public UpdateProductCommand(String name, String description, Long categoryId, Long subcategoryId,
                                 BigDecimal purchasePrice, BigDecimal salePrice, String barcode, int minStock, String imageUrl) {
         this(name, description, categoryId, subcategoryId, purchasePrice, salePrice, barcode, minStock, imageUrl, null, null);

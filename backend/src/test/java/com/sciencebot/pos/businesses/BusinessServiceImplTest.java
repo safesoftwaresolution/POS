@@ -31,6 +31,7 @@ class BusinessServiceImplTest {
     @Mock private BusinessAuditRepository auditRepository;
     @Mock private StoreFacade storeFacade;
     @Mock private UserFacade userFacade;
+    @Mock private com.sciencebot.pos.settings.SettingsFacade settingsFacade;
     @Mock private org.springframework.beans.factory.ObjectProvider<com.sciencebot.pos.billing.api.BillingFacade> billingFacadeProvider;
     @Mock private com.sciencebot.pos.billing.api.BillingFacade billingFacade;
 
@@ -40,7 +41,7 @@ class BusinessServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         when(billingFacadeProvider.getIfAvailable()).thenReturn(billingFacade);
-        service = new BusinessServiceImpl(businessRepository, auditRepository, new BusinessMapper(), storeFacade, userFacade, billingFacadeProvider);
+        service = new BusinessServiceImpl(businessRepository, auditRepository, new BusinessMapper(), storeFacade, userFacade, settingsFacade, billingFacadeProvider);
         when(businessRepository.save(any(BusinessEntity.class))).thenAnswer(inv -> {
             BusinessEntity b = inv.getArgument(0);
             if (b.getId() == null) b.setId(7L);
@@ -451,5 +452,57 @@ class BusinessServiceImplTest {
     void getById_throwsNotFoundForAnUnknownBusiness() {
         when(businessRepository.findById(99L)).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class, () -> service.getById(99L));
+    }
+
+    private static StoreDto parentStore() {
+        return new StoreDto(1L, "Tienda Padre", 4L, "Retail", "300111", "padre@x.co", "https://padre.co", "Calle 1",
+                "900123", "ACTIVE", true, null, null, "BASIC", "RETAIL", "DEFAULT", List.of("RETAIL"), List.of());
+    }
+
+    @Test
+    void branchDefaults_prefersWhatTheMainStoreSavedInItsSettings() {
+        ownerWithBusiness(business(3));
+        when(storeFacade.getById(1L)).thenReturn(parentStore());
+        when(settingsFacade.findSettings(1L)).thenReturn(Optional.of(new com.sciencebot.pos.settings.SettingsDto(
+                "Comercial", "Carrera 2", "300222", "800999", "recibos@x.co", null)));
+
+        BranchDefaultsDto defaults = service.branchDefaults("dueno");
+
+        assertEquals(new BranchDefaultsDto("Comercial", "recibos@x.co", "300222", "Carrera 2", "800999"), defaults);
+    }
+
+    @Test
+    void branchDefaults_fallsBackToTheStoreWhenSettingsAreMissingOrPlaceholders() {
+        ownerWithBusiness(business(3));
+        when(storeFacade.getById(1L)).thenReturn(parentStore());
+        when(settingsFacade.findSettings(1L)).thenReturn(Optional.of(new com.sciencebot.pos.settings.SettingsDto(
+                "Mi Negocio", "Por definir", "Por definir", null, " ", null)));
+
+        BranchDefaultsDto defaults = service.branchDefaults("dueno");
+
+        assertEquals(new BranchDefaultsDto("Tienda Padre", "padre@x.co", "300111", "Calle 1", "900123"), defaults);
+    }
+
+    @Test
+    void branchDefaults_isDeniedToAUserWhoOwnsNoBusiness() {
+        when(userFacade.findByUsername("dueno")).thenReturn(Optional.of(owner("ADMINISTRATOR", true, 1L)));
+        when(businessRepository.findByOwnerUserId(5L)).thenReturn(Optional.empty());
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.branchDefaults("dueno"));
+    }
+
+    @Test
+    void createBranch_inheritsTheWebsiteTheFormDoesNotAsk() {
+        ownerWithBusiness(business(3));
+        when(storeFacade.listByBusiness(7L)).thenReturn(List.of(store(1L, "ACTIVE")));
+        when(storeFacade.getById(1L)).thenReturn(parentStore());
+        when(storeFacade.createBranch(eq(7L), any())).thenReturn(store(2L, "PENDING_VERIFICATION"));
+
+        service.createBranch("dueno", new CreateStoreCommand("Norte", null, null, "padre@x.co", null, null, null));
+
+        ArgumentCaptor<CreateStoreCommand> sent = ArgumentCaptor.forClass(CreateStoreCommand.class);
+        verify(storeFacade).createBranch(eq(7L), sent.capture());
+        assertEquals("https://padre.co", sent.getValue().website());
     }
 }

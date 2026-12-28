@@ -71,7 +71,13 @@ class SaleServiceImplTest {
     private UserFacade userFacade;
 
     @Mock
+    private com.sciencebot.pos.cashregister.CashRegisterFacade cashRegisterFacade;
+
+    @Mock
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
+    @Mock
+    private com.sciencebot.pos.settings.SettingsFacade settingsFacade;
 
     @InjectMocks
     private SaleServiceImpl saleService;
@@ -134,6 +140,12 @@ class SaleServiceImplTest {
         existing.setStoreId(STORE_ID);
         existing.setInvoiceNumber("FACT-000001");
         existing.setIdempotencyKey("key-123");
+        existing.setPaymentMethod("CASH");
+        existing.setCustomerId(1L);
+        com.sciencebot.pos.sales.internal.entities.SaleItem sold = new com.sciencebot.pos.sales.internal.entities.SaleItem();
+        sold.setProductId(1L);
+        sold.setQuantity(2);
+        existing.setItems(List.of(sold));
         when(saleRepository.findByIdempotencyKey("key-123")).thenReturn(Optional.of(existing));
 
         SaleDto existingDto = new SaleDto(100L, "FACT-000001", null, "Maria Lopez", BigDecimal.valueOf(16.00), BigDecimal.valueOf(20.00), BigDecimal.valueOf(4.00), "admin", List.of(), "CASH");
@@ -266,7 +278,7 @@ class SaleServiceImplTest {
     }
 
     private void stubOneReturnableLine(Sale sale) {
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         SaleItem line = new SaleItem();
         line.setId(5L);
         line.setSale(sale);
@@ -274,6 +286,7 @@ class SaleServiceImplTest {
         line.setProductId(1L);
         line.setQuantity(2);
         line.setUnitPrice(BigDecimal.valueOf(8.00));
+        line.setSubtotal(BigDecimal.valueOf(16.00));
         when(saleItemRepository.findById(5L)).thenReturn(Optional.of(line));
         when(saleReturnRepository.sumReturnedQuantityBySaleItemId(5L)).thenReturn(0);
         when(saleReturnRepository.save(any(SaleReturn.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -380,8 +393,9 @@ class SaleServiceImplTest {
         saleItem.setServiceId(2L);
         saleItem.setQuantity(2);
         saleItem.setUnitPrice(BigDecimal.valueOf(119000.00));
+        saleItem.setSubtotal(BigDecimal.valueOf(238000.00));
 
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         when(saleItemRepository.findById(5L)).thenReturn(Optional.of(saleItem));
         when(saleReturnRepository.sumReturnedQuantityBySaleItemId(5L)).thenReturn(0);
         when(saleReturnRepository.save(any(SaleReturn.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -412,7 +426,9 @@ class SaleServiceImplTest {
         item.setSale(sale);
         item.setProductId(1L);
         item.setQuantity(quantity);
+        item.setUnits(quantity);
         item.setUnitPrice(unitPrice);
+        item.setSubtotal(unitPrice.multiply(BigDecimal.valueOf(quantity)));
         return item;
     }
 
@@ -421,7 +437,7 @@ class SaleServiceImplTest {
         Sale sale = saleOfStore(100L, STORE_ID);
         SaleItem saleItem = saleItemOf(1L, sale, 3, BigDecimal.valueOf(8.00));
 
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         when(saleItemRepository.findById(1L)).thenReturn(Optional.of(saleItem));
         when(saleReturnRepository.sumReturnedQuantityBySaleItemId(1L)).thenReturn(0);
         when(saleReturnRepository.save(any(SaleReturn.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -445,7 +461,7 @@ class SaleServiceImplTest {
         Sale sale = saleOfStore(100L, STORE_ID);
         SaleItem saleItem = saleItemOf(1L, sale, 3, BigDecimal.valueOf(8.00));
 
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         when(saleItemRepository.findById(1L)).thenReturn(Optional.of(saleItem));
         // Ya se devolvieron 2 de las 3 unidades: solo queda 1 disponible para devolver.
         when(saleReturnRepository.sumReturnedQuantityBySaleItemId(1L)).thenReturn(2);
@@ -465,7 +481,7 @@ class SaleServiceImplTest {
         Sale otherSale = saleOfStore(999L, STORE_ID);
         SaleItem saleItem = saleItemOf(1L, otherSale, 3, BigDecimal.valueOf(8.00));
 
-        when(saleRepository.findById(100L)).thenReturn(Optional.of(sale));
+        when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(sale));
         when(saleItemRepository.findById(1L)).thenReturn(Optional.of(saleItem));
 
         CreateSaleReturnCommand command = new CreateSaleReturnCommand(null,
@@ -568,7 +584,7 @@ class SaleServiceImplTest {
         try {
             Sale other = saleOfStore(100L, STORE_ID);
             other.setUserId(8L);
-            when(saleRepository.findById(100L)).thenReturn(Optional.of(other));
+            when(saleRepository.findForUpdate(100L, STORE_ID)).thenReturn(Optional.of(other));
             CreateSaleReturnCommand command = new CreateSaleReturnCommand(null,
                     List.of(new CreateSaleReturnItemCommand(1L, 1)));
 

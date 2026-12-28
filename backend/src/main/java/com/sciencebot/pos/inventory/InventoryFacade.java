@@ -15,6 +15,9 @@ public interface InventoryFacade {
      */
     InventoryMovementDto registerMovement(Long productId, String movementType, int quantity, String reason,
                                           LocalDate expirationDate, String lotCode);
+    /** Whether the product of the current store has any movement (sale, purchase, return, adjustment...). */
+    boolean hasMovements(Long productId);
+
     Page<InventoryMovementDto> searchMovements(
             Long productId,
             String movementType,

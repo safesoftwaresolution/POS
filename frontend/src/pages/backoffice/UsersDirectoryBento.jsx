@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Search, AlertCircle, CheckCircle2, UserPlus, X, Store, UserX, UserCheck, Trash2 } from 'lucide-react';
 import useLoad from '../../hooks/useLoad';
 import Pager from '../../components/ui/Pager';
+import NewStoreUserModal from '../../components/backoffice/NewStoreUserModal';
 import { ROLE_LABELS } from '../../constants/roles';
 import { formatDateTimeFull as formatDate } from '../../utils/format';
 import {
@@ -57,6 +58,7 @@ export default function UsersDirectoryBento() {
 
   const [assigning, setAssigning] = useState(null); // local al que se asigna
   const [selectedUserId, setSelectedUserId] = useState('');
+  const [creating, setCreating] = useState(false);
   const [assignBusy, setAssignBusy] = useState(false);
   const [deleting, setDeleting] = useState(null); // usuario pendiente de confirmar su eliminación
   const [actionBusy, setActionBusy] = useState(false);
@@ -170,8 +172,8 @@ export default function UsersDirectoryBento() {
       <div>
         <h1 className="text-2xl font-black text-[#17171B] dark:text-white">Usuarios por local</h1>
         <p className="text-xs text-ink-soft font-medium">
-          Usuarios de la plataforma, el local al que pertenecen y su rol. Puedes asignar un administrador a un local sin
-          administrador, inactivar o reactivar usuarios y eliminar a los que no tienen historial.
+          Usuarios de la plataforma, el local al que pertenecen y su rol. Puedes crear usuarios para un local, asignar un
+          administrador a un local sin administrador, inactivar o reactivar usuarios y eliminar a los que no tienen historial.
         </p>
       </div>
 
@@ -237,6 +239,12 @@ export default function UsersDirectoryBento() {
         <div className="flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
           <h2 className="text-sm font-black text-ink">Directorio de usuarios</h2>
           <div className="flex flex-col sm:flex-row gap-2">
+            <button
+              onClick={() => { setErrorMsg(''); setInfoMsg(''); setCreating(true); }}
+              className="px-3 py-2 bg-solid hover:bg-solid-hover text-solid-ink rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" /> Nuevo usuario
+            </button>
             <select
               value={role}
               onChange={(e) => { setPage(0); setRole(e.target.value); }}
@@ -257,7 +265,7 @@ export default function UsersDirectoryBento() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Nombre, usuario, correo o local..."
+                placeholder="Nombre, usuario, documento o local..."
                 className="w-full sm:w-64 pl-9 pr-3 py-2 bg-page border border-line rounded-xl text-xs font-semibold text-ink focus:outline-none focus:border-ink dark:focus:border-brand"
               />
             </form>
@@ -296,6 +304,7 @@ export default function UsersDirectoryBento() {
                     <td data-label="" className="px-2 py-3">
                       <p className="font-extrabold text-ink">{u.fullName}</p>
                       <p className="text-[10px] text-ink-muted font-mono">{u.username}</p>
+                      {u.documentNumber && <p className="text-[10px] text-ink-muted font-mono">{u.documentType} {u.documentNumber}</p>}
                     </td>
                     <td data-label="Correo" className="px-2 py-3 text-ink-soft font-semibold">{u.email}</td>
                     <td data-label="Rol" className="px-2 py-3"><Pill className={ROLE_STYLES[u.role] || ROLE_STYLES.SELLER}>{ROLE_LABELS[u.role] || u.role}</Pill></td>
@@ -427,6 +436,18 @@ export default function UsersDirectoryBento() {
         )}
         <Pager page={deletionsPage} totalPages={deletions.totalPages} totalElements={deletions.totalElements} onChange={setDeletionsPage} />
       </div>
+
+      {creating && (
+        <NewStoreUserModal
+          initialStoreId={storeIdFilter}
+          onClose={() => setCreating(false)}
+          onSaved={(u) => {
+            setInfoMsg(`${u.fullName} fue creado.`);
+            reloadDirectory();
+            reloadOwnership();
+          }}
+        />
+      )}
 
       {deleting && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">

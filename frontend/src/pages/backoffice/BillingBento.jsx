@@ -29,6 +29,7 @@ import useLoad from '../../hooks/useLoad';
 import asList from '../../utils/asList';
 import { Stepper } from '../../components/ui';
 import FiscalSummary from '../../components/invoicing/FiscalSummary';
+import DocumentQuotaPanel from '../../components/backoffice/DocumentQuotaPanel';
 import { ENVIRONMENT_LABELS, toStepperSteps } from '../../components/invoicing/setupSteps';
 
 const STATUSES = ['IN_SETUP', 'ACTIVE', 'SUSPENDED', 'NOT_REQUESTED'];
@@ -347,6 +348,8 @@ export default function BillingBento() {
                     <p className="text-[11px] text-ink-muted">No pudimos consultar el avance del asistente de este local.</p>
                   )}
                 </div>
+
+                <DocumentQuotaPanel key={detail.storeId} storeId={detail.storeId} />
 
                 {/* Etapa del proceso */}
                 <div className="p-4 bg-gray-50/60 dark:bg-white/5 rounded-2xl border border-line space-y-3">

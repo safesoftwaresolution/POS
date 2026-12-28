@@ -14,5 +14,6 @@ public record MovementDto(
         @Schema(example = "180000.00") BigDecimal amount,
         @Schema(description = "Código del catálogo PAYMENT_METHODS", example = "CASH") String paymentMethod,
         @Schema(description = "Día real del movimiento", example = "2026-11-20") LocalDate movementDate,
-        @Schema(description = "Quién lo registró") String username
+        @Schema(description = "Quién lo registró") String username,
+        @Schema(description = "Salida de efectivo de la caja que lo originó; si viene, se edita desde la caja, no aquí") Long cashMovementId
 ) {}

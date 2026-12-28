@@ -15,7 +15,7 @@ export default function PaymentsCard({ days, loading, entries, total }) {
         <div className="w-10 h-10 rounded-full bg-brand/10 flex items-center justify-center text-brand shrink-0"><CreditCard className="w-5 h-5" /></div>
         <div className="min-w-0">
           <h3 className="text-sm font-extrabold text-ink">Métodos de pago</h3>
-          <p className="text-[11px] text-ink-soft font-medium">Cobros de los últimos {days} días</p>
+          <p className="text-[11px] text-ink-soft font-medium">Cobros de {days === 1 ? 'hoy' : `los últimos ${days} días`}</p>
         </div>
       </div>
 

@@ -3,7 +3,9 @@ package com.sciencebot.pos.subscriptions.internal.services;
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.stores.PlanDto;
 import com.sciencebot.pos.stores.StoreDto;
+import com.sciencebot.pos.stores.PlanStoreResolver;
 import com.sciencebot.pos.stores.StoreFacade;
+import org.springframework.security.access.AccessDeniedException;
 import com.sciencebot.pos.notifications.CreateNotificationCommand;
 import com.sciencebot.pos.notifications.NotificationFacade;
 import com.sciencebot.pos.payments.CheckoutDto;
@@ -77,6 +79,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     private final StoreFacade storeFacade;
     private final NotificationFacade notificationFacade;
     private final PaymentFacade paymentFacade;
+    private final PlanStoreResolver planStores;
 
     SubscriptionServiceImpl(StoreSubscriptionRepository subscriptions,
                             SubscriptionEventRepository events,
@@ -86,7 +89,8 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
                             PlanRequestMapper planRequestMapper,
                             StoreFacade storeFacade,
                             NotificationFacade notificationFacade,
-                            PaymentFacade paymentFacade) {
+                            PaymentFacade paymentFacade,
+                            PlanStoreResolver planStores) {
         this.subscriptions = subscriptions;
         this.events = events;
         this.planRequests = planRequests;
@@ -96,6 +100,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         this.storeFacade = storeFacade;
         this.notificationFacade = notificationFacade;
         this.paymentFacade = paymentFacade;
+        this.planStores = planStores;
     }
 
     @Override
@@ -103,7 +108,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         if (storeId == null) {
             return Optional.empty();
         }
-        return subscriptions.findById(storeId).map(this::toDto);
+        return subscriptions.findById(planStores.planStoreId(storeId)).map(this::toDto);
     }
 
     @Override
@@ -121,7 +126,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         if (storeId == null) {
             return false;
         }
-        Optional<StoreSubscription> subscription = subscriptions.findById(storeId);
+        Optional<StoreSubscription> subscription = subscriptions.findById(planStores.planStoreId(storeId));
         if (subscription.isEmpty()) {
             log.warn("El local {} no tiene suscripción: no se restringe.", storeId);
             return false;
@@ -163,7 +168,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         if (command == null || command.planCode() == null || command.planCode().isBlank() || command.billingCycle() == null) {
             throw new IllegalArgumentException("El plan y el período de pago son obligatorios.");
         }
-        Long storeId = requireStoreInContext();
+        Long storeId = requireOwnPlanStore();
         lockSubscription(storeId);
 
         PlanDto plan = storeFacade.listPlans().stream()
@@ -197,7 +202,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     @Override
     @Transactional
     public void cancelRequest(Long requestId) {
-        Long storeId = requireStoreInContext();
+        Long storeId = requireOwnPlanStore();
         lockSubscription(storeId);
         PlanRequest request = planRequests.findByIdAndStoreId(requestId, storeId)
                 .orElseThrow(() -> new EntityNotFoundException("Solicitud no encontrada con ID: " + requestId));
@@ -215,7 +220,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     @Override
     @Transactional
     public CheckoutDto startPlanRequestCheckout(Long requestId) {
-        Long storeId = requireStoreInContext();
+        Long storeId = requireOwnPlanStore();
         PlanRequest request = planRequests.findByIdAndStoreId(requestId, storeId)
                 .orElseThrow(() -> new EntityNotFoundException("Solicitud no encontrada con ID: " + requestId));
         requirePending(request);
@@ -287,7 +292,11 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         Long storeId = event.storeId();
         Optional<StoreSubscription> subscription = subscriptions.findByIdForUpdate(storeId);
         Optional<PlanRequest> request = subscription.isEmpty() ? Optional.empty() : planRequests.findById(event.purposeId());
-        String problem = paymentProblem(subscription, request, event);
+        // A branch runs on the main store's plan and changePlan refuses it by throwing: the store may have become one
+        // while the payment was in process.
+        String problem = planStores.inheritsPlan(storeId)
+                ? "el local ahora es una sucursal y usa el plan de su local principal"
+                : paymentProblem(subscription, request, event);
         if (problem != null) {
             log.error("Pago {} (transacción {}) aprobado en Wompi pero no aplicado al local {}: {}. "
                             + "Requiere reembolso o ajuste manual.",
@@ -416,6 +425,9 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         if (storeId == null) {
             throw new EntityNotFoundException("Local no encontrado.");
         }
+        if (planStores.inheritsPlan(storeId)) {
+            throw new IllegalArgumentException("Es una sucursal: su plan es el del local principal. Cámbialo allí.");
+        }
         Optional<StoreSubscription> existing = subscriptions.findByIdForUpdate(storeId);
         LocalDateTime now = policy.now();
 
@@ -470,6 +482,15 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     private StoreSubscription lockSubscription(Long storeId) {
         return subscriptions.findByIdForUpdate(storeId)
                 .orElseThrow(() -> new EntityNotFoundException("El local no tiene una suscripción."));
+    }
+
+    /** Plans are asked for and cancelled only by the store that owns one: a branch inherits the main store's. */
+    private Long requireOwnPlanStore() {
+        Long storeId = requireStoreInContext();
+        if (planStores.inheritsPlan(storeId)) {
+            throw new AccessDeniedException("El plan de una sucursal se maneja desde el local principal.");
+        }
+        return storeId;
     }
 
     private static Long requireStoreInContext() {

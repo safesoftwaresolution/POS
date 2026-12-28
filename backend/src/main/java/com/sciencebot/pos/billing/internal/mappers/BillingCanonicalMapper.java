@@ -47,7 +47,7 @@ public class BillingCanonicalMapper {
 
         CustomerBillingData customerData = resolveCustomer(sale.customerId());
         List<InvoiceItemData> items = toInvoiceItems(sale.items());
-        String paymentMethodCode = resolveDianPaymentMethod(sale.paymentMethod());
+        String paymentMethodCode = resolveDianPaymentMethod(sale.mainPaymentMethod());
 
         // Una venta a fiado se factura a crédito (2) con su fecha de vencimiento; el resto, de contado (1).
         boolean onCredit = sale.paymentMethod() != null
@@ -68,7 +68,8 @@ public class BillingCanonicalMapper {
                 items,
                 sale.totalAmount(),
                 "Factura emitida desde Sistema POS",
-                dueDate
+                dueDate,
+                splitPaymentCodes(sale)
         );
     }
 
@@ -147,6 +148,19 @@ public class BillingCanonicalMapper {
                 "CO",
                 "11001"
         );
+    }
+
+    /** Every DIAN means of payment of a split sale, the largest part first and each code once; empty when it has one. */
+    private List<String> splitPaymentCodes(SaleDto sale) {
+        if (sale.payments() == null || sale.payments().size() < 2) {
+            return List.of();
+        }
+        List<String> codes = sale.payments().stream()
+                .sorted(java.util.Comparator.comparing(com.sciencebot.pos.sales.SalePaymentDto::amount).reversed())
+                .map(part -> resolveDianPaymentMethod(part.paymentMethod()))
+                .distinct()
+                .toList();
+        return codes.size() < 2 ? List.of() : codes;
     }
 
     private String resolveDianPaymentMethod(String paymentMethod) {

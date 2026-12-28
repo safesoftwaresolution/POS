@@ -15,5 +15,11 @@ public record UpdateSettingsCommand(
         @Schema(description = "Correo electrónico del negocio", example = "info@tienda.com")
         String email,
         @Schema(description = "URL del logo del negocio", example = "https://storage.example.com/logo.png")
-        String logoUrl
-) {}
+        String logoUrl,
+        @Schema(description = "Texto al pie del tiquete (máx. 600 caracteres, varias líneas); vacío vuelve al agradecimiento por defecto")
+        String ticketFooter
+) {
+    public UpdateSettingsCommand(String businessName, String address, String phone, String taxId, String email, String logoUrl) {
+        this(businessName, address, phone, taxId, email, logoUrl, null);
+    }
+}

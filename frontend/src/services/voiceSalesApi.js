@@ -102,3 +102,8 @@ export async function agentTurnApi({ text, ticket, history }) {
     body: JSON.stringify({ text, ticket, history }),
   });
 }
+
+/** Si la plataforma activó el asistente para el local actual (`{ enabled }`). */
+export async function getVoiceAvailabilityApi() {
+  return await fetchApi('/voice-sales/availability');
+}

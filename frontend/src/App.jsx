@@ -1,11 +1,13 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import useAutoRefresh from './hooks/useAutoRefresh';
 import useLoad from './hooks/useLoad';
 import { AuthProvider } from './context/AuthContext';
 import useAuth from './hooks/useAuth';
+import usePermissions from './hooks/usePermissions';
 import useUnreadNotifications from './hooks/useUnreadNotifications';
 import useStoreTemplate from './hooks/useStoreTemplate';
+import { homePathFor, isPathHiddenForRole } from './utils/roleHome';
 import { ThemeProvider } from './context/ThemeContext';
 import { ModalProvider } from './context/ModalContext';
 import { StoreTemplateProvider } from './context/StoreTemplateContext';
@@ -18,6 +20,7 @@ import Header from './components/layout/Header';
 import SubscriptionBanner from './components/layout/SubscriptionBanner';
 import BackofficeSidebar from './components/backoffice/Sidebar';
 import BackofficeHeader from './components/backoffice/Header';
+import PageErrorBoundary from './components/PageErrorBoundary';
 
 import LoginBento from './pages/LoginBento';
 import RegisterBento from './pages/RegisterBento';
@@ -32,6 +35,7 @@ const POSBento = lazy(() => import('./pages/POSBento'));
 const InventoryBento = lazy(() => import('./pages/InventoryBento'));
 const ProductsBento = lazy(() => import('./pages/ProductsBento'));
 const ServicesBento = lazy(() => import('./pages/ServicesBento'));
+const CombosBento = lazy(() => import('./pages/CombosBento'));
 const AppointmentsBento = lazy(() => import('./pages/AppointmentsBento'));
 const CustomersBento = lazy(() => import('./pages/CustomersBento'));
 const CreditBento = lazy(() => import('./pages/CreditBento'));
@@ -46,6 +50,7 @@ const LegalPage = lazy(() => import('./pages/public/LegalPage'));
 const SupportPage = lazy(() => import('./pages/public/SupportPage'));
 const BrochurePage = lazy(() => import('./pages/public/BrochurePage'));
 const BusinessBento = lazy(() => import('./pages/BusinessBento'));
+const MyInventoryBento = lazy(() => import('./pages/MyInventoryBento'));
 const StoresBento = lazy(() => import('./pages/backoffice/StoresBento'));
 const BillingBento = lazy(() => import('./pages/backoffice/BillingBento'));
 const CategoriesBento = lazy(() => import('./pages/backoffice/CategoriesBento'));
@@ -57,6 +62,7 @@ const SupportTicketsBento = lazy(() => import('./pages/backoffice/SupportTickets
 const StaffBento = lazy(() => import('./pages/backoffice/StaffBento'));
 const OnboardingBento = lazy(() => import('./pages/backoffice/OnboardingBento'));
 const StoreAuditBento = lazy(() => import('./pages/backoffice/StoreAuditBento'));
+const ActivityBento = lazy(() => import('./pages/backoffice/ActivityBento'));
 const UsersDirectoryBento = lazy(() => import('./pages/backoffice/UsersDirectoryBento'));
 const StatsBento = lazy(() => import('./pages/backoffice/StatsBento'));
 const BusinessesBento = lazy(() => import('./pages/backoffice/BusinessesBento'));
@@ -74,7 +80,13 @@ function PageFallback() {
  */
 function RequireRole({ roles, children }) {
   const { user } = useAuth();
-  return roles.includes(user?.role) ? children : <Navigate to="/" replace />;
+  return roles.includes(user?.role) ? children : <Navigate to={homePathFor(user?.role)} replace />;
+}
+
+/** Oculta una ruta a los roles a los que `roleHome` se la quita (hoy: el vendedor no abre el dashboard ni la facturación). */
+function HideForRole({ path, children }) {
+  const { user } = useAuth();
+  return isPathHiddenForRole(user?.role, path) ? <Navigate to={homePathFor(user?.role)} replace /> : children;
 }
 
 /**
@@ -85,6 +97,20 @@ function RequireFeature({ feature, children }) {
   const { features, loading } = useStoreTemplate();
   if (loading) return null;
   return features[feature] ? children : <Navigate to="/" replace />;
+}
+
+/** El local puede apagar el punto de venta en Configuración; mientras carga no redirige. */
+function RequirePos({ children }) {
+  const { showPos, loading } = useStoreTemplate();
+  if (loading) return null;
+  return showPos ? children : <Navigate to="/" replace />;
+}
+
+/** Una sucursal usa el plan del local principal: no tiene pantalla de planes. */
+function RequireOwnPlan({ children }) {
+  const { inheritsPlan, loading } = useStoreTemplate();
+  if (loading) return null;
+  return inheritsPlan ? <Navigate to="/" replace /> : children;
 }
 
 /**
@@ -169,7 +195,11 @@ function ProtectedLayout() {
 
 function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sidebarCollapsed, toggleSidebarCollapse }) {
   // Una sola consulta periódica compartida por la barra lateral y la cabecera.
-  const [unreadCount, setUnreadCount] = useUnreadNotifications();
+  // El vendedor no ve notificaciones: ni las consulta cada 45 s.
+  const { canSeeNotifications } = usePermissions();
+  const [unreadCount, setUnreadCount] = useUnreadNotifications(canSeeNotifications);
+  // El POS ocupa exactamente la ventana en desktop: la cabecera y el banner toman su alto y la página el resto.
+  const fitsViewport = useLocation().pathname === '/pos';
   return (
     <StoreTemplateProvider>
     <div className="min-h-screen bg-page text-ink flex transition-colors duration-300">
@@ -185,7 +215,7 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
       {/* Main Workspace Area with Dynamic Padding (lg:pl-20 or lg:pl-64) */}
       <div className={`pl-0 transition-all duration-300 flex-1 flex flex-col min-w-0 ${
         sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
-      }`}>
+      } ${fitsViewport ? 'lg:h-screen' : ''}`}>
         <Header
           unreadCount={unreadCount}
           setUnreadCount={setUnreadCount}
@@ -194,33 +224,37 @@ function ProtectedLayoutContent({ mobileSidebarOpen, setMobileSidebarOpen, sideb
 
         <SubscriptionBanner />
 
-        <main className="p-4 sm:p-6 lg:p-8 flex-1">
+        <main className={`p-4 sm:p-6 lg:p-8 flex-1 ${fitsViewport ? 'lg:relative lg:min-h-0' : ''}`}>
+          <PageErrorBoundary>
           <Suspense fallback={<PageFallback />}>
           <Routes>
-            <Route path="/" element={<DashboardBento />} />
-            <Route path="/pos" element={<POSBento />} />
-            <Route path="/inventory" element={<InventoryBento />} />
+            <Route path="/" element={<HideForRole path="/"><DashboardBento /></HideForRole>} />
+            <Route path="/pos" element={<RequirePos><POSBento /></RequirePos>} />
+            <Route path="/inventory" element={<HideForRole path="/inventory"><InventoryBento /></HideForRole>} />
             <Route path="/suppliers" element={<Navigate to="/inventory?tab=suppliers" replace />} />
-            <Route path="/products" element={<ProductsBento />} />
-            {/* Todos los roles de tienda ven el catálogo (GET /services); crear y editar lo limita la propia pantalla. */}
-            <Route path="/services" element={<ServicesBento />} />
+            <Route path="/products" element={<HideForRole path="/products"><ProductsBento /></HideForRole>} />
+            {/* El catálogo (GET /services) lo ven los roles de encargado; el vendedor cobra servicios desde el POS. */}
+            <Route path="/services" element={<HideForRole path="/services"><ServicesBento /></HideForRole>} />
+            <Route path="/combos" element={<RequireRole roles={['ADMINISTRATOR']}><CombosBento /></RequireRole>} />
             <Route path="/appointments" element={<RequireFeature feature="appointments"><AppointmentsBento /></RequireFeature>} />
             <Route path="/customers" element={<CustomersBento />} />
             <Route path="/credit" element={<CreditBento />} />
-            <Route path="/invoicing" element={<InvoicingBento />} />
+            <Route path="/invoicing" element={<HideForRole path="/invoicing"><InvoicingBento /></HideForRole>} />
             <Route path="/sales" element={<SalesBento />} />
-            <Route path="/cash" element={<RequireRole roles={['ADMINISTRATOR']}><CashBento /></RequireRole>} />
+            <Route path="/cash" element={<RequireRole roles={['ADMINISTRATOR', 'SUPERVISOR', 'SELLER']}><CashBento /></RequireRole>} />
             <Route path="/finance" element={<RequireRole roles={['ADMINISTRATOR']}><FinanceBento /></RequireRole>} />
             <Route path="/reports" element={<Navigate to="/" replace />} />
             <Route path="/returns" element={<Navigate to="/inventory?tab=returns" replace />} />
             {/* Solo el dueño de un negocio con sucursales; para el resto la pantalla explica que no aplica. */}
             <Route path="/business" element={<RequireRole roles={['ADMINISTRATOR']}><BusinessBento /></RequireRole>} />
             <Route path="/users" element={<RequireRole roles={['ADMINISTRATOR']}><UsersBento /></RequireRole>} />
-            <Route path="/plan" element={<RequireRole roles={['ADMINISTRATOR']}><PlanBento /></RequireRole>} />
+            <Route path="/my-inventory" element={<RequireRole roles={['ADMINISTRATOR']}><MyInventoryBento /></RequireRole>} />
+            <Route path="/plan" element={<RequireRole roles={['ADMINISTRATOR']}><RequireOwnPlan><PlanBento /></RequireOwnPlan></RequireRole>} />
             <Route path="/settings" element={<RequireRole roles={['ADMINISTRATOR', 'SUPERVISOR']}><SettingsBento /></RequireRole>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
     </div>
@@ -268,6 +302,7 @@ function BackofficeProtectedLayout() {
         />
 
         <main className="p-4 sm:p-6 lg:p-8 flex-1">
+          <PageErrorBoundary>
           <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<StoresBento />} />
@@ -283,12 +318,14 @@ function BackofficeProtectedLayout() {
             <Route path="/onboarding" element={<OnboardingBento />} />
             <Route path="/plan-requests" element={<PlanRequestsBento />} />
             <Route path="/audit" element={<StoreAuditBento />} />
+            <Route path="/activity" element={<ActivityBento />} />
             <Route path="/users" element={<UsersDirectoryBento />} />
             <Route path="/stats" element={<StatsBento />} />
             <Route path="/businesses" element={<BusinessesBento />} />
             <Route path="*" element={<Navigate to="/backoffice" replace />} />
           </Routes>
           </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
     </div>
@@ -301,6 +338,7 @@ export default function App() {
       <ThemeProvider>
         <ModalProvider>
           <AuthProvider>
+            <PageErrorBoundary>
             <Suspense fallback={<PageFallback />}>
             <Routes>
               <Route path="/login" element={<LoginBento />} />
@@ -316,6 +354,7 @@ export default function App() {
               <Route path="/*" element={<ProtectedLayout />} />
             </Routes>
             </Suspense>
+            </PageErrorBoundary>
           </AuthProvider>
         </ModalProvider>
       </ThemeProvider>

@@ -19,6 +19,7 @@ import com.sciencebot.pos.billing.internal.adapters.mock.MockOnboardingProvider;
 import com.sciencebot.pos.billing.internal.adapters.dto.CompanyProfileData;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianEnablementStatus;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianResolutionData;
+import com.sciencebot.pos.billing.internal.adapters.dto.ProviderCompanyMatch;
 import com.sciencebot.pos.billing.internal.entities.BillingCompanyProfile;
 import com.sciencebot.pos.billing.internal.entities.BillingCompanyRegistration;
 import com.sciencebot.pos.billing.internal.entities.StoreBillingConfig;
@@ -79,6 +80,7 @@ class BillingSetupServiceImplTest {
     private NumberingRangeService rangeService;
     private StoreFacade storeFacade;
     private PlatformTransactionManager transactionManager;
+    private TypedQuery<Long> companyCount;
     private BillingSetupServiceImpl service;
 
     @BeforeEach
@@ -140,7 +142,8 @@ class BillingSetupServiceImplTest {
         EntityManager entityManager = mock(EntityManager.class);
         when(entityManager.find(eq(StoreBillingConfig.class), any(), eq(LockModeType.PESSIMISTIC_WRITE)))
                 .thenAnswer(inv -> configs.get(inv.<Long>getArgument(1)));
-        @SuppressWarnings("unchecked") TypedQuery<Long> companyCount = mock(TypedQuery.class);
+        @SuppressWarnings("unchecked") TypedQuery<Long> query = mock(TypedQuery.class);
+        companyCount = query;
         when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(companyCount);
         when(companyCount.setParameter(anyString(), any())).thenReturn(companyCount);
         when(companyCount.getSingleResult()).thenReturn(0L);
@@ -347,6 +350,30 @@ class BillingSetupServiceImplTest {
     }
 
     @Test
+    void aCompanyTheDianHasNotAuthorizedYetIsAskedForItsTestSetWithoutAnError() {
+        storeWithCompany(BillingActivationStatus.IN_SETUP);
+        dianSays("UNAUTHORIZED");
+
+        BillingSetupStepDto dian = step(service.getSetup(STORE), Key.DIAN_ENABLEMENT);
+
+        assertEquals(State.CURRENT, dian.state());
+        assertTrue(dian.message().contains("TestSetId"), dian.message());
+    }
+
+    @Test
+    void anEnablementInProcessIsShownAsUnderReview() {
+        storeWithCompany(BillingActivationStatus.IN_SETUP);
+        dianSays("IN_PROCESS");
+        when(provider.hasUsableInvoiceRange(STORE, PROD)).thenReturn(true);
+
+        BillingSetupStepDto dian = step(service.getSetup(STORE), Key.DIAN_ENABLEMENT);
+
+        assertEquals(State.CURRENT, dian.state());
+        assertTrue(dian.message().contains("revisando"), dian.message());
+        verify(configService, never()).transition(any(), any(), any(), any());
+    }
+
+    @Test
     void aDianAnswerOtherThanPendingIsAnError() {
         storeWithCompany(BillingActivationStatus.IN_SETUP);
         dianSays("REJECTED");
@@ -460,6 +487,99 @@ class BillingSetupServiceImplTest {
         BillingSetupStepDto afterReload = step(service.getSetup(STORE), Key.FISCAL_DATA);
         assertEquals(State.ERROR, afterReload.state());
         assertTrue(afterReload.message().contains("soporte"));
+    }
+
+    private void providerHasCompany(String companyId, boolean linkable) {
+        when(onboarding.findCompany(PROD, "900123456"))
+                .thenReturn(Optional.of(new ProviderCompanyMatch(companyId, linkable)));
+    }
+
+    @Test
+    void aCompanyAlreadyCreatedAtTheProviderIsLinkedAndUpdatedInsteadOfCreatedAgain() {
+        providerHasCompany("co-panel", true);
+
+        BillingSetupDto dto = service.saveFiscalProfile(STORE, request(), ADMIN);
+
+        assertEquals(State.DONE, step(dto, Key.FISCAL_DATA).state());
+        assertEquals("co-panel", configs.get(STORE).companyIdFor(PROD));
+        verify(onboarding).updateCompany(eq(PROD), eq("co-panel"), any());
+        verify(onboarding, never()).createCompany(any(), any());
+    }
+
+    @Test
+    void aCompanyThatCanAlreadyInvoiceIsNeverLinkedJustByTypingItsNit() {
+        providerHasCompany("co-authorized", false);
+
+        BillingSetupStepDto fiscal = step(service.saveFiscalProfile(STORE, request(), ADMIN), Key.FISCAL_DATA);
+
+        assertEquals(State.ERROR, fiscal.state());
+        assertTrue(fiscal.message().contains("soporte"), fiscal.message());
+        assertNull(configs.get(STORE).companyIdFor(PROD));
+        verify(onboarding, never()).createCompany(any(), any());
+        verify(onboarding, never()).updateCompany(any(), any(), any());
+    }
+
+    @Test
+    void aCompanyOfAnotherStoreIsNotLinkedAndTheNitCanStillBeCorrected() {
+        providerHasCompany("co-other-store", true);
+        when(companyCount.getSingleResult()).thenReturn(1L);
+
+        assertEquals(State.ERROR,
+                step(service.saveFiscalProfile(STORE, request(), ADMIN), Key.FISCAL_DATA).state());
+        assertNull(configs.get(STORE).companyIdFor(PROD));
+        verify(onboarding, never()).updateCompany(any(), any(), any());
+
+        when(companyCount.getSingleResult()).thenReturn(0L);
+        when(onboarding.findCompany(PROD, "900123456")).thenReturn(Optional.empty());
+        when(onboarding.createCompany(eq(PROD), any())).thenReturn("co-new");
+        assertEquals(State.DONE,
+                step(service.saveFiscalProfile(STORE, request(), ADMIN), Key.FISCAL_DATA).state());
+    }
+
+    @Test
+    void losingTheRaceForAFoundCompanyLeavesTheRegistrationCorrectable() {
+        providerHasCompany("co-raced", true);
+        when(companyCount.getSingleResult())
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uk_company_registration_receipt"));
+
+        BillingSetupStepDto fiscal = step(service.saveFiscalProfile(STORE, request(), ADMIN), Key.FISCAL_DATA);
+        assertEquals(State.ERROR, fiscal.state());
+        assertFalse(fiscal.message().contains("uk_company"), fiscal.message());
+
+        when(onboarding.findCompany(PROD, "900123456")).thenReturn(Optional.empty());
+        when(onboarding.createCompany(eq(PROD), any())).thenReturn("co-new");
+        doReturn(0L).when(companyCount).getSingleResult();
+        assertEquals(State.DONE,
+                step(service.saveFiscalProfile(STORE, request(), ADMIN), Key.FISCAL_DATA).state());
+    }
+
+    @Test
+    void anUncertainCreationIsResolvedWhenTheCompanyIsFoundAtTheProvider() {
+        when(onboarding.createCompany(eq(PROD), any()))
+                .thenThrow(new AlegraApiException(0, "Provider timed out after accepting the request", null));
+        service.saveFiscalProfile(STORE, request(), ADMIN);
+        providerHasCompany("co-timeout", true);
+
+        BillingSetupDto recovered = service.saveFiscalProfile(STORE, request(), ADMIN);
+
+        assertEquals(State.DONE, step(recovered, Key.FISCAL_DATA).state());
+        assertEquals("co-timeout", configs.get(STORE).companyIdFor(PROD));
+        verify(onboarding, times(1)).createCompany(eq(PROD), any());
+    }
+
+    @Test
+    void aFailedLookupCreatesNothingAndCanBeRetried() {
+        when(onboarding.findCompany(PROD, "900123456"))
+                .thenThrow(new AlegraApiException(0, "Provider timed out", null))
+                .thenReturn(Optional.empty());
+        when(onboarding.createCompany(eq(PROD), any())).thenReturn("co-77");
+
+        assertEquals(State.ERROR,
+                step(service.saveFiscalProfile(STORE, request(), ADMIN), Key.FISCAL_DATA).state());
+        verify(onboarding, never()).createCompany(any(), any());
+
+        assertEquals(State.DONE,
+                step(service.saveFiscalProfile(STORE, request(), ADMIN), Key.FISCAL_DATA).state());
     }
 
     @Test
@@ -594,6 +714,19 @@ class BillingSetupServiceImplTest {
 
         assertEquals(State.ERROR, dian.state());
         assertTrue(dian.message().contains("set de pruebas inválido"), dian.message());
+    }
+
+    @Test
+    void aTestSetAlreadyWaitingForTheDianIsShownAsUnderReview() {
+        storeWithCompany(BillingActivationStatus.IN_SETUP);
+        dianSays(null);
+        doThrow(new com.sciencebot.pos.billing.exception.DianTestSetPendingException(null))
+                .when(onboarding).startDianEnablement(any(), any(), any());
+
+        BillingSetupStepDto dian = step(service.startDianEnablement(STORE, TEST_SET, ADMIN), Key.DIAN_ENABLEMENT);
+
+        assertEquals(State.CURRENT, dian.state());
+        assertTrue(dian.message().contains("revisando"), dian.message());
     }
 
     // --- POST /billing/setup/numbering/import ---

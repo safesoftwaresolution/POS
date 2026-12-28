@@ -4,8 +4,10 @@ import com.sciencebot.pos.billing.dto.BillingEnvironment;
 import com.sciencebot.pos.billing.internal.adapters.dto.CompanyProfileData;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianEnablementStatus;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianResolutionData;
+import com.sciencebot.pos.billing.internal.adapters.dto.ProviderCompanyMatch;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Alta de un local ante el proveedor de facturación electrónica: crear y actualizar su empresa, iniciar la
@@ -14,6 +16,9 @@ import java.util.List;
  * implementación la elige {@code billing.provider} ({@code alegra} o {@code mock}).
  */
 public interface BillingOnboardingProvider {
+
+    /** Busca por NIT (sin dígito de verificación) una empresa ya creada con el token de la plataforma. */
+    Optional<ProviderCompanyMatch> findCompany(BillingEnvironment environment, String nit);
 
     /** Crea la empresa del local en el proveedor y devuelve su identificador (company.id). */
     String createCompany(BillingEnvironment environment, CompanyProfileData profile);

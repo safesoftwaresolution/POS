@@ -20,6 +20,7 @@ import com.sciencebot.pos.billing.internal.adapters.ElectronicInvoicingProvider;
 import com.sciencebot.pos.billing.internal.adapters.dto.CompanyProfileData;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianEnablementStatus;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianResolutionData;
+import com.sciencebot.pos.billing.internal.adapters.dto.ProviderCompanyMatch;
 import com.sciencebot.pos.billing.internal.entities.BillingCompanyProfile;
 import com.sciencebot.pos.billing.internal.entities.StoreBillingConfig;
 import com.sciencebot.pos.billing.internal.mappers.BillingSetupMapper;
@@ -60,6 +61,8 @@ public class BillingSetupServiceImpl implements BillingSetupService {
     static final String SYSTEM_ACTOR = "system";
     static final String PLATFORM_NOT_READY =
             "La facturación electrónica aún no está disponible en la plataforma. Guardamos tus datos y te avisaremos.";
+    private static final String COMPANY_NEEDS_SUPPORT = "Ya existe una empresa con este NIT en el proveedor de "
+            + "facturación y no podemos asociarla automáticamente. Contacta al soporte para vincularla a tu local.";
     private static final BillingEnvironment PRODUCTION = BillingEnvironment.PRODUCTION;
 
     /** Rangos de notas: no llevan resolución de la DIAN (spec «Alta de una empresa en Alegra», paso 6). */
@@ -205,10 +208,27 @@ public class BillingSetupServiceImpl implements BillingSetupService {
     }
 
     private void registerCompany(Long storeId, CompanyProfileData data, String actor) {
-        BillingCompanyRegistrationTransactions.Reservation reservation = registrations.reserve(
-                storeId, PRODUCTION, activeBillingProvider.configuredName(), data.identification());
+        String providerName = activeBillingProvider.configuredName();
+        // Looked up before reserving: a failed lookup created nothing, so it must stay retryable.
+        ProviderCompanyMatch existing = registrations.hasReceipt(storeId, PRODUCTION, providerName) ? null
+                : onboardingProvider.findCompany(PRODUCTION, data.identification()).orElse(null);
+        if (existing != null && !existing.linkable()) {
+            throw new BillingNotEnabledException(COMPANY_NEEDS_SUPPORT);
+        }
+        BillingCompanyRegistrationTransactions.Reservation reservation = existing != null
+                ? registrations.reserveExisting(storeId, PRODUCTION, providerName, data.identification())
+                : registrations.reserve(storeId, PRODUCTION, providerName, data.identification());
         String companyId = reservation.providerCompanyId();
-        if (!reservation.hasReceipt()) {
+        if (!reservation.hasReceipt() && existing != null) {
+            companyId = existing.companyId();
+            try {
+                registrations.recordReceipt(reservation, companyId);
+            } catch (RuntimeException ex) {
+                // Refused locally (or another store linked it first): nothing was created at the provider.
+                registrations.recordFailure(reservation, true);
+                throw ex;
+            }
+        } else if (!reservation.hasReceipt()) {
             try {
                 companyId = onboardingProvider.createCompany(PRODUCTION, data);
             } catch (RuntimeException ex) {
@@ -223,7 +243,7 @@ public class BillingSetupServiceImpl implements BillingSetupService {
         // Receipt commits separately BEFORE attachment. A failed local write never triggers another external CREATE.
         configService.updateProviderCompanyId(storeId, PRODUCTION, companyId, actor);
         registrations.markAttached(reservation);
-        if (reservation.hasReceipt()) {
+        if (reservation.hasReceipt() || existing != null) {
             onboardingProvider.updateCompany(PRODUCTION, companyId, data);
         }
     }

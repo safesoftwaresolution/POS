@@ -110,6 +110,14 @@ export function productPromotionForm(promotion) {
   };
 }
 
+/** Last day (yyyy-MM-dd, still included) of a promotion, or null while the first day or the duration is not usable. */
+export function lastDayOf(startsOn, durationDays) {
+  const [y, m, d] = String(startsOn || '').split('-').map(Number);
+  const days = Number(durationDays);
+  if (!y || !m || !d || !Number.isInteger(days) || days < 1 || days > MAX_DURATION_DAYS) return null;
+  return todayIso(new Date(y, m - 1, d + days - 1));
+}
+
 const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** First thing to fix before saving, or null. `promotions` are the store's saved ones. */

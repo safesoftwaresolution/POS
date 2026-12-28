@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pencil, Tag, Trash2 } from 'lucide-react';
-import { Button, Card, EmptyState, Input, Select } from '../ui';
+import { Button, Card, EmptyState, Input, MoneyInput, Select } from '../ui';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import useLoad from '../../hooks/useLoad';
 import useModal from '../../hooks/useModal';
@@ -12,7 +12,7 @@ import asList from '../../utils/asList';
 import { formatLongDate, money } from '../../utils/format';
 import {
   MAX_DURATION_DAYS, MAX_REQUIRED_QUANTITY, MAX_NAME_LENGTH, emptyProductPromotion, productPromotionCommand, productPromotionForm,
-  productPromotionProblem, promotionStatus,
+  lastDayOf, productPromotionProblem, promotionStatus,
 } from '../../utils/productPromotions';
 
 const STATUS = {
@@ -26,7 +26,7 @@ const STATUS = {
  * presentación (o la unidad suelta), precio, desde qué día y cuántos días dura. En el punto de venta, un producto con
  * promoción vigente deja elegir entre el precio normal y la promoción, y la venta guarda cuál se usó.
  */
-export default function ProductPromotionsPanel() {
+export default function ProductPromotionsPanel({ switchedOff = false }) {
   const { confirm, notify } = useModal();
   const { data: promotions, loading, error, reload } = useLoad(() => asList(getProductPromotionsApi()), [], {
     initial: [],
@@ -52,6 +52,14 @@ export default function ProductPromotionsPanel() {
   const productOptions = found.some((p) => String(p.id) === form.productId) || !form.productId
     ? found
     : [{ id: Number(form.productId), name: promotions.find((p) => String(p.productId) === form.productId)?.productName ?? `Producto ${form.productId}` }, ...found];
+
+  // Normal price of what the promotion applies to, to warn when the "promotion" is not cheaper.
+  const target = form.presentationId
+    ? presentations.find((p) => String(p.id) === form.presentationId)
+    : productOptions.find((p) => String(p.id) === form.productId);
+  const normalTotal = Number(target?.salePrice || 0) * Number(form.requiredQuantity || 1);
+  const notCheaper = normalTotal > 0 && Number(form.promoPrice) >= normalTotal;
+  const lastDay = lastDayOf(form.startsOn, form.durationDays);
 
   const change = (patch) => {
     setSaveError('');
@@ -107,6 +115,12 @@ export default function ProductPromotionsPanel() {
         </p>
       </div>
 
+      {switchedOff && (
+        <p role="status" className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+          Las promociones están apagadas: el punto de venta no las muestra. Enciende el interruptor de arriba.
+        </p>
+      )}
+
       <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
         <Input
           label={editing ? 'Editar promoción' : 'Nombre de la promoción'}
@@ -123,25 +137,36 @@ export default function ProductPromotionsPanel() {
         </Select>
         <Select label="Se aplica a" value={form.presentationId} disabled={!form.productId}
           onChange={(e) => change({ presentationId: e.target.value })}>
-          <option value="">Unidad suelta del producto</option>
+          <option value="">
+            Unidad suelta del producto{target && !form.presentationId && target.salePrice != null ? ` (${money(target.salePrice)})` : ''}
+          </option>
           {presentations.filter((p) => p.active).map((p) => (
             <option key={p.id} value={p.id}>{p.name} ({money(p.salePrice)})</option>
           ))}
         </Select>
         <Input label="Unidades iguales requeridas" type="number" min="1" max={MAX_REQUIRED_QUANTITY} step="1"
           value={form.requiredQuantity} onChange={(e) => change({ requiredQuantity: e.target.value })} />
-        <Input label={Number(form.requiredQuantity) > 1 ? `Precio de las ${form.requiredQuantity} unidades` : 'Precio promocional (fijo)'} type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="0"
-          value={form.promoPrice} onChange={(e) => change({ promoPrice: e.target.value })} />
-        <div className="grid grid-cols-2 gap-3">
+        <MoneyInput decimals label={Number(form.requiredQuantity) > 1 ? `Precio de las ${form.requiredQuantity} unidades` : 'Precio promocional (fijo)'} placeholder="0"
+          value={form.promoPrice} onChange={(promoPrice) => change({ promoPrice })} />
+        <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:grid-cols-3">
           <Input label="Desde" type="date" value={form.startsOn} onChange={(e) => change({ startsOn: e.target.value })} />
           <Input label="Días que dura" type="number" min="1" max={MAX_DURATION_DAYS} step="1" value={form.durationDays}
             onChange={(e) => change({ durationDays: e.target.value })} />
+          <div className="col-span-2 sm:col-span-1">
+            <Input label="Hasta" readOnly tabIndex={-1}
+              value={lastDay ? `${formatLongDate(`${lastDay}T00:00:00`)}, 11:59 p. m.` : '—'} />
+          </div>
         </div>
         <div className="flex gap-2 sm:col-span-2">
           <Button type="submit" loading={saving} disabled={Boolean(problem)}>{editing ? 'Guardar' : 'Crear'}</Button>
           {(editing || touched) && <Button variant="ghost" onClick={cancel}>Cancelar</Button>}
         </div>
       </form>
+      {notCheaper && (
+        <p role="status" className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+          El precio promocional no es menor que el normal ({money(normalTotal)}). Revisa la opción «Se aplica a».
+        </p>
+      )}
       {(saveError || (touched && problem)) && (
         <p className="text-[11px] font-semibold text-red-500">{saveError || problem}</p>
       )}

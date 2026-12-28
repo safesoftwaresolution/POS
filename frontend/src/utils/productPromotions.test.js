@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   chooseOffer, daysLeft, linePrice, offersFor, productPromotionCommand, productPromotionForm, productPromotionProblem,
-  emptyProductPromotion, promotionStatus, syncLinePromotions,
+  emptyProductPromotion, lastDayOf, promotionStatus, syncLinePromotions,
 } from './productPromotions';
 import { toSaleLine, toSaleLines } from './cartItem';
 import { ticketTotal } from './cartPricing';
@@ -90,6 +90,13 @@ describe('management form', () => {
   it('keeps cents and the presentation when editing', () => {
     const form = productPromotionForm({ id: 3, name: 'P', productId: 7, presentationId: 12, promoPrice: 9000.5, startsOn: '2026-12-20', durationDays: 5 });
     expect(form).toMatchObject({ id: 3, productId: '7', presentationId: '12', promoPrice: '9000.5', durationDays: '5' });
+  });
+
+  it('computes the last day from the first day and the duration', () => {
+    expect(lastDayOf('2026-12-28', '3')).toBe('2026-12-30');
+    expect(lastDayOf('2026-12-31', 2)).toBe('2027-01-01');
+    expect(lastDayOf('', '3')).toBeNull();
+    expect(lastDayOf('2026-12-28', '0')).toBeNull();
   });
 
   it('tells where the promotion is in time', () => {

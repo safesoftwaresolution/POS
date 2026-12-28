@@ -118,6 +118,13 @@ export function lastDayOf(startsOn, durationDays) {
   return todayIso(new Date(y, m - 1, d + days - 1));
 }
 
+/** Days a promotion lasts from its first to its last day, both included; null outside the allowed duration. */
+export function durationUntil(startsOn, endsOn) {
+  const [from, to] = [startsOn, endsOn].map((iso) => Date.parse(`${iso}T00:00:00Z`));
+  const days = Math.round((to - from) / 86400000) + 1;
+  return days >= 1 && days <= MAX_DURATION_DAYS ? days : null;
+}
+
 const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** First thing to fix before saving, or null. `promotions` are the store's saved ones. */

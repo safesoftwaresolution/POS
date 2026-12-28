@@ -12,7 +12,7 @@ import asList from '../../utils/asList';
 import { formatLongDate, money } from '../../utils/format';
 import {
   MAX_DURATION_DAYS, MAX_REQUIRED_QUANTITY, MAX_NAME_LENGTH, emptyProductPromotion, productPromotionCommand, productPromotionForm,
-  lastDayOf, productPromotionProblem, promotionStatus,
+  durationUntil, lastDayOf, productPromotionProblem, promotionStatus,
 } from '../../utils/productPromotions';
 
 const STATUS = {
@@ -35,6 +35,8 @@ export default function ProductPromotionsPanel({ switchedOff = false }) {
   const [form, setForm] = useState(emptyProductPromotion);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  // A last day that gives no valid duration stays on screen as typed, until another date or duration replaces it.
+  const [endDraft, setEndDraft] = useState(null);
   const [search, setSearch] = useState('');
   const query = useDebouncedValue(search.trim(), 300);
 
@@ -63,10 +65,18 @@ export default function ProductPromotionsPanel({ switchedOff = false }) {
 
   const change = (patch) => {
     setSaveError('');
+    setEndDraft(null);
     setForm((current) => ({ ...current, ...patch }));
   };
 
+  const changeLastDay = (endsOn) => {
+    const days = durationUntil(form.startsOn, endsOn);
+    change({ durationDays: days ? String(days) : '' });
+    if (!days) setEndDraft(endsOn);
+  };
+
   const cancel = () => {
+    setEndDraft(null);
     setSaveError('');
     setSearch('');
     setForm(emptyProductPromotion());
@@ -153,8 +163,8 @@ export default function ProductPromotionsPanel({ switchedOff = false }) {
           <Input label="Días que dura" type="number" min="1" max={MAX_DURATION_DAYS} step="1" value={form.durationDays}
             onChange={(e) => change({ durationDays: e.target.value })} />
           <div className="col-span-2 sm:col-span-1">
-            <Input label="Hasta" readOnly tabIndex={-1}
-              value={lastDay ? `${formatLongDate(`${lastDay}T00:00:00`)}, 11:59 p. m.` : '—'} />
+            <Input label="Hasta" type="date" min={form.startsOn} value={endDraft ?? lastDay ?? ''}
+              onChange={(e) => changeLastDay(e.target.value)} />
           </div>
         </div>
         <div className="flex gap-2 sm:col-span-2">
@@ -196,7 +206,7 @@ export default function ProductPromotionsPanel({ switchedOff = false }) {
                 </div>
                 <div className="flex gap-1 shrink-0">
                   <Button variant="ghost" size="sm" icon={Pencil} aria-label={`Editar ${promotion.name}`}
-                    onClick={() => { setSaveError(''); setSearch(''); setForm(productPromotionForm(promotion)); }}>
+                    onClick={() => { setSaveError(''); setEndDraft(null); setSearch(''); setForm(productPromotionForm(promotion)); }}>
                     Editar
                   </Button>
                   <Button variant="ghost" size="sm" icon={Trash2} aria-label={`Eliminar ${promotion.name}`} onClick={() => remove(promotion)}>

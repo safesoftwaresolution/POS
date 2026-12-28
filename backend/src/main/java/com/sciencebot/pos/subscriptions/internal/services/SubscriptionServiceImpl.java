@@ -237,10 +237,10 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     public PlanPaymentSyncDto syncPlanPayment(String transactionId) {
         Long storeId = requireStoreInContext();
         PaymentSyncDto payment = paymentFacade.syncTransaction(storeId, transactionId);
-        PlanRequestStatus requestStatus = PaymentPurposes.PLAN_REQUEST.equals(payment.purpose())
-                ? planRequests.findByIdAndStoreId(payment.purposeId(), storeId).map(PlanRequest::getStatus).orElse(null)
+        PlanRequest request = PaymentPurposes.PLAN_REQUEST.equals(payment.purpose())
+                ? planRequests.findByIdAndStoreId(payment.purposeId(), storeId).orElse(null)
                 : null;
-        return planRequestMapper.toPaymentSync(payment, requestStatus);
+        return planRequestMapper.toPaymentSync(payment, request);
     }
 
     // --- Back office ---

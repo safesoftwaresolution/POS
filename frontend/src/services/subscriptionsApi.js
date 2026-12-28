@@ -22,7 +22,7 @@ export async function startPlanCheckoutApi(requestId) {
   return await fetchApi(`/subscriptions/me/requests/${requestId}/checkout`, { method: 'POST' });
 }
 
-/** Asks the backend to check a Wompi transaction: resolves `{ reference, status, statusMessage, planRequestStatus }`. */
+/** Asks the backend to check a Wompi transaction: resolves `{ reference, status, statusMessage, planRequestStatus, paymentApplied }`. */
 export async function syncPlanPaymentApi(transactionId) {
   return await fetchApi('/subscriptions/me/payments/sync', {
     method: 'POST',

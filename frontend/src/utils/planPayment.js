@@ -9,6 +9,13 @@ export const SYNC_MAX_ATTEMPTS = 20;
 export function planPaymentMessage(result) {
   switch (result?.status) {
     case 'APPROVED':
+      // The provider charged, but only `paymentApplied` tells that this payment activated the plan.
+      if (result.paymentApplied !== true) {
+        return {
+          tone: 'error',
+          text: `Recibimos tu pago, pero no pudimos aplicarlo a tu plan. Escríbenos a soporte con la referencia ${result.reference}.`,
+        };
+      }
       return { tone: 'success', text: 'Pago aprobado. Tu plan quedó activo.' };
     case 'DECLINED':
     case 'VOIDED':

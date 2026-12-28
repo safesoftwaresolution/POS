@@ -9,6 +9,6 @@ public class PaymentAttemptMapper {
 
     public PaymentSyncDto toSyncDto(PaymentAttempt attempt) {
         return new PaymentSyncDto(attempt.getReference(), attempt.getStatus(), attempt.getStatusMessage(),
-                attempt.getPurpose(), attempt.getPurposeId());
+                attempt.getPurpose(), attempt.getPurposeId(), attempt.getProviderTransactionId());
     }
 }

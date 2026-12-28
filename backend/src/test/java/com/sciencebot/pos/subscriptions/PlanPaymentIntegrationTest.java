@@ -300,7 +300,8 @@ class PlanPaymentIntegrationTest {
         sync(store, syncBody("TX-S1")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.reference").value(reference))
                 .andExpect(jsonPath("$.status").value("APPROVED"))
-                .andExpect(jsonPath("$.planRequestStatus").value("APPROVED"));
+                .andExpect(jsonPath("$.planRequestStatus").value("APPROVED"))
+                .andExpect(jsonPath("$.paymentApplied").value(true));
 
         assertEquals("wompi", text("SELECT reviewed_by FROM plan_requests WHERE id = ?", requestId));
         assertEquals("TX-S1", text("SELECT payment_reference FROM plan_requests WHERE id = ?", requestId));
@@ -314,7 +315,43 @@ class PlanPaymentIntegrationTest {
 
         sync(store, syncBody("TX-S2")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING"))
-                .andExpect(jsonPath("$.planRequestStatus").value("PENDING"));
+                .andExpect(jsonPath("$.planRequestStatus").value("PENDING"))
+                .andExpect(jsonPath("$.paymentApplied").value(false));
+    }
+
+    /** Two checkouts of one request, both paid: the plan is active, but the second payment bought nothing. */
+    @Test
+    void sync_aSecondPaymentOfAnAlreadyPaidRequest_isReportedAsNotApplied() throws Exception {
+        String first = startCheckout();
+        String second = startCheckout();
+        wompiAnswers("TX-D1", first, "APPROVED", PRICE_IN_CENTS);
+        wompiAnswers("TX-D2", second, "APPROVED", PRICE_IN_CENTS);
+        sync(store, syncBody("TX-D1")).andExpect(jsonPath("$.paymentApplied").value(true));
+
+        sync(store, syncBody("TX-D2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.planRequestStatus").value("APPROVED"))
+                .andExpect(jsonPath("$.paymentApplied").value(false));
+
+        assertUnapplied(second, "TX-D2");
+        sync(store, syncBody("TX-D1")).andExpect(jsonPath("$.paymentApplied").value(true));
+    }
+
+    @Test
+    void sync_anApprovedPaymentOfACanceledRequest_isReportedAsNotApplied() throws Exception {
+        String reference = startCheckout();
+        TenantContext.setStoreId(store.id());
+        try {
+            subscriptionFacade.cancelRequest(requestId);
+        } finally {
+            TenantContext.clear();
+        }
+        wompiAnswers("TX-C1", reference, "APPROVED", PRICE_IN_CENTS);
+
+        sync(store, syncBody("TX-C1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.planRequestStatus").value("CANCELED"))
+                .andExpect(jsonPath("$.paymentApplied").value(false));
     }
 
     @Test

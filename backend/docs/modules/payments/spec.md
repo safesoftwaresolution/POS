@@ -37,7 +37,7 @@ Es lo único que otro módulo puede usar. Errores: `IllegalStateException` = 409
 |---|---|
 | `boolean isOnlinePaymentEnabled()` | `payments.wompi.enabled`. |
 | `CheckoutDto createCheckout(CreateCheckoutCommand)` | `CreateCheckoutCommand(purpose, purposeId, storeId, amount, createdBy)` → `CheckoutDto(reference, checkoutUrl, amountInCents, currency)` (RN-PAY-002). 409 deshabilitado o pago en proceso; 400 comando incompleto, propósito desconocido, monto no positivo o con fracciones de centavo. |
-| `PaymentSyncDto syncTransaction(Long storeId, String transactionId)` | Consulta Wompi y aplica el resultado (RN-PAY-005). `PaymentSyncDto(reference, status, statusMessage, purpose, purposeId)`; `status` es `PaymentStatus`. |
+| `PaymentSyncDto syncTransaction(Long storeId, String transactionId)` | Consulta Wompi y aplica el resultado (RN-PAY-005). `PaymentSyncDto(reference, status, statusMessage, purpose, purposeId, providerTransactionId)`; `status` es `PaymentStatus`. |
 
 Evento público: `PaymentApprovedEvent(reference, purpose, purposeId, storeId, amountInCents, providerTransactionId)`. Propósito conocido hoy: `PaymentPurposes.PLAN_REQUEST` (`purposeId` = id de la solicitud). Quien lo escucha debe usar un `@EventListener` síncrono: corre dentro de la transacción que aprueba el intento (RN-PAY-004).
 

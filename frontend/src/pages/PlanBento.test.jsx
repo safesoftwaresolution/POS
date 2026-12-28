@@ -238,7 +238,7 @@ it('keeps the page working when the subscription lookup fails and shows the new 
 });
 
 const payable = { ...trial, pendingRequest: pending, onlinePaymentAvailable: true };
-const pendingResult = { reference: 'PLAN-5-x', status: 'PENDING', statusMessage: null, planRequestStatus: 'PENDING' };
+const pendingResult = { reference: 'PLAN-5-x', status: 'PENDING', statusMessage: null, planRequestStatus: 'PENDING', paymentApplied: false };
 const PROCESS_MESSAGE = 'Tu pago está en proceso. Te avisaremos cuando Wompi lo confirme.';
 
 it('hides "Pagar en línea" when online payment is not available or the flag is absent', async () => {
@@ -284,12 +284,19 @@ it('does not call the sync endpoint when the page opens without id', async () =>
 });
 
 it('on return with ?id= and APPROVED: shows the message, reloads and removes id from the URL', async () => {
-  syncPlanPaymentApi.mockResolvedValue({ ...pendingResult, status: 'APPROVED', planRequestStatus: 'APPROVED' });
+  syncPlanPaymentApi.mockResolvedValue({ ...pendingResult, status: 'APPROVED', planRequestStatus: 'APPROVED', paymentApplied: true });
   renderPage('/plan?id=1234-5-6');
   expect(await screen.findByText('Pago aprobado. Tu plan quedó activo.')).toBeTruthy();
   expect(syncPlanPaymentApi).toHaveBeenCalledWith('1234-5-6');
   await waitFor(() => expect(screen.getByTestId('search').textContent).toBe(''));
   await waitFor(() => expect(getMySubscriptionApi).toHaveBeenCalledTimes(2));
+});
+
+it('on return with an APPROVED payment that was not applied: asks to contact support instead of announcing the plan', async () => {
+  syncPlanPaymentApi.mockResolvedValue({ ...pendingResult, status: 'APPROVED', planRequestStatus: 'CANCELED' });
+  renderPage('/plan?id=1234-5-6');
+  expect(await screen.findByText(/^Recibimos tu pago, pero no pudimos aplicarlo a tu plan\..*PLAN-5-x\.$/)).toBeTruthy();
+  expect(screen.queryByText('Pago aprobado. Tu plan quedó activo.')).toBeNull();
 });
 
 it('shows the statusMessage of a DECLINED payment and the reference of a MISMATCH', async () => {
@@ -315,7 +322,7 @@ it('repeats every 3 s while PENDING and stops when it turns APPROVED', async () 
     syncPlanPaymentApi
       .mockResolvedValueOnce(pendingResult)
       .mockResolvedValueOnce(pendingResult)
-      .mockResolvedValue({ ...pendingResult, status: 'APPROVED', planRequestStatus: 'APPROVED' });
+      .mockResolvedValue({ ...pendingResult, status: 'APPROVED', planRequestStatus: 'APPROVED', paymentApplied: true });
     renderPage('/plan?id=a1');
     await waitFor(() => expect(syncPlanPaymentApi).toHaveBeenCalledTimes(1));
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });

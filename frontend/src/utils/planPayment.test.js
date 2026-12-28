@@ -11,8 +11,17 @@ it('omits the reason when a failed payment has no statusMessage', () => {
   }
 });
 
+it('never announces an active plan for an approved payment that was not applied', () => {
+  for (const planRequestStatus of ['APPROVED', 'CANCELED', 'REJECTED', null]) {
+    expect(planPaymentMessage({ status: 'APPROVED', planRequestStatus, paymentApplied: false, reference: 'PLAN-5-abc' })).toEqual({
+      tone: 'error',
+      text: 'Recibimos tu pago, pero no pudimos aplicarlo a tu plan. Escríbenos a soporte con la referencia PLAN-5-abc.',
+    });
+  }
+});
+
 it('uses the exact message for each status', () => {
-  expect(planPaymentMessage({ status: 'APPROVED' })).toEqual({ tone: 'success', text: 'Pago aprobado. Tu plan quedó activo.' });
+  expect(planPaymentMessage({ status: 'APPROVED', paymentApplied: true })).toEqual({ tone: 'success', text: 'Pago aprobado. Tu plan quedó activo.' });
   for (const status of ['DECLINED', 'VOIDED', 'ERROR']) {
     expect(planPaymentMessage({ status, statusMessage: 'Fondos insuficientes' })).toEqual({
       tone: 'error', text: 'El pago no se aprobó: Fondos insuficientes. Puedes intentarlo de nuevo.',

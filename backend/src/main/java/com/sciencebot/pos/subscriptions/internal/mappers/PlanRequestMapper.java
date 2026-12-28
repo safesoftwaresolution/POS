@@ -1,5 +1,6 @@
 package com.sciencebot.pos.subscriptions.internal.mappers;
 
+import com.sciencebot.pos.payments.PaymentStatus;
 import com.sciencebot.pos.payments.PaymentSyncDto;
 import com.sciencebot.pos.subscriptions.PlanPaymentSyncDto;
 import com.sciencebot.pos.subscriptions.PlanRequestDto;
@@ -44,8 +45,14 @@ public class PlanRequestMapper {
     }
 
     /** The payment as the provider reported it plus the state of the plan request it pays (null when it is gone). */
-    public PlanPaymentSyncDto toPaymentSync(PaymentSyncDto payment, PlanRequestStatus planRequestStatus) {
-        return new PlanPaymentSyncDto(payment.reference(), payment.status(), payment.statusMessage(), planRequestStatus);
+    public PlanPaymentSyncDto toPaymentSync(PaymentSyncDto payment, PlanRequest request) {
+        // The approval by payment stores the provider's transaction id as the payment reference of the request.
+        boolean applied = payment.status() == PaymentStatus.APPROVED && request != null
+                && request.getStatus() == PlanRequestStatus.APPROVED
+                && payment.providerTransactionId() != null
+                && payment.providerTransactionId().equals(request.getPaymentReference());
+        return new PlanPaymentSyncDto(payment.reference(), payment.status(), payment.statusMessage(),
+                request == null ? null : request.getStatus(), applied);
     }
 
     /** Flat page: see {@link PlanRequestPageDto}. */

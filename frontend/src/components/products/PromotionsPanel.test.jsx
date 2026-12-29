@@ -45,7 +45,7 @@ describe('PromotionsPanel', () => {
     render(<PromotionsPanel />);
     await screen.findByText('Cliente frecuente');
     fireEvent.change(screen.getByPlaceholderText('Ej: Cliente frecuente'), { target: { value: 'Vecino' } });
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '1250.25' } });
+    fireEvent.change(screen.getByLabelText('Valor a descontar'), { target: { value: '1250,25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
 
     await waitFor(() => expect(createPromotionApi).toHaveBeenCalledWith({ name: 'Vecino', amount: 1250.25 }));
@@ -55,7 +55,7 @@ describe('PromotionsPanel', () => {
     render(<PromotionsPanel />);
     await screen.findByText('Cliente frecuente');
     fireEvent.click(screen.getByRole('button', { name: 'Editar Cliente frecuente' }));
-    expect(screen.getByRole('spinbutton').value).toBe('2500.5');
+    expect(screen.getByLabelText('Valor a descontar').value).toBe('2.500,5');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(updatePromotionApi).toHaveBeenCalledWith(7, { name: 'Cliente frecuente', amount: 2500.5 }));
 

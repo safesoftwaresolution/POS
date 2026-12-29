@@ -15,12 +15,13 @@ public record ProductPromotionDto(
                 example = "12", nullable = true) Long presentationId,
         @Schema(description = "Nombre de la presentación; null si es la unidad suelta", example = "Caja x20",
                 nullable = true) String presentationName,
-        @Schema(description = "Precio fijo promocional (por unidad, o por presentación si está ligada a una)",
+        @Schema(description = "Precio fijo promocional: por unidad (o presentación), o del grupo si requiredQuantity es 2 o más",
                 example = "9000.00") BigDecimal promoPrice,
         @Schema(description = "Primer día de vigencia", example = "2026-12-20") LocalDate startsOn,
         @Schema(description = "Último día de vigencia (incluido)", example = "2026-12-31") LocalDate endsOn,
         @Schema(description = "Días que dura la promoción, contando el primero y el último", example = "12")
         int durationDays,
-        @Schema(description = "Vigente hoy: el POS solo la ofrece mientras lo está", example = "true") boolean validToday
+        @Schema(description = "Vigente hoy: el POS solo la ofrece mientras lo está", example = "true") boolean validToday,
+        @Schema(description = "Unidades iguales que forman el grupo; 1 = aplica desde una", example = "2") int requiredQuantity
 ) {
 }

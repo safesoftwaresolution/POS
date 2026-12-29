@@ -10,7 +10,7 @@ import OpenCashModal from '../components/cash/OpenCashModal';
 import { getBillingSummaryApi, getSaleInvoiceApi } from '../services/billingApi';
 import { getPosSettingsApi } from '../services/settingsApi';
 import { getPosProductPromotionsApi, getPosPromotionsApi } from '../services/promotionsApi';
-import { chooseOffer, linePrice, syncLinePromotions } from '../utils/productPromotions';
+import { chooseOffer, linePrice, promotedQuantity, splitLine, syncLinePromotions } from '../utils/productPromotions';
 import CheckoutModal, { SaleResultModal } from '../components/pos/CheckoutModal';
 import ScanToasts from '../components/pos/ScanToasts';
 import ProductCatalog from '../components/pos/ProductCatalog';
@@ -35,7 +35,7 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import useSessionState from '../hooks/useSessionState';
 import asList from '../utils/asList';
 import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
-import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLine, productKey, toSaleLine, unitsPerLine } from '../utils/cartItem';
+import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLine, productKey, toSaleLines, unitsPerLine } from '../utils/cartItem';
 import { defaultCreditDueDate, isGeneralCustomer } from '../utils/credit';
 import { repriceCart, ticketTotal } from '../utils/cartPricing';
 import { checkoutAmounts } from '../utils/checkout';
@@ -427,7 +427,7 @@ export default function POSBento() {
 
   const subtotal = ticketTotal(cart);
   const promotion = appliedPromotion(promotions, promotionId, subtotal, {
-    hasLinePromotion: cart.some((line) => line.promotion),
+    hasLinePromotion: cart.some((line) => promotedQuantity(line) > 0),
   });
   // A voucher does not add up with any discount: while it is on, the manual one is closed.
   const discountCap = isVoucher(promotion) ? 0 : maxDiscountPercent;
@@ -466,7 +466,7 @@ export default function POSBento() {
 
     const saleCommand = {
       customerId: selectedCustomer?.id || null,
-      items: cart.map(toSaleLine),
+      items: cart.flatMap(toSaleLines),
       cashReceived: paymentIsCredit ? 0 : cashDue > 0 ? cashNumber : payments ? 0 : total,
       // The server adds the promotion's own amount: only the manual part travels as discountAmount.
       ...(manualDiscount > 0 && { discountAmount: manualDiscount }),
@@ -521,7 +521,7 @@ export default function POSBento() {
       number: result?.invoiceNumber || (result?.id ? `#${result.id}` : ''),
       createdAt: result?.createdAt,
       total,
-      items: cart.map(i => ({
+      items: cart.flatMap(splitLine).map(i => ({
         name: i.name, quantity: i.quantity, unitPrice: linePrice(i),
         ...(i.promotion && { promotionName: i.promotion.name, regularUnitPrice: i.price }),
       })),

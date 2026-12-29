@@ -95,3 +95,17 @@ describe('CartPanel product promotions', () => {
     expect(screen.queryByLabelText(/Precio normal/)).toBeNull();
   });
 });
+
+describe('CartPanel promotions by required quantity', () => {
+  const pair = [{ id: 5, name: 'Par', productId: 1, presentationId: null, promoPrice: '12000.00', requiredQuantity: 2, endsOn: '2099-12-31' }];
+
+  it('offers it under the product only once the quantity is reached', () => {
+    setup({ cart: [{ ...cart[0], quantity: 1 }], productPromotions: pair, onLinePromotion: vi.fn() });
+    expect(screen.queryByLabelText(/2 por/)).toBeNull();
+  });
+
+  it('says how many units take the group price', () => {
+    setup({ cart: [{ ...cart[0], quantity: 3 }], productPromotions: pair, onLinePromotion: vi.fn() });
+    expect(screen.getByLabelText(/2 por \$12\.000 · aplica a 2 de 3/)).toBeTruthy();
+  });
+});

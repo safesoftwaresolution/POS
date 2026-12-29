@@ -1,4 +1,4 @@
-import { linePrice } from './productPromotions';
+import { linePrice, lineTotal } from './productPromotions';
 import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService } from './cartItem';
 
 // Traduccion entre el ticket del POS y el del asistente (backend/docs/modules/voicesales/spec.md). Al servidor solo
@@ -45,7 +45,7 @@ export function applyAgentTicket({ ticket, productsList = [], customersList = []
   });
   // Combo lines never went to the assistant (see `toAgentTicket`): they come back as the POS had them.
   const cart = [...fromAssistant, ...keptLines];
-  const total = cart.reduce((sum, item) => sum + linePrice(item) * item.quantity, 0);
+  const total = cart.reduce((sum, item) => sum + lineTotal(item), 0);
   const paymentMethod = ticket.paymentMethod?.code ?? currentPaymentMethod ?? 'CASH';
   const dictatedCash = paymentMethod === 'CASH' && ticket.cashReceived != null ? ticket.cashReceived : null;
   return {

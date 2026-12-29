@@ -410,47 +410,53 @@ export default function StoresBento() {
                   return (
                   <tr key={s.id} className={`border-t border-line hover:bg-gray-50/60 dark:hover:bg-white/5 ${nested ? 'bg-page' : ''}`}>
                     <td data-label="" className={`px-2 py-3 ${nested ? 'md:pl-8 md:border-l-4 md:border-l-brand/40' : ''}`}>
-                      <p className="font-extrabold text-ink">{s.name}</p>
-                      <p className="text-[10px] text-ink-muted font-mono">NIT: {s.taxId || '—'}</p>
-                      {isBranch && (
-                        <p className="mt-1 text-[10px] font-bold text-ink-soft">Sucursal de {mainStoreName}</p>
-                      )}
-                      {branchCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setOpenGroups((g) => ({ ...g, [s.id]: !open }))}
-                          aria-expanded={open}
-                          className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand/10 text-[10px] font-extrabold text-brand cursor-pointer"
-                        >
-                          {open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-                          Principal · {branchCount} {branchCount === 1 ? 'sucursal' : 'sucursales'}
-                          {pending > 0 && ` · ${pending} por aprobar`}
-                        </button>
-                      )}
+                      <div>
+                        <p className="font-extrabold text-ink">{s.name}</p>
+                        <p className="text-[10px] text-ink-muted font-mono">NIT: {s.taxId || '—'}</p>
+                        {isBranch && (
+                          <p className="mt-1 text-[10px] font-bold text-ink-soft">Sucursal de {mainStoreName}</p>
+                        )}
+                        {branchCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setOpenGroups((g) => ({ ...g, [s.id]: !open }))}
+                            aria-expanded={open}
+                            className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand/10 text-[10px] font-extrabold text-brand cursor-pointer"
+                          >
+                            {open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                            Principal · {branchCount} {branchCount === 1 ? 'sucursal' : 'sucursales'}
+                            {pending > 0 && ` · ${pending} por aprobar`}
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td data-label="Categoría" className="px-2 py-3">
-                      <select
-                        value={s.storeCategoryId || ''}
-                        onChange={(e) => handleChangeCategory(s, e.target.value)}
-                        aria-label={`Categoría de ${s.name}`}
-                        className="max-w-44 p-1.5 bg-page border border-line rounded-xl text-[11px] font-semibold text-ink-soft cursor-pointer focus:outline-none focus:border-ink dark:focus:border-brand"
-                      >
-                        <option value="">Sin categoría</option>
-                        {categories.map(c => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                      </select>
-                      <div className="mt-1 flex flex-wrap items-center gap-1">
-                        <TemplateChips entity={s} />
+                      <div>
+                        <select
+                          value={s.storeCategoryId || ''}
+                          onChange={(e) => handleChangeCategory(s, e.target.value)}
+                          aria-label={`Categoría de ${s.name}`}
+                          className="max-w-44 p-1.5 bg-page border border-line rounded-xl text-[11px] font-semibold text-ink-soft cursor-pointer focus:outline-none focus:border-ink dark:focus:border-brand"
+                        >
+                          <option value="">Sin categoría</option>
+                          {categories.map(c => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                          ))}
+                        </select>
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <TemplateChips entity={s} />
+                        </div>
                       </div>
                     </td>
                     <td data-label="Contacto" className="px-2 py-3">
-                      <p className="flex items-center gap-1.5 font-semibold text-gray-600 dark:text-gray-300">
-                        <Mail className="w-3.5 h-3.5 text-ink-muted" /> {s.email}
-                      </p>
-                      <span className={`inline-flex items-center gap-1 mt-1 text-[10px] font-extrabold ${s.emailVerified ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-muted'}`}>
-                        <MailCheck className="w-3 h-3" /> {s.emailVerified ? 'Verificado' : 'Sin verificar'}
-                      </span>
+                      <div>
+                        <p className="flex items-center gap-1.5 font-semibold text-gray-600 dark:text-gray-300">
+                          <Mail className="w-3.5 h-3.5 text-ink-muted" /> {s.email}
+                        </p>
+                        <span className={`inline-flex items-center gap-1 mt-1 text-[10px] font-extrabold ${s.emailVerified ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-muted'}`}>
+                          <MailCheck className="w-3 h-3" /> {s.emailVerified ? 'Verificado' : 'Sin verificar'}
+                        </span>
+                      </div>
                     </td>
                     <td data-label="Estado" className="px-2 py-3">
                       <select
@@ -492,7 +498,7 @@ export default function StoresBento() {
                       )}
                     </td>
                     <td data-label="Acciones" className="px-2 py-3">
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex flex-wrap items-center justify-end gap-1">
                         {!s.emailVerified && (
                           <button
                             onClick={() => handleVerifyEmail(s)}

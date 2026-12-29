@@ -30,7 +30,8 @@ public class PlanRequestMapper {
                 entity.getReviewedBy(),
                 entity.getReviewedAt(),
                 entity.getPaymentReference(),
-                entity.getRejectionReason());
+                entity.getRejectionReason(),
+                entity.getPaymentChannel());
     }
 
     public ReferenceMatchDto toReferenceMatch(PlanRequest entity, String storeName, String planName) {

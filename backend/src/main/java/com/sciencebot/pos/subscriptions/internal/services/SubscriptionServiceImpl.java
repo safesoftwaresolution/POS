@@ -17,6 +17,7 @@ import com.sciencebot.pos.payments.PaymentSyncDto;
 import com.sciencebot.pos.subscriptions.ApprovePlanRequestCommand;
 import com.sciencebot.pos.subscriptions.BillingCycle;
 import com.sciencebot.pos.subscriptions.CreatePlanRequestCommand;
+import com.sciencebot.pos.subscriptions.PlanPaymentChannel;
 import com.sciencebot.pos.subscriptions.PlanPaymentSyncDto;
 import com.sciencebot.pos.subscriptions.PlanRequestDto;
 import com.sciencebot.pos.subscriptions.RejectPlanRequestCommand;
@@ -165,6 +166,16 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     @Override
     @Transactional
     public PlanRequestDto requestPlan(CreatePlanRequestCommand command) {
+        return createRequest(command, PlanPaymentChannel.SUPPORT);
+    }
+
+    @Override
+    @Transactional
+    public CheckoutDto payPlanOnline(CreatePlanRequestCommand command) {
+        return startPlanRequestCheckout(createRequest(command, PlanPaymentChannel.ONLINE).id());
+    }
+
+    private PlanRequestDto createRequest(CreatePlanRequestCommand command, PlanPaymentChannel channel) {
         if (command == null || command.planCode() == null || command.planCode().isBlank() || command.billingCycle() == null) {
             throw new IllegalArgumentException("El plan y el período de pago son obligatorios.");
         }
@@ -190,12 +201,14 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         request.setBillingCycle(command.billingCycle());
         request.setAmount(price);
         request.setStatus(PlanRequestStatus.PENDING);
+        request.setPaymentChannel(channel);
         request.setRequestedBy(currentActor());
         request.setCreatedAt(now);
         request = planRequests.save(request);
 
         recordEvent(storeId, SubscriptionEventType.PLAN_REQUESTED,
-                "Plan " + plan.code() + " " + command.billingCycle() + ", monto " + price.toPlainString(), now);
+                "Plan " + plan.code() + " " + command.billingCycle() + ", monto " + price.toPlainString()
+                        + (channel == PlanPaymentChannel.ONLINE ? ", pago en línea" : ""), now);
         return toRequestDto(request, plan.name());
     }
 

@@ -226,6 +226,55 @@ class PlanPaymentIntegrationTest {
         return subscriptionFacade.findForStore(store.id()).orElseThrow().currentPeriodEnd();
     }
 
+    // ---------------------------------------------------------------- one-step online payment (RN-SUB-019)
+
+    private ResultActions payOnline(StoreDto as, String plan) throws Exception {
+        TenantContext.setStoreId(as.id());
+        try {
+            return mvc.perform(post("/api/v1/subscriptions/me/checkout").with(admin())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"planCode\":\"" + plan + "\",\"billingCycle\":\"MONTHLY\"}"));
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    @Test
+    void payOnline_createsTheRequestAndItsCheckoutInOneCall_andTheApprovedPaymentActivatesThePlan() throws Exception {
+        String json = payOnline(otherStore, PLAN).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.amountInCents").value(PRICE_IN_CENTS))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String reference = JsonPath.read(json, "$.reference");
+        assertEquals("ONLINE", text("SELECT payment_channel FROM plan_requests WHERE store_id = ? AND status = 'PENDING'",
+                otherStore.id()));
+
+        webhook(reference, "TX-ONE-STEP", "APPROVED", PRICE_IN_CENTS).andExpect(status().isOk());
+
+        assertEquals("APPROVED", text("SELECT status FROM plan_requests WHERE store_id = ?", otherStore.id()));
+    }
+
+    @Test
+    void payOnline_withAPendingRequest_is409AndCreatesNoPayment() throws Exception {
+        payOnline(store, PLAN).andExpect(status().isConflict());
+
+        assertEquals(1L, count("SELECT COUNT(*) FROM plan_requests WHERE store_id = ?", store.id()));
+        assertEquals(0L, count("SELECT COUNT(*) FROM payment_attempts WHERE store_id = ?", store.id()));
+    }
+
+    @Test
+    void aRequestSentToSupport_keepsItsChannel_evenIfItsCheckoutIsOpened() throws Exception {
+        startCheckout();
+
+        assertEquals("SUPPORT", text("SELECT payment_channel FROM plan_requests WHERE id = ?", requestId));
+        TenantContext.setStoreId(store.id());
+        try {
+            mvc.perform(get("/api/v1/subscriptions/me").with(admin()))
+                    .andExpect(jsonPath("$.pendingRequest.paymentChannel").value("SUPPORT"));
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
     // ---------------------------------------------------------------- checkout (S5)
 
     @Test

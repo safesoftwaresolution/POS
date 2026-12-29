@@ -6,7 +6,7 @@ Cada local (sucursal) tiene una sola suscripción propia. Un local nuevo arranca
 ## Dependencias
 - **Requiere**: `stores` (`StoreFacade.getById` para el nombre y el plan del local, `StoreFacade.listPlans` para el nombre y los precios del plan solicitado, `StoreFacade.changePlan` al aprobar), `notifications` (`NotificationFacade.createNotification` al aprobar o rechazar), `payments` (solo `PaymentFacade` y `PaymentApprovedEvent`: iniciar y confirmar el pago en línea de una solicitud, RN-SUB-016 a RN-SUB-018) y `config.tenant.TenantContext` (el local de la sesión).
 - **Requerido por**: `stores` no lo conoce: publica `StoreApprovedEvent` y este módulo lo escucha. El filtro de seguridad (`JwtAuthenticationFilter`, T3) usa `SubscriptionFacade.isReadOnly`.
-- **Datos propios**: `store_subscriptions`, `subscription_events`, `plan_requests` (V50).
+- **Datos propios**: `store_subscriptions`, `subscription_events`, `plan_requests` (V50; `payment_channel` en V87).
 
 ## Reglas de Negocio
 
@@ -42,7 +42,7 @@ Todo cambio de una suscripción escribe una fila en `subscription_events` (solo 
 `StorePurgeDao.purge` borra `plan_requests`, `subscription_events` y `store_subscriptions` del local antes de borrar el local.
 
 ### RN-SUB-008 — Solicitar un plan
-`POST /subscriptions/me/requests` con `{ "planCode", "billingCycle": "MONTHLY"|"YEARLY" }`, solo `ADMINISTRATOR`, para el local de `TenantContext` (sin local: 404, nunca un local por defecto; local sin suscripción: 404). El plan debe existir (400 "Plan inválido") y tener precio para el ciclo (400 "Este plan aún no tiene precio para ese período"); el monto se copia a la solicitud y no cambia aunque el precio cambie después. Un local tiene como máximo una solicitud `PENDING` (409). Cuerpo ausente, ciclo desconocido o campos vacíos: 400. Escribe `PLAN_REQUESTED`.
+`POST /subscriptions/me/requests` con `{ "planCode", "billingCycle": "MONTHLY"|"YEARLY" }`, solo `ADMINISTRATOR`, para el local de `TenantContext` (sin local: 404, nunca un local por defecto; local sin suscripción: 404). El plan debe existir (400 "Plan inválido") y tener precio para el ciclo (400 "Este plan aún no tiene precio para ese período"); el monto se copia a la solicitud y no cambia aunque el precio cambie después. Un local tiene como máximo una solicitud `PENDING` (409). Cuerpo ausente, ciclo desconocido o campos vacíos: 400. Escribe `PLAN_REQUESTED`. Queda con `paymentChannel = SUPPORT`: es el camino de quien no quiere pagar en línea y espera que el equipo lo contacte (para pagar en línea en un paso, RN-SUB-019).
 
 ### RN-SUB-009 — Cancelar
 `DELETE /subscriptions/me/requests/{id}` (204): la solicitud pasa a `CANCELED` con `reviewed_by` = quien cancela y `reviewed_at` = ahora. La solicitud se busca por id **y** local: una de otro local o inexistente es 404; si ya no está `PENDING`, 409. Escribe `REQUEST_CANCELED`.
@@ -75,6 +75,11 @@ La referencia del pago es texto libre y obligatoria (RN-SUB-010), y nada la vali
 ### RN-SUB-016 — Pagar la solicitud en línea (iniciar)
 `POST /subscriptions/me/requests/{id}/checkout`, solo `ADMINISTRATOR`, para el local de `TenantContext`. La solicitud se busca por id **y** local con las mismas reglas que cancelar (RN-SUB-009): sin local, de otro local o inexistente es 404; si ya no está `PENDING`, 409. Después pide `PaymentFacade.createCheckout` con propósito `PLAN_REQUEST`, `purposeId` = id de la solicitud, el local, el `amount` de la solicitud y el actor como `createdBy`, y responde 201 `{ reference, checkoutUrl, amountInCents, currency: "COP" }` (`CheckoutDto` de `payments`; el navegador va a `checkoutUrl`). Wompi deshabilitado: 409 "Los pagos en línea no están disponibles"; ya hay un pago en proceso de la solicitud: 409 "Ya hay un pago en proceso para esta solicitud" (ambos de `payments`, ver su spec). No aprueba nada ni toma el bloqueo del local. **Se permite con el local en solo lectura**: `/subscriptions/me` está en la lista permitida de `JwtAuthenticationFilter`, y un local vencido tiene que poder pagar (lo prueba `PlanPaymentReadOnlyIntegrationTest` con un JWT real).
 
+### RN-SUB-019 — Pagar un plan en línea en un solo paso
+`POST /subscriptions/me/checkout` con el mismo cuerpo y las mismas reglas que solicitar un plan (RN-SUB-008), solo `ADMINISTRATOR`. En **una transacción** crea la solicitud con `paymentChannel = ONLINE` e inicia su pago (RN-SUB-016), y responde el mismo 201 `CheckoutDto`. Si el pago no se puede iniciar (por ejemplo, Wompi deshabilitado, 409) no queda ninguna solicitud. Con otra solicitud `PENDING` responde 409 y no la reemplaza: podría haber una pestaña de Wompi abierta pagándola.
+
+`paymentChannel` (`ONLINE` o `SUPPORT`) guarda lo que el local eligió al crear la solicitud y no cambia, aunque una solicitud `SUPPORT` se pague después en línea. En "Mi plan" el local elige el período y una de dos opciones separadas: "Pagar en línea" (solo si `onlinePaymentAvailable` y el precio es mayor que cero) o "Pagar con ayuda de soporte". Una pendiente `ONLINE` se muestra como "Tienes un pago sin terminar" y una `SUPPORT` como "Solicitud enviada a soporte". El back office muestra la columna "Pago" ("En línea" / "Con soporte"): una `ONLINE` pendiente es un pago sin terminar, no una petición de contacto.
+
 ### RN-SUB-017 — Volver de Wompi (confirmar)
 `POST /subscriptions/me/payments/sync` con `{ "transactionId" }` (obligatorio: vacío o ausente, 400; el formato lo valida `payments`, 400), solo `ADMINISTRATOR`. Llama `PaymentFacade.syncTransaction(storeId, transactionId)` **sin transacción abierta** (el método del servicio es `NOT_SUPPORTED`: la consulta HTTP a Wompi no retiene una conexión) y responde 200 `PlanPaymentSyncDto` `{ reference, status, statusMessage, planRequestStatus, paymentApplied }`: `status` es el del pago según Wompi (`PENDING`, `APPROVED`, `DECLINED`, `VOIDED`, `ERROR`, `MISMATCH`) y `planRequestStatus` el estado **actual** de la solicitud, leído después de aplicar el pago (`APPROVED` si el pago la aprobó). Una transacción que no es de un pago del local: 404; Wompi deshabilitado: 409; Wompi caído o respuesta inválida: 502 "No se pudo consultar el pago en Wompi". La redirección por sí sola nunca aprueba nada. `paymentApplied` es `true` solo si ESTE pago aprobó la solicitud (su transacción es la `paymentReference` guardada): un pago aprobado de una solicitud cancelada, o ya pagada por otro pago, responde `false` y "Mi plan" pide escribir a soporte con la referencia en vez de anunciar el plan activo.
 
@@ -97,6 +102,7 @@ La referencia del pago es texto libre y obligatoria (RN-SUB-010), y nada la vali
 | `PlanRequestDto requestPlan(CreatePlanRequestCommand)` | RN-SUB-008 |
 | `void cancelRequest(Long requestId)` | RN-SUB-009 |
 | `CheckoutDto startPlanRequestCheckout(Long requestId)` | RN-SUB-016 |
+| `CheckoutDto payPlanOnline(CreatePlanRequestCommand)` | RN-SUB-019 |
 | `PlanPaymentSyncDto syncPlanPayment(String transactionId)` | RN-SUB-017 |
 | `Page<PlanRequestDto> listRequests(PlanRequestStatus status, Pageable)` | Más recientes primero (`createdAt`, `id` descendente); `status` nulo = todos |
 | `List<ReferenceMatchDto> listReferenceMatches(String reference)` | RN-SUB-015: solicitudes aprobadas con esa referencia (aviso previo a aprobar); 400 (`IllegalArgumentException`) si es nula o vacía |
@@ -112,6 +118,7 @@ DTOs, comandos y enums públicos en la raíz del módulo: `StoreSubscriptionDto`
 |---|---|---|
 | `GET /api/v1/subscriptions/me` | Cualquier usuario autenticado del local | `StoreSubscriptionDto`: `storeId`, `status`, `kind`, `planCode`, `currentPeriodStart`, `currentPeriodEnd` (nulo en cortesía), `graceEndsAt` (nulo en cortesía), `pendingRequest` (`PlanRequestDto` de la solicitud `PENDING` del local, o `null`), `onlinePaymentAvailable` (boolean, RN-SUB-018). 404 si no hay local o suscripción |
 | `POST /api/v1/subscriptions/me/requests` | `ADMINISTRATOR` | Cuerpo `{ planCode, billingCycle }` → 201 `PlanRequestDto`; 400 plan/ciclo inválido o sin precio; 404 sin local o sin suscripción; 409 ya hay una pendiente |
+| `POST /api/v1/subscriptions/me/checkout` | `ADMINISTRATOR` | RN-SUB-019: cuerpo `{ planCode, billingCycle }` → 201 `{ reference, checkoutUrl, amountInCents, currency }`; mismos errores que `POST /me/requests`, más 409 pagos deshabilitados. Permitido con el local en solo lectura |
 | `DELETE /api/v1/subscriptions/me/requests/{id}` | `ADMINISTRATOR` | 204; 404 si no es del local; 409 si no está pendiente |
 | `POST /api/v1/subscriptions/me/requests/{id}/checkout` | `ADMINISTRATOR` | RN-SUB-016: 201 `{ reference, checkoutUrl, amountInCents, currency }`; 404 si no es del local; 409 no pendiente, pagos deshabilitados o pago en proceso; no llama a Wompi. Permitido con el local en solo lectura |
 | `POST /api/v1/subscriptions/me/payments/sync` | `ADMINISTRATOR` | Cuerpo `{ transactionId }` (RN-SUB-017) → 200 `{ reference, status, statusMessage, planRequestStatus, paymentApplied }`; 400 id vacío o inválido; 404 la transacción no es de un pago del local; 409 pagos deshabilitados; 502 Wompi no responde. Permitido con el local en solo lectura |

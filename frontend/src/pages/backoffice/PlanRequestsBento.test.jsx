@@ -92,6 +92,13 @@ it('shows the reference or reason and no actions for reviewed requests', async (
   expect(screen.queryByText('Aprobar')).toBeNull();
 });
 
+it('tells an online payment apart from a request that support has to handle', async () => {
+  getPlanRequestsApi.mockResolvedValue(page([request({ paymentChannel: 'ONLINE' }), request({ id: 2, paymentChannel: 'SUPPORT' })]));
+  render(<PlanRequestsBento />);
+  expect(await screen.findByText('En línea')).toBeTruthy();
+  expect(screen.getByText('Con soporte')).toBeTruthy();
+});
+
 it('shows an empty message when there are no requests', async () => {
   getPlanRequestsApi.mockResolvedValue(page([]));
   render(<PlanRequestsBento />);

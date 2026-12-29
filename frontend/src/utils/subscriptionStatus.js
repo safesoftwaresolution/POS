@@ -60,3 +60,6 @@ export function subscriptionBanner(subscription, now = new Date()) {
 
 /** "YYYY-MM-DD" from an ISO date or date-time ('' without a value), for `<input type="date">`. */
 export const toIsoDate = (iso) => (iso ? String(iso).slice(0, 10) : '');
+
+/** How the store chose to pay a plan request; the ones without the field were sent to support. */
+export const paymentChannelLabel = (channel) => (channel === 'ONLINE' ? 'En línea' : 'Con soporte');

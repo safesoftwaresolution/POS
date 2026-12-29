@@ -9,6 +9,7 @@ import {
 } from '../../services/backoffice/subscriptionsApi';
 import { Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select } from '../../components/ui';
 import Pager from '../../components/ui/Pager';
+import PaymentIssues from '../../components/backoffice/PaymentIssues';
 import { formatDateTime, formatDateTimeFull, money } from '../../utils/format';
 import { billingCycleLabel, planRequestStatusLabel, planRequestStatusTone } from '../../utils/subscriptionStatus';
 
@@ -163,6 +164,8 @@ export default function PlanRequestsBento() {
           <span>{error}</span>
         </div>
       )}
+
+      <PaymentIssues />
 
       <Card className="space-y-4">
         {loading ? (

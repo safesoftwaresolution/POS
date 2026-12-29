@@ -285,6 +285,15 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
                 throw new IllegalArgumentException("Cada línea necesita un producto, servicio o combo y una cantidad");
             }
         }
+        // A line sold as part of a group keeps its price, so it can only move by whole groups.
+        for (SaleItem item : sale.getItems()) {
+            Integer group = item.getPromotionQuantity();
+            if (group != null && lines.stream().anyMatch(l -> LineKey.of(l).equals(LineKey.of(item))
+                    && l.quantity() % group != 0)) {
+                throw new IllegalArgumentException("La promoción " + item.getPromotionName() + " aplica por grupos de "
+                        + group + " unidades iguales");
+            }
+        }
         if (lines.stream().map(LineKey::of).distinct().count() != lines.size()) {
             throw new IllegalArgumentException("Hay líneas repetidas: súmalas en una sola");
         }

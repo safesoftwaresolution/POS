@@ -751,6 +751,13 @@ public class StoreServiceImpl implements StoreFacade {
     @Override
     @Transactional
     public StoreDto changePlan(Long storeId, String planCode) {
+        return changePlan(storeId, planCode, currentActor());
+    }
+
+    /** El mismo cambio con el actor explícito (proceso sin sesión, p. ej. el pago en línea); un actor vacío cuenta como "system". */
+    @Override
+    @Transactional
+    public StoreDto changePlan(Long storeId, String planCode, String actor) {
         if (planCode == null || planCode.isBlank()) {
             throw new IllegalArgumentException("planCode es obligatorio.");
         }
@@ -766,7 +773,8 @@ public class StoreServiceImpl implements StoreFacade {
             String previousName = planRepository.findById(previousCode).map(PlanEntity::getName).orElse(previousCode);
             store.setPlanCode(plan.getCode());
             store = storeRepository.save(store);
-            recordStatusChange(store, null, "PLAN_CHANGED", "Plan: " + previousName + " -> " + plan.getName());
+            recordStatusChange(store, null, "PLAN_CHANGED", "Plan: " + previousName + " -> " + plan.getName(),
+                    actor == null || actor.isBlank() ? "system" : actor.trim());
         }
         return toStoreDto(store);
     }
@@ -791,7 +799,16 @@ public class StoreServiceImpl implements StoreFacade {
 
     /** Deja constancia inmutable de quién cambió el estado del local y cuándo. */
     private void recordStatusChange(StoreEntity store, String previousStatus, String newStatus, String reason) {
+        recordStatusChange(store, previousStatus, newStatus, reason, currentActor());
+    }
+
+    private static String currentActor() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null ? authentication.getName() : "system";
+    }
+
+    private void recordStatusChange(StoreEntity store, String previousStatus, String newStatus, String reason,
+                                    String performedBy) {
         StoreStatusAuditEntity entry = new StoreStatusAuditEntity();
         entry.setStoreId(store.getId());
         entry.setStoreName(store.getName());
@@ -800,7 +817,7 @@ public class StoreServiceImpl implements StoreFacade {
         entry.setPreviousStatus(previousStatus);
         entry.setNewStatus(newStatus);
         entry.setReason(reason != null && reason.length() > 255 ? reason.substring(0, 255) : reason);
-        entry.setPerformedBy(authentication != null ? authentication.getName() : "system");
+        entry.setPerformedBy(performedBy);
         statusAuditRepository.save(entry);
     }
 

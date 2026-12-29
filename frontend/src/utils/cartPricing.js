@@ -2,7 +2,7 @@
 // the cashier sees what will actually be charged.
 
 import { productKey } from './cartItem';
-import { linePrice } from './productPromotions';
+import { lineTotal } from './productPromotions';
 
 function currentPrice(line, product) {
   if (line.presentationId) {
@@ -24,4 +24,4 @@ export function repriceCart(lines, products) {
 }
 
 /** Total of the ticket in pesos, free of floating point residue (the server compares it to the cent). */
-export const ticketTotal = (cart) => Math.round(cart.reduce((sum, item) => sum + linePrice(item) * item.quantity, 0) * 100) / 100;
+export const ticketTotal = (cart) => Math.round(cart.reduce((sum, item) => sum + lineTotal(item), 0) * 100) / 100;

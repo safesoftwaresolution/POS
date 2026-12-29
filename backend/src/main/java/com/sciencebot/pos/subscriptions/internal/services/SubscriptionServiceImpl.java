@@ -8,9 +8,16 @@ import com.sciencebot.pos.stores.StoreFacade;
 import org.springframework.security.access.AccessDeniedException;
 import com.sciencebot.pos.notifications.CreateNotificationCommand;
 import com.sciencebot.pos.notifications.NotificationFacade;
+import com.sciencebot.pos.payments.CheckoutDto;
+import com.sciencebot.pos.payments.CreateCheckoutCommand;
+import com.sciencebot.pos.payments.PaymentApprovedEvent;
+import com.sciencebot.pos.payments.PaymentFacade;
+import com.sciencebot.pos.payments.PaymentPurposes;
+import com.sciencebot.pos.payments.PaymentSyncDto;
 import com.sciencebot.pos.subscriptions.ApprovePlanRequestCommand;
 import com.sciencebot.pos.subscriptions.BillingCycle;
 import com.sciencebot.pos.subscriptions.CreatePlanRequestCommand;
+import com.sciencebot.pos.subscriptions.PlanPaymentSyncDto;
 import com.sciencebot.pos.subscriptions.PlanRequestDto;
 import com.sciencebot.pos.subscriptions.RejectPlanRequestCommand;
 import com.sciencebot.pos.subscriptions.SetSubscriptionPeriodCommand;
@@ -39,6 +46,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -59,6 +67,8 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     private static final int MAX_REFERENCE_MATCHES = 10;
     private static final String PLAN_PAGE = "/plan";
     private static final String REFERENCE_REQUIRED = "La referencia del pago es obligatoria";
+    /** Actor of everything a confirmed online payment does (plan request, subscription event, store audit). */
+    static final String PAYMENT_ACTOR = "wompi";
 
     private final StoreSubscriptionRepository subscriptions;
     private final SubscriptionEventRepository events;
@@ -68,6 +78,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     private final PlanRequestMapper planRequestMapper;
     private final StoreFacade storeFacade;
     private final NotificationFacade notificationFacade;
+    private final PaymentFacade paymentFacade;
     private final PlanStoreResolver planStores;
 
     SubscriptionServiceImpl(StoreSubscriptionRepository subscriptions,
@@ -78,6 +89,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
                             PlanRequestMapper planRequestMapper,
                             StoreFacade storeFacade,
                             NotificationFacade notificationFacade,
+                            PaymentFacade paymentFacade,
                             PlanStoreResolver planStores) {
         this.subscriptions = subscriptions;
         this.events = events;
@@ -87,6 +99,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         this.planRequestMapper = planRequestMapper;
         this.storeFacade = storeFacade;
         this.notificationFacade = notificationFacade;
+        this.paymentFacade = paymentFacade;
         this.planStores = planStores;
     }
 
@@ -204,6 +217,32 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
                 "Solicitud del plan " + request.getPlanCode() + " " + request.getBillingCycle() + " cancelada", now);
     }
 
+    @Override
+    @Transactional
+    public CheckoutDto startPlanRequestCheckout(Long requestId) {
+        Long storeId = requireOwnPlanStore();
+        PlanRequest request = planRequests.findByIdAndStoreId(requestId, storeId)
+                .orElseThrow(() -> new EntityNotFoundException("Solicitud no encontrada con ID: " + requestId));
+        requirePending(request);
+        return paymentFacade.createCheckout(new CreateCheckoutCommand(PaymentPurposes.PLAN_REQUEST, request.getId(),
+                storeId, request.getAmount(), currentActor()));
+    }
+
+    /**
+     * No transaction on purpose: the provider is queried over HTTP and the payment is applied in its own short
+     * transaction (which runs {@link #approveByPayment}); the request status is read after that commit.
+     */
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public PlanPaymentSyncDto syncPlanPayment(String transactionId) {
+        Long storeId = requireStoreInContext();
+        PaymentSyncDto payment = paymentFacade.syncTransaction(storeId, transactionId);
+        PlanRequest request = PaymentPurposes.PLAN_REQUEST.equals(payment.purpose())
+                ? planRequests.findByIdAndStoreId(payment.purposeId(), storeId).orElse(null)
+                : null;
+        return planRequestMapper.toPaymentSync(payment, request);
+    }
+
     // --- Back office ---
 
     @Override
@@ -236,10 +275,78 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     @Transactional
     public PlanRequestDto approveRequest(Long requestId, ApprovePlanRequestCommand command) {
         String reference = requireText(command == null ? null : command.paymentReference(), REFERENCE_REQUIRED);
-        PendingRequest locked = lockPending(requestId);
+        return approve(lockPending(requestId), reference, null);
+    }
+
+    /**
+     * Approves the plan request a confirmed online payment pays for, as the actor {@code wompi}. Joins the transaction
+     * that marks the payment attempt APPROVED (a synchronous listener). Takes the same store lock, in the same order,
+     * as the manual approval, so a payment and a manual decision on the same request run one after the other.
+     *
+     * <p>A payment that cannot be applied (the request is no longer pending, belongs to another store or has another
+     * amount) never throws: that would roll the payment back and make the provider retry forever. It leaves a
+     * {@code PAYMENT_UNAPPLIED} event and an ERROR log instead, for a manual refund or adjustment.
+     */
+    @Transactional
+    public void approveByPayment(PaymentApprovedEvent event) {
+        Long storeId = event.storeId();
+        Optional<StoreSubscription> subscription = subscriptions.findByIdForUpdate(storeId);
+        Optional<PlanRequest> request = subscription.isEmpty() ? Optional.empty() : planRequests.findById(event.purposeId());
+        // A branch runs on the main store's plan and changePlan refuses it by throwing: the store may have become one
+        // while the payment was in process.
+        String problem = planStores.inheritsPlan(storeId)
+                ? "el local ahora es una sucursal y usa el plan de su local principal"
+                : paymentProblem(subscription, request, event);
+        if (problem != null) {
+            log.error("Pago {} (transacción {}) aprobado en Wompi pero no aplicado al local {}: {}. "
+                            + "Requiere reembolso o ajuste manual.",
+                    event.reference(), event.providerTransactionId(), storeId, problem);
+            recordEvent(storeId, SubscriptionEventType.PAYMENT_UNAPPLIED,
+                    "Pago aprobado no aplicado. Referencia " + event.reference() + ", transacción "
+                            + event.providerTransactionId() + ", solicitud " + event.purposeId() + ". Motivo: " + problem,
+                    policy.now(), PAYMENT_ACTOR);
+            return;
+        }
+        approve(new PendingRequest(subscription.get(), request.get()), event.providerTransactionId(), PAYMENT_ACTOR);
+    }
+
+    /** Why a confirmed payment cannot approve its request, or null when it can. */
+    private static String paymentProblem(Optional<StoreSubscription> subscription, Optional<PlanRequest> request,
+                                         PaymentApprovedEvent event) {
+        if (subscription.isEmpty()) {
+            return "el local no tiene suscripción";
+        }
+        if (request.isEmpty()) {
+            return "la solicitud no existe";
+        }
+        PlanRequest found = request.get();
+        if (!event.storeId().equals(found.getStoreId())) {
+            return "la solicitud es de otro local";
+        }
+        if (found.getStatus() != PlanRequestStatus.PENDING) {
+            return "la solicitud ya no está pendiente (estado: " + found.getStatus() + ")";
+        }
+        try {
+            if (found.getAmount().movePointRight(2).longValueExact() != event.amountInCents()) {
+                return "el monto pagado (" + event.amountInCents() + " centavos) no coincide con el de la solicitud ("
+                        + found.getAmount().toPlainString() + ")";
+            }
+        } catch (ArithmeticException fractionOfACent) {
+            return "el monto de la solicitud no es un valor válido en centavos";
+        }
+        return null;
+    }
+
+    /**
+     * The one approval path, manual and by payment: the same period arithmetic, plan change, event and notification.
+     * {@code actor} null means the authenticated user (manual approval); otherwise it is passed explicitly everywhere
+     * (the payment has no session: the security context there holds the anonymous token of the public webhook).
+     */
+    private PlanRequestDto approve(PendingRequest locked, String reference, String actor) {
         StoreSubscription subscription = locked.subscription();
         PlanRequest request = locked.request();
         Long storeId = request.getStoreId();
+        String by = actor != null ? actor : currentActor();
         // A repeated reference is only a warning: the approval goes ahead and the event keeps the mark. Counted after
         // the store lock and before this request changes (it is still PENDING, so it never counts itself).
         long repeated = planRequests.countApprovedByReference(reference);
@@ -250,7 +357,11 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         LocalDateTime start = currentEnd != null && currentEnd.isAfter(now) ? currentEnd : now;
         LocalDateTime end = request.getBillingCycle() == BillingCycle.MONTHLY ? start.plusMonths(1) : start.plusYears(1);
 
-        storeFacade.changePlan(storeId, request.getPlanCode());
+        if (actor == null) {
+            storeFacade.changePlan(storeId, request.getPlanCode());
+        } else {
+            storeFacade.changePlan(storeId, request.getPlanCode(), actor);
+        }
 
         subscription.setKind(SubscriptionKind.PAID);
         subscription.setCurrentPeriodStart(start);
@@ -261,7 +372,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         subscriptions.save(subscription);
 
         request.setStatus(PlanRequestStatus.APPROVED);
-        request.setReviewedBy(currentActor());
+        request.setReviewedBy(by);
         request.setReviewedAt(now);
         request.setPaymentReference(reference);
         request = planRequests.save(request);
@@ -269,7 +380,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         recordEvent(storeId, SubscriptionEventType.REQUEST_APPROVED,
                 "Plan " + request.getPlanCode() + " " + request.getBillingCycle() + ", monto "
                         + request.getAmount().toPlainString() + ", vence " + end + ", referencia " + reference
-                        + (repeated > 0 ? " | referencia repetida (" + repeated + ")" : ""), now);
+                        + (repeated > 0 ? " | referencia repetida (" + repeated + ")" : ""), now, by);
 
         String planName = planNames().getOrDefault(request.getPlanCode(), request.getPlanCode());
         notificationFacade.createNotification(new CreateNotificationCommand(storeId, "PLAN_REQUEST_APPROVED",
@@ -422,11 +533,15 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     }
 
     private void recordEvent(Long storeId, SubscriptionEventType type, String detail, LocalDateTime at) {
+        recordEvent(storeId, type, detail, at, currentActor());
+    }
+
+    private void recordEvent(Long storeId, SubscriptionEventType type, String detail, LocalDateTime at, String actor) {
         SubscriptionEvent event = new SubscriptionEvent();
         event.setStoreId(storeId);
         event.setEventType(type);
         event.setDetail(abbreviate(detail, MAX_EVENT_DETAIL));
-        event.setPerformedBy(currentActor());
+        event.setPerformedBy(actor);
         event.setCreatedAt(at);
         events.save(event);
     }
@@ -443,7 +558,7 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
                 .map(request -> planRequestMapper.toDto(request, store.name(), planName(request.getPlanCode())))
                 .orElse(null);
         return subscriptionMapper.toDto(subscription, policy.effectiveStatus(subscription), store.planCode(),
-                policy.graceEndsAt(subscription), pending);
+                policy.graceEndsAt(subscription), pending, paymentFacade.isOnlinePaymentEnabled());
     }
 
     /** The catalog name of a plan, or its code when the plan is no longer listed. */

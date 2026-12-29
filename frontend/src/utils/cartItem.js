@@ -1,4 +1,4 @@
-import { linePrice } from './productPromotions';
+import { linePrice, splitLine } from './productPromotions';
 
 // Una línea del ticket es un producto, un servicio o un combo. Los ids de los tres catálogos son independientes
 // (un producto 3 y un servicio 3 pueden convivir), así que la línea se identifica por tipo + id.
@@ -40,6 +40,9 @@ export function toSaleLine(item) {
     unitPrice: linePrice(item),
   };
 }
+
+/** A cart line as request lines: one, or two when only part of it reaches a promotion's required quantity. */
+export const toSaleLines = (item) => splitLine(item).map(toSaleLine);
 
 /** Cart line for a presentation of a catalog product (price, name and factor come from the presentation). */
 export function presentationLine(product, presentation) {

@@ -1,9 +1,12 @@
 package com.sciencebot.pos.subscriptions.internal.controllers;
 
 import com.sciencebot.pos.subscriptions.CreatePlanRequestCommand;
+import com.sciencebot.pos.payments.CheckoutDto;
+import com.sciencebot.pos.subscriptions.PlanPaymentSyncDto;
 import com.sciencebot.pos.subscriptions.PlanRequestDto;
 import com.sciencebot.pos.subscriptions.StoreSubscriptionDto;
 import com.sciencebot.pos.subscriptions.SubscriptionFacade;
+import com.sciencebot.pos.subscriptions.SyncPlanPaymentCommand;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -44,6 +47,26 @@ class SubscriptionController {
                     + "El monto queda fijado en la solicitud.")
     public ResponseEntity<PlanRequestDto> requestPlan(@Valid @RequestBody CreatePlanRequestCommand command) {
         return ResponseEntity.status(HttpStatus.CREATED).body(subscriptionFacade.requestPlan(command));
+    }
+
+    @PostMapping("/me/requests/{id}/checkout")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Pagar mi solicitud de plan en línea",
+            description = "Crea el pago en Wompi y devuelve la URL a la que hay que enviar al navegador. 404 si la solicitud no es de mi local; "
+                    + "409 si ya no está pendiente, si los pagos en línea no están disponibles o si ya hay un pago en proceso. "
+                    + "Se permite con el local en solo lectura. La solicitud solo se aprueba cuando Wompi confirma el pago.")
+    public ResponseEntity<CheckoutDto> startCheckout(@PathVariable Long id) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(subscriptionFacade.startPlanRequestCheckout(id));
+    }
+
+    @PostMapping("/me/payments/sync")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Confirmar el pago al volver de Wompi",
+            description = "Consulta la transacción en Wompi y aplica el resultado; devuelve el estado del pago y el de la solicitud. "
+                    + "404 si la transacción no es de un pago de mi local, 409 si los pagos en línea no están disponibles, "
+                    + "502 si no se pudo consultar Wompi. La redirección por sí sola nunca aprueba nada.")
+    public ResponseEntity<PlanPaymentSyncDto> syncPayment(@Valid @RequestBody SyncPlanPaymentCommand command) {
+        return ResponseEntity.ok(subscriptionFacade.syncPlanPayment(command.transactionId()));
     }
 
     @DeleteMapping("/me/requests/{id}")

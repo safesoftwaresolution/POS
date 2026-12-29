@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pencil, Tag, Trash2 } from 'lucide-react';
-import { Button, Card, EmptyState, Input } from '../ui';
+import { Button, Card, EmptyState, Input, MoneyInput } from '../ui';
 import ProductPromotionsPanel from './ProductPromotionsPanel';
 import useLoad from '../../hooks/useLoad';
 import useModal from '../../hooks/useModal';
@@ -124,10 +124,10 @@ export default function PromotionsPanel() {
             value={form.name}
             onChange={(e) => change({ name: e.target.value })}
           />
-          <Input label="Valor a descontar" type="number" min="0.01" step="0.01" inputMode="decimal"
-            placeholder="0" value={form.amount} onChange={(e) => change({ amount: e.target.value })} />
-          <Input label="Compra mínima (solo bonos)" type="text" inputMode="decimal" placeholder="Vacío = promoción normal"
-            value={form.minPurchase ?? ''} onChange={(e) => change({ minPurchase: e.target.value })} />
+          <MoneyInput decimals label="Valor a descontar" placeholder="0" value={form.amount}
+            onChange={(amount) => change({ amount })} />
+          <MoneyInput decimals label="Compra mínima (solo bonos)" placeholder="Vacío = promoción normal"
+            value={form.minPurchase ?? ''} onChange={(minPurchase) => change({ minPurchase })} />
           <Input label="Bono válido desde" type="date" value={form.validFrom ?? ''}
             onChange={(e) => change({ validFrom: e.target.value })} />
           <Input label="Bono válido hasta" type="date" value={form.validUntil ?? ''}
@@ -170,7 +170,7 @@ export default function PromotionsPanel() {
         )}
       </Card>
 
-      <ProductPromotionsPanel />
+      <ProductPromotionsPanel switchedOff={!loading && !error && !enabled} />
     </div>
   );
 }

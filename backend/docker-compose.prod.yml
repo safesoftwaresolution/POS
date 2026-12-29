@@ -82,6 +82,13 @@ services:
       ALEGRA_API_TOKEN_SANDBOX: ${ALEGRA_API_TOKEN_SANDBOX:-}
       ALEGRA_URL_PRODUCTION: ${ALEGRA_URL_PRODUCTION:-https://api.alegra.com/e-provider/col/v1}
       ALEGRA_API_TOKEN_PRODUCTION: ${ALEGRA_API_TOKEN_PRODUCTION:-}
+      # Wompi (pagos en linea de planes; las llaves nunca van en este archivo, solo en el entorno de despliegue)
+      WOMPI_ENABLED: ${WOMPI_ENABLED:-false}
+      WOMPI_ENVIRONMENT: ${WOMPI_ENVIRONMENT:-sandbox}
+      WOMPI_PUBLIC_KEY: ${WOMPI_PUBLIC_KEY:-}
+      WOMPI_PRIVATE_KEY: ${WOMPI_PRIVATE_KEY:-}
+      WOMPI_EVENTS_SECRET: ${WOMPI_EVENTS_SECRET:-}
+      WOMPI_INTEGRITY_SECRET: ${WOMPI_INTEGRITY_SECRET:-}
       # --- Documentacion OpenAPI (apagada en prod salvo true) ---
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}

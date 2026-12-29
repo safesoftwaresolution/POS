@@ -17,6 +17,14 @@ export async function createPlanRequestApi({ planCode, billingCycle }) {
   });
 }
 
+/** Pays a plan online in one step (request + Wompi checkout): resolves the same as `startPlanCheckoutApi`. */
+export async function payPlanOnlineApi({ planCode, billingCycle }) {
+  return await fetchApi('/subscriptions/me/checkout', {
+    method: 'POST',
+    body: JSON.stringify({ planCode, billingCycle }),
+  });
+}
+
 /** Starts the Wompi checkout of a pending request: resolves `{ reference, checkoutUrl, amountInCents, currency }`. */
 export async function startPlanCheckoutApi(requestId) {
   return await fetchApi(`/subscriptions/me/requests/${requestId}/checkout`, { method: 'POST' });

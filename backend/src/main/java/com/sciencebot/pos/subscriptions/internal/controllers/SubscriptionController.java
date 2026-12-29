@@ -49,6 +49,16 @@ class SubscriptionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(subscriptionFacade.requestPlan(command));
     }
 
+    @PostMapping("/me/checkout")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(summary = "Pagar un plan en línea",
+            description = "Crea la solicitud y su pago en Wompi en un solo paso y devuelve la URL a la que hay que enviar al navegador. "
+                    + "Mismas reglas que solicitar un plan (400 sin precio, 409 con una solicitud pendiente); 409 si los pagos en línea "
+                    + "no están disponibles. Si el pago no se puede iniciar, no queda ninguna solicitud. Se permite con el local en solo lectura.")
+    public ResponseEntity<CheckoutDto> payOnline(@Valid @RequestBody CreatePlanRequestCommand command) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(subscriptionFacade.payPlanOnline(command));
+    }
+
     @PostMapping("/me/requests/{id}/checkout")
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     @Operation(summary = "Pagar mi solicitud de plan en línea",

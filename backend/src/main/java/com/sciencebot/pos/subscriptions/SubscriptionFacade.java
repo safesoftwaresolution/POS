@@ -37,6 +37,17 @@ public interface SubscriptionFacade {
     PlanRequestDto requestPlan(CreatePlanRequestCommand command);
 
     /**
+     * Store side: pays a plan online in one step. Creates the request (same rules as {@link #requestPlan}) with the
+     * channel {@link PlanPaymentChannel#ONLINE} and starts its checkout in the same transaction: when the checkout
+     * cannot start, no request is left behind.
+     *
+     * @throws IllegalArgumentException unknown plan, no price for the cycle or a price of zero (400)
+     * @throws IllegalStateException the store already has a pending request or online payments are disabled (409)
+     * @throws jakarta.persistence.EntityNotFoundException no store in context or no subscription (404)
+     */
+    CheckoutDto payPlanOnline(CreatePlanRequestCommand command);
+
+    /**
      * Store side: cancels a PENDING request of the store in context.
      *
      * @throws jakarta.persistence.EntityNotFoundException the request does not exist or belongs to another store

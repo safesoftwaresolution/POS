@@ -98,7 +98,7 @@ erDiagram
 | subscriptions | `subscription_events` | V50 | Historial de solo inserción (`event_type`, `detail`, `performed_by`) |
 | stores | `plan_extra_packs` | V51 | Paquetes adicionales de documentos de un plan (solo catálogo); único `(plan_code, documents)`; catálogo global, sin `store_id` |
 | payments | `payment_attempts` | V86 | Intentos de pago en línea con Wompi; `reference` y `provider_transaction_id` únicos; FK `store_id`; índices `(purpose, purpose_id)` y `(status, updated_at)` |
-| subscriptions | `plan_requests` | V50 | Solicitudes de plan del local; `amount` fijado al solicitar; índices `(status, created_at)` y `(store_id, status)` |
+| subscriptions | `plan_requests` | V50, V87 | Solicitudes de plan del local; `amount` fijado al solicitar; índices `(status, created_at)` y `(store_id, status)` |
 
 `backoffice` y `storage` no tienen tablas propias (`backoffice` opera sobre `users` y `stores`; `storage` guarda en Cloudflare R2).
 
@@ -182,7 +182,7 @@ Historial inmutable de asignaciones de usuarios a locales hechas por el SUPER_AD
 |---|---|
 | `store_subscriptions` | `store_id` BIGINT PK y FK → `stores(id)`; `kind` VARCHAR(10) (`TRIAL`, `PAID`, `COURTESY`); `current_period_start` TIMESTAMP; `current_period_end` TIMESTAMP nulo (cortesía sin fin); `last_notified_state` VARCHAR(20) y `last_notified_period_end` TIMESTAMP nulos (job de avisos); `created_at`, `updated_at` |
 | `subscription_events` | `id` BIGSERIAL PK; `store_id` FK; `event_type` VARCHAR(30) (`BACKFILLED`, `TRIAL_STARTED`, `PLAN_REQUESTED`, `REQUEST_CANCELED`, `REQUEST_APPROVED`, `REQUEST_REJECTED`, `PERIOD_SET`); `detail` VARCHAR(500); `performed_by` VARCHAR(100); `created_at`. Índice `IDX_subscription_events_store (store_id, created_at)` |
-| `plan_requests` | `id` BIGSERIAL PK; `store_id` FK; `plan_code` FK → `plans(code)`; `billing_cycle` (`MONTHLY`, `YEARLY`); `amount` DECIMAL(12,2); `status` (`PENDING`, `APPROVED`, `REJECTED`, `CANCELED`); `requested_by`, `created_at`, `reviewed_by`, `reviewed_at`, `payment_reference` VARCHAR(200), `rejection_reason` VARCHAR(500). Índices `IDX_plan_requests_status_created (status, created_at)` y `IDX_plan_requests_store_status (store_id, status)` |
+| `plan_requests` | `id` BIGSERIAL PK; `store_id` FK; `plan_code` FK → `plans(code)`; `billing_cycle` (`MONTHLY`, `YEARLY`); `amount` DECIMAL(12,2); `status` (`PENDING`, `APPROVED`, `REJECTED`, `CANCELED`); `requested_by`, `created_at`, `reviewed_by`, `reviewed_at`, `payment_reference` VARCHAR(200), `rejection_reason` VARCHAR(500); `payment_channel` VARCHAR(10) NOT NULL por defecto `SUPPORT` (`ONLINE`, `SUPPORT`; V87, sin `CHECK`). Índices `IDX_plan_requests_status_created (status, created_at)` y `IDX_plan_requests_store_status (store_id, status)` |
 
 Relleno de la migración (S9): una fila `COURTESY` sin fin y un evento `BACKFILLED` por cada local `ACTIVE`, `SUSPENDED` o `INACTIVE`; los `PENDING_VERIFICATION` y `REJECTED` no reciben nada (la prueba se abre al aprobarlos). `StorePurgeDao.purge` borra las tres tablas del local antes de borrar el local.
 

@@ -17,7 +17,6 @@ import ProductCatalog from '../components/pos/ProductCatalog';
 import VoiceAssistantBar from '../components/pos/VoiceAssistantBar';
 import AgentConfirmation from '../components/pos/AgentConfirmation';
 import CartPanel from '../components/pos/CartPanel';
-import HoldTicketModal from '../components/pos/HoldTicketModal';
 import QuickCustomerModal from '../components/pos/QuickCustomerModal';
 import CashSessionBar from '../components/pos/CashSessionBar';
 // zxing pesa ~480 kB: solo se descarga al abrir la cámara.
@@ -35,7 +34,7 @@ import useAuth from '../hooks/useAuth';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import useSessionState from '../hooks/useSessionState';
 import useHeldTickets from '../hooks/useHeldTickets';
-import { heldTicketLabel } from '../utils/heldTickets';
+import { heldTicketLabel, heldTicketsKey, nextTicketName } from '../utils/heldTickets';
 import asList from '../utils/asList';
 import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
 import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLine, productKey, toSaleLines, unitsPerLine } from '../utils/cartItem';
@@ -141,7 +140,6 @@ export default function POSBento() {
   const [heldTickets, setHeldTickets] = useHeldTickets(user);
   // Nombre del borrador que se está atendiendo: se propone de nuevo si vuelve a quedar en espera.
   const [ticketName, setTicketName] = useSessionState(`${storageKey}:name`, '');
-  const [holding, setHolding] = useState(false);
   // Sin elección explícita se usa el cliente general; tras cada venta se vuelve a ese valor.
   const [customerChoice, setSelectedCustomer] = useState(null);
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
@@ -226,7 +224,7 @@ export default function POSBento() {
   // Stock vivo: si otra venta bajó las existencias, la línea se marca y no se deja cobrar hasta ajustarla.
   const shortages = useMemo(() => stockShortages(cart, productsList), [cart, productsList]);
   const hasShortage = Object.keys(shortages).length > 0;
-  const canOpenCheckout = cart.length > 0 && !hasShortage && !showCheckoutModal && !saleCompleted && !newCustomerOpen && !holding;
+  const canOpenCheckout = cart.length > 0 && !hasShortage && !showCheckoutModal && !saleCompleted && !newCustomerOpen;
   useEffect(() => {
     if (!canOpenCheckout) return undefined;
     const onKeyDown = (e) => {
@@ -389,9 +387,10 @@ export default function POSBento() {
   };
 
   // Un borrador no es una venta: no mueve stock ni numera nada. Los precios se recalculan al retomarlo.
-  const heldTicket = (name) => ({
+  const heldTicket = () => ({
     id: Date.now(),
-    name,
+    // El que ya tenía nombre lo conserva al volver a guardarse.
+    name: ticketName || nextTicketName(heldTicketsKey(user), heldTickets),
     lines: cartLines,
     time: new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }),
     customerId: customerChoice?.id ?? null,
@@ -425,11 +424,10 @@ export default function POSBento() {
     }
   };
 
-  const holdTicket = (name) => {
-    const ticket = heldTicket(name);
+  const holdTicket = () => {
+    const ticket = heldTicket();
     setHeldTickets((held) => [...held, ticket]);
     showTicket(null);
-    setHolding(false);
     focusBarcodeInput();
   };
 
@@ -437,7 +435,7 @@ export default function POSBento() {
   const resumeTicket = (id) => {
     const ticket = heldTickets.find((t) => t.id === id);
     if (!ticket) return;
-    const current = cartLines.length > 0 ? heldTicket(ticketName) : null;
+    const current = cartLines.length > 0 ? heldTicket() : null;
     setHeldTickets((held) => [...held.filter((t) => t.id !== id), ...(current ? [current] : [])]);
     showTicket(ticket);
   };
@@ -445,7 +443,7 @@ export default function POSBento() {
   const discardTicket = async (id) => {
     const ticket = heldTickets.find((t) => t.id === id);
     if (!ticket) return;
-    const accepted = await confirm(`¿Descartar el ticket en espera "${heldTicketLabel(ticket)}"? No se puede recuperar.`, { danger: true, confirmText: 'Descartar' });
+    const accepted = await confirm(`¿Descartar la venta guardada "${heldTicketLabel(ticket)}"? No se puede recuperar.`, { danger: true, confirmText: 'Descartar' });
     if (accepted) setHeldTickets((held) => held.filter((t) => t.id !== id));
   };
 
@@ -676,7 +674,7 @@ export default function POSBento() {
           customerQuery={customerQuery}
           onCustomerQuery={setCustomerQuery}
           heldTickets={heldTickets}
-          onHold={() => setHolding(true)}
+          onHold={holdTicket}
           onResume={resumeTicket}
           onDiscard={discardTicket}
           onNewCustomer={() => setNewCustomerOpen(true)}
@@ -729,7 +727,6 @@ export default function POSBento() {
         )}
       </button>
 
-      {holding && <HoldTicketModal initialName={ticketName} onClose={() => setHolding(false)} onSave={holdTicket} />}
 
       {newCustomerOpen && (
         <QuickCustomerModal

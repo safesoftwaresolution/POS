@@ -29,4 +29,28 @@ export function writeHeldTickets(key, tickets) {
   }
 }
 
+/**
+ * Nombre automático del borrador: un consecutivo por local y cajero que empieza de nuevo cada día. Nunca baja del
+ * mayor que siga guardado, para que un borrador de ayer no quede con el mismo número que uno de hoy.
+ */
+export function nextTicketName(key, held) {
+  const sequenceKey = `${key}:seq`;
+  const day = new Date().toDateString();
+  let last = 0;
+  try {
+    const saved = JSON.parse(localStorage.getItem(sequenceKey));
+    if (saved?.day === day) last = saved.last;
+  } catch {
+    // Sin consecutivo legible se sigue desde los borradores guardados.
+  }
+  const inUse = held.map((ticket) => Number(/^Venta (\d+)$/.exec(ticket.name)?.[1] ?? 0));
+  const next = Math.max(last, ...inUse) + 1;
+  try {
+    localStorage.setItem(sequenceKey, JSON.stringify({ day, last: next }));
+  } catch {
+    // Con el almacenamiento bloqueado el número sale de los borradores en memoria.
+  }
+  return `Venta ${next}`;
+}
+
 export const heldTicketLabel = (ticket) => ticket.name || ticket.time;

@@ -140,38 +140,53 @@ describe('POS sale', () => {
 });
 
 describe('POS held tickets', () => {
-  const park = (name) => {
+  const park = () => {
     fireEvent.click(screen.getByRole('button', { name: 'Agregar Aceite' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    fireEvent.change(screen.getByLabelText(/Nombre/), { target: { value: name } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar venta' }));
   };
 
-  it('parks a named ticket that outlives the tab and brings it back', async () => {
+  it('saves in one click a numbered ticket that outlives the tab and brings it back', async () => {
     const view = await open();
-    park('Mesa 3');
+    park();
     expect(screen.queryByLabelText('Cantidad de Aceite')).toBeNull();
     view.unmount();
     sessionStorage.clear();
 
     await open();
-    fireEvent.click(screen.getByRole('button', { name: /^Mesa 3/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Venta 1/ }));
     expect(quantity('Aceite').value).toBe('1');
-    expect(screen.queryByRole('button', { name: /^Mesa 3/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Venta 1/ })).toBeNull();
+  });
+
+  it('never repeats a number, and a resumed ticket keeps its own', async () => {
+    await open();
+    park();
+    park();
+    fireEvent.click(screen.getByRole('button', { name: /^Venta 1/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(screen.getAllByRole('button', { name: /^Venta / })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /^Venta 1/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Venta 2/ })).toBeTruthy();
+
+    confirm.mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar Venta 2' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Venta 2/ })).toBeNull());
+    park();
+    expect(screen.getByRole('button', { name: /^Venta 3/ })).toBeTruthy();
   });
 
   it('keeps only the id of the customer and reads the customer again when resumed', async () => {
     const view = await open();
     await waitFor(() => expect(screen.getByRole('combobox').value).toBe('1'));
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } });
-    park('Mesa 4');
+    park();
     expect(localStorage.getItem('pos:1:caja:held')).not.toContain('111');
     view.unmount();
     vi.mocked(getCustomersApi).mockResolvedValue([GENERAL]);
     vi.mocked(getCustomerApi).mockResolvedValue(ANA);
 
     await open();
-    fireEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Venta 1/ }));
     await waitFor(() => expect(screen.getByRole('combobox').value).toBe('2'));
     expect(getCustomerApi).toHaveBeenCalledWith(2);
   });
@@ -183,8 +198,6 @@ describe('POS held tickets', () => {
     payExact();
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    fireEvent.change(screen.getByLabelText(/Nombre/), { target: { value: 'Mesa 3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar venta' }));
 
     const chargeAgain = async (calls) => {
       fireEvent.click(screen.getByRole('button', { name: /Confirmar cobro/ }));
@@ -197,7 +210,7 @@ describe('POS held tickets', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Exacto' }));
     await chargeAgain(2);
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Mesa 3/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Venta 1/ }));
     fireEvent.click(screen.getByRole('button', { name: /COBRAR/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Exacto' }));
     await chargeAgain(3);
@@ -209,15 +222,15 @@ describe('POS held tickets', () => {
 
   it('discards a ticket only after confirming', async () => {
     await open();
-    park('Mesa 3');
+    park();
     confirm.mockResolvedValueOnce(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Descartar Mesa 3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar Venta 1' }));
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('button', { name: /^Mesa 3/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Venta 1/ })).toBeTruthy();
 
     confirm.mockResolvedValueOnce(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Descartar Mesa 3' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Mesa 3/ })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar Venta 1' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Venta 1/ })).toBeNull());
   });
 });
 

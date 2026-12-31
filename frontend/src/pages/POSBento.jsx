@@ -3,7 +3,7 @@ import { ShoppingCart } from 'lucide-react';
 import { getPosCatalogApi } from '../services/productsApi';
 import { getServicesApi } from '../services/servicesApi';
 import { getPosCombosApi } from '../services/combosApi';
-import { getCustomersApi } from '../services/customersApi';
+import { getCustomerApi, getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
 import { getCashAccessApi, getCurrentCashSessionApi } from '../services/cashRegisterApi';
 import OpenCashModal from '../components/cash/OpenCashModal';
@@ -17,6 +17,7 @@ import ProductCatalog from '../components/pos/ProductCatalog';
 import VoiceAssistantBar from '../components/pos/VoiceAssistantBar';
 import AgentConfirmation from '../components/pos/AgentConfirmation';
 import CartPanel from '../components/pos/CartPanel';
+import HoldTicketModal from '../components/pos/HoldTicketModal';
 import QuickCustomerModal from '../components/pos/QuickCustomerModal';
 import CashSessionBar from '../components/pos/CashSessionBar';
 // zxing pesa ~480 kB: solo se descarga al abrir la cámara.
@@ -33,6 +34,8 @@ import useVoiceAgent from '../hooks/useVoiceAgent';
 import useAuth from '../hooks/useAuth';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import useSessionState from '../hooks/useSessionState';
+import useHeldTickets from '../hooks/useHeldTickets';
+import { heldTicketLabel } from '../utils/heldTickets';
 import asList from '../utils/asList';
 import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
 import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLine, productKey, toSaleLines, unitsPerLine } from '../utils/cartItem';
@@ -50,7 +53,7 @@ import useStockStream from '../hooks/useStockStream';
 import { getVoiceAvailabilityApi } from '../services/voiceSalesApi';
 
 export default function POSBento() {
-  const { notify } = useModal();
+  const { notify, confirm } = useModal();
   // Stock y precios se refrescan solos sin tocar el carrito ni el cliente elegido.
   // El catálogo del POS junta productos, servicios y combos vendibles; un fallo al listar servicios o combos no frena la
   // venta de productos.
@@ -135,9 +138,10 @@ export default function POSBento() {
   const handleLinePromotion = useCallback((key, offer) => {
     setCart((prev) => prev.map((line) => (cartKey(line) === key ? chooseOffer(line, offer) : line)));
   }, [setCart]);
-  const [heldTickets, setHeldTickets] = useSessionState(`${storageKey}:held`, []);
-  // El cliente de un ticket en espera solo vive en memoria: es un dato personal.
-  const heldCustomersRef = useRef(new Map());
+  const [heldTickets, setHeldTickets] = useHeldTickets(user);
+  // Nombre del borrador que se está atendiendo: se propone de nuevo si vuelve a quedar en espera.
+  const [ticketName, setTicketName] = useSessionState(`${storageKey}:name`, '');
+  const [holding, setHolding] = useState(false);
   // Sin elección explícita se usa el cliente general; tras cada venta se vuelve a ese valor.
   const [customerChoice, setSelectedCustomer] = useState(null);
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
@@ -222,7 +226,7 @@ export default function POSBento() {
   // Stock vivo: si otra venta bajó las existencias, la línea se marca y no se deja cobrar hasta ajustarla.
   const shortages = useMemo(() => stockShortages(cart, productsList), [cart, productsList]);
   const hasShortage = Object.keys(shortages).length > 0;
-  const canOpenCheckout = cart.length > 0 && !hasShortage && !showCheckoutModal && !saleCompleted && !newCustomerOpen;
+  const canOpenCheckout = cart.length > 0 && !hasShortage && !showCheckoutModal && !saleCompleted && !newCustomerOpen && !holding;
   useEffect(() => {
     if (!canOpenCheckout) return undefined;
     const onKeyDown = (e) => {
@@ -367,22 +371,51 @@ export default function POSBento() {
     setDiscountPercent('');
     setPromotionId(null);
     setSplit(null);
+    setTicketName('');
   };
 
-  const heldTicket = () => {
-    const id = Date.now();
-    if (customerChoice) heldCustomersRef.current.set(id, customerChoice);
-    return { id, lines: cartLines, time: new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) };
-  };
+  // Un borrador no es una venta: no mueve stock ni numera nada. Los precios se recalculan al retomarlo.
+  const heldTicket = (name) => ({
+    id: Date.now(),
+    name,
+    lines: cartLines,
+    time: new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }),
+    customerId: customerChoice?.id ?? null,
+    discountPercent,
+    promotionId,
+    // La clave del cobro viaja con su ticket: reintentarlo no duplica la venta ni se la pasa a otro.
+    saleKey,
+  });
 
-  const holdTicket = () => {
-    const ticket = heldTicket();
-    setHeldTickets((held) => [...held, ticket]);
-    setCart([]);
-    setDiscountPercent('');
-    setPromotionId(null);
+  const showTicket = (ticket) => {
+    setCart(ticket?.lines ?? []);
+    setTicketName(ticket?.name ?? '');
+    setDiscountPercent(ticket?.discountPercent ?? '');
+    setPromotionId(ticket?.promotionId ?? null);
+    setSaleKey(ticket?.saleKey ?? null);
     setSplit(null);
-    setSelectedCustomer(null);
+    setCashTendered('');
+    restoreCustomer(ticket?.customerId ?? null);
+  };
+
+  // El borrador guarda solo el ID. Se asigna de inmediato, para no cobrarle a otro, y los datos se completan al llegar.
+  const restoreCustomer = async (id) => {
+    setSelectedCustomer(id == null ? null : { id, fullName: 'Cliente del borrador' });
+    if (id == null) return;
+    const replace = (next) => setSelectedCustomer((current) => (current?.id === id ? next : current));
+    try {
+      replace(await getCustomerApi(id));
+    } catch (e) {
+      replace(null);
+      notify(`No se pudo recuperar el cliente del borrador: ${e.message}`);
+    }
+  };
+
+  const holdTicket = (name) => {
+    const ticket = heldTicket(name);
+    setHeldTickets((held) => [...held, ticket]);
+    showTicket(null);
+    setHolding(false);
     focusBarcodeInput();
   };
 
@@ -390,11 +423,16 @@ export default function POSBento() {
   const resumeTicket = (id) => {
     const ticket = heldTickets.find((t) => t.id === id);
     if (!ticket) return;
-    const current = cartLines.length > 0 ? heldTicket() : null;
+    const current = cartLines.length > 0 ? heldTicket(ticketName) : null;
     setHeldTickets((held) => [...held.filter((t) => t.id !== id), ...(current ? [current] : [])]);
-    setCart(ticket.lines);
-    setSelectedCustomer(heldCustomersRef.current.get(id) ?? null);
-    heldCustomersRef.current.delete(id);
+    showTicket(ticket);
+  };
+
+  const discardTicket = async (id) => {
+    const ticket = heldTickets.find((t) => t.id === id);
+    if (!ticket) return;
+    const accepted = await confirm(`¿Descartar el ticket en espera "${heldTicketLabel(ticket)}"? No se puede recuperar.`, { danger: true, confirmText: 'Descartar' });
+    if (accepted) setHeldTickets((held) => held.filter((t) => t.id !== id));
   };
 
   // Asistente de caja: cada turno devuelve el ticket completo y se pinta directo en el panel (carrito, cliente, pago y
@@ -552,6 +590,7 @@ export default function POSBento() {
     setPromotionId(null);
     setSplit(null);
     setSelectedCustomer(null);
+    setTicketName('');
     reloadProducts();
     setCustomerQuery('');
     reloadCustomers();
@@ -621,8 +660,9 @@ export default function POSBento() {
           customerQuery={customerQuery}
           onCustomerQuery={setCustomerQuery}
           heldTickets={heldTickets}
-          onHold={holdTicket}
+          onHold={() => setHolding(true)}
           onResume={resumeTicket}
+          onDiscard={discardTicket}
           onNewCustomer={() => setNewCustomerOpen(true)}
           subtotal={subtotal}
           total={total}
@@ -672,6 +712,8 @@ export default function POSBento() {
           </span>
         )}
       </button>
+
+      {holding && <HoldTicketModal initialName={ticketName} onClose={() => setHolding(false)} onSave={holdTicket} />}
 
       {newCustomerOpen && (
         <QuickCustomerModal

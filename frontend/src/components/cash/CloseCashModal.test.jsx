@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import CloseCashModal from './CloseCashModal';
+import { AuthContext } from '../../context/contexts';
 import { closeCashSessionApi } from '../../services/cashRegisterApi';
 import { printSessionClosing } from '../../utils/printCashClosing';
 
@@ -45,5 +46,24 @@ describe('CloseCashModal', () => {
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Hay una diferencia'));
     expect(printSessionClosing).not.toHaveBeenCalled();
+  });
+});
+
+describe('CloseCashModal with held tickets', () => {
+  const show = (props) => render(
+    <AuthContext.Provider value={{ user: { storeId: 1, username: 'caja' } }}>
+      <CloseCashModal session={{ id: 7, expectedCash: 0 }} onClose={vi.fn()} onClosed={vi.fn()} {...props} />
+    </AuthContext.Provider>,
+  );
+  afterEach(() => { localStorage.clear(); cleanup(); });
+
+  it('warns about tickets still on hold, only when closing your own drawer', () => {
+    localStorage.setItem('pos:1:caja:held', JSON.stringify([{ id: 1, lines: [] }]));
+    show();
+    expect(screen.getByText(/1 ticket en espera sin cobrar/)).toBeTruthy();
+    cleanup();
+
+    show({ force: true });
+    expect(screen.queryByText(/en espera sin cobrar/)).toBeNull();
   });
 });

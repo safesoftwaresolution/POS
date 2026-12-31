@@ -1,12 +1,12 @@
 import React, { memo, useCallback, useEffect, useRef } from 'react';
-import { Gift, Search, Package, Plus, ScanLine, Sparkles } from 'lucide-react';
+import { Gift, Search, Package, Pin, Plus, ScanLine, Sparkles } from 'lucide-react';
 import { isCombo, isService } from '../../utils/cartItem';
 import { isLowStock } from '../../utils/stockCheck';
 
 // A card is an item of the catalog or, with `presentation`, one of its packs ("Caja x12"): a pack has its own card and
 // price but sells from the product's stock, so only the product shows the stock, in loose units; a pack is sold out
 // when that stock does not fill one.
-const ProductCard = memo(function ProductCard({ product, presentation = null, onAdd, showImage }) {
+const ProductCard = memo(function ProductCard({ product, presentation = null, onAdd, onTogglePin, showImage }) {
   const service = isService(product);
   const combo = isCombo(product);
   const stockVal = product.quantityAvailable ?? product.stock ?? 0;
@@ -40,10 +40,13 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
     </span>
   );
 
+  // Only products can be pinned, from their own card: their packs follow them to the top.
+  const pinnable = Boolean(onTogglePin) && !presentation && !service && !combo;
+
   return (
     <div
       style={{ contentVisibility: 'auto', containIntrinsicSize: showImage ? 'auto 260px' : 'auto 140px' }}
-      className={`flex flex-col rounded-2xl bg-card border border-line hover:border-ink ${isOut ? 'opacity-60' : ''}`}
+      className={`relative flex flex-col rounded-2xl bg-card border border-line hover:border-ink ${isOut ? 'opacity-60' : ''}`}
     >
     <button
       aria-label={`Agregar ${label}`}
@@ -111,6 +114,21 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
         </div>
       </div>
     </button>
+      {pinnable && (
+        // Outside the add button: pinning never adds to the ticket, and a sold out product can still be pinned.
+        <button
+          type="button"
+          onClick={() => onTogglePin(product)}
+          aria-pressed={Boolean(product.pinned)}
+          aria-label={product.pinned ? `Quitar ${product.name} de los fijados` : `Fijar ${product.name} al principio`}
+          title={product.pinned ? 'Quitar de los fijados' : 'Fijar al principio'}
+          className={`absolute w-7 h-7 rounded-lg flex items-center justify-center shadow-sm cursor-pointer ${
+            showImage ? 'top-4 left-4' : 'top-2 right-2'
+          } ${product.pinned ? 'bg-brand text-white' : 'bg-card/90 text-ink-muted hover:text-ink border border-line'}`}
+        >
+          <Pin className={`w-3.5 h-3.5 ${product.pinned ? 'fill-current' : ''}`} />
+        </button>
+      )}
     </div>
   );
 });
@@ -122,12 +140,15 @@ const ProductCard = memo(function ProductCard({ product, presentation = null, on
 export default function ProductCatalog({
   inputRef, searchQuery, onSearchChange, onSearchKeyDown,
   categories, selectedCategory, onSelectCategory,
-  entries, loading, onAdd, onOpenScanner, showImages = true,
+  entries, loading, onAdd, onTogglePin, onOpenScanner, showImages = true,
 }) {
   // `onAdd` cambia con cada cambio del ticket; las tarjetas reciben una función estable para no redibujarse.
   const onAddRef = useRef(onAdd);
   useEffect(() => { onAddRef.current = onAdd; }, [onAdd]);
   const stableOnAdd = useCallback((product, presentation) => onAddRef.current(product, presentation), []);
+  const onTogglePinRef = useRef(onTogglePin);
+  useEffect(() => { onTogglePinRef.current = onTogglePin; }, [onTogglePin]);
+  const stableOnTogglePin = useCallback((product) => onTogglePinRef.current(product), []);
 
   return (
     <div className="flex flex-col gap-4 lg:h-full lg:overflow-hidden lg:pt-8 lg:pl-8 lg:pr-4">
@@ -192,7 +213,7 @@ export default function ProductCatalog({
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
             {entries.map(({ key, item, presentation }) => (
-              <ProductCard key={key} product={item} presentation={presentation} onAdd={stableOnAdd} showImage={showImages} />
+              <ProductCard key={key} product={item} presentation={presentation} onAdd={stableOnAdd} onTogglePin={onTogglePin ? stableOnTogglePin : undefined} showImage={showImages} />
             ))}
           </div>
         )}

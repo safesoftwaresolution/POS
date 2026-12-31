@@ -100,7 +100,6 @@ export default function CheckoutModal({
   const isCash = selectedPaymentMethod === 'CASH';
   const cashNumber = parseFloat(cashTendered) || 0;
   const due = cashDue ?? (isCash ? total : 0);
-  const needsCash = isCash || due > 0;
   const change = cashNumber - due;
   const isCredit = selectedPaymentMethod === 'CREDIT';
   const creditCustomerId = isCredit && !isGeneralCustomer(selectedCustomer) ? selectedCustomer.id : null;
@@ -110,7 +109,7 @@ export default function CheckoutModal({
     { initial: null },
   );
   const creditBlock = isCredit ? creditBlockReason(selectedCustomer, creditAccount, total) : null;
-  const blocked = isSubmitting || creditBlock !== null || !splitValid || (needsCash ? change < 0 || cashNumber <= 0 : false);
+  const blocked = isSubmitting || creditBlock !== null || !splitValid || (isCash ? change < 0 || cashNumber <= 0 : false);
 
   return (
     <>
@@ -291,7 +290,7 @@ export default function CheckoutModal({
                 onPick={(code) => onSplitChange([{ method: code, amount: '' }])} />
             )}
 
-            {needsCash ? (
+            {isCash ? (
               <div className="space-y-3">
                 <div>
                   <label htmlFor="checkout-cash" className={`${SECTION_LABEL} block mb-1.5`}>Efectivo recibido</label>

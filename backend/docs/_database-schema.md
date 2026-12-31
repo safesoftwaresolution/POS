@@ -227,6 +227,9 @@ Bitácora de cambios sobre rangos de numeración DIAN (`V15`, ampliada en `V17`)
 ## Productos seguidos (módulo products, V80)
 - `products.track_revenue BOOLEAN NOT NULL DEFAULT FALSE`: el administrador lo marca para ver en Ventas cuánto generó el producto (`GET /reports/tracked-products`). Solo columna nueva; todos los productos existentes quedan sin marcar.
 
+## Productos fijados en el punto de venta (módulo products, V88)
+- `user_product_pins`: `id`, `user_id` (FK `users`), `product_id` (FK `products`), `created_at`; única por usuario y producto (`UK_user_product_pins`). Preferencia personal: las dos FK son `ON DELETE CASCADE`.
+
 ## Combos (módulo combos, V70–V71)
 - `combos`: `id`, `store_id`, `name` (100), `sale_price`, `tax_rate`, `active`, `created_at`, `updated_at`. Índice `IDX_combos_store`.
 - `combo_items`: `combo_id`, `product_id`, `presentation_id` (nulo = unidad suelta), `quantity`. Índice `IDX_combo_items_combo`.

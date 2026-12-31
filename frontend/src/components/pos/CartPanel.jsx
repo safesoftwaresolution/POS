@@ -1,9 +1,10 @@
 import React from 'react';
-import { ShoppingCart, Trash2, Plus, Minus, Banknote, X } from 'lucide-react';
+import { ShoppingCart, Trash2, Plus, Minus, Banknote, Save, X } from 'lucide-react';
 import { cartKey, isCombo, isService } from '../../utils/cartItem';
 import { isGeneralCustomer } from '../../utils/credit';
 import { daysLeft, linePrice, lineTotal, offersFor, promotedQuantity, requiredOf } from '../../utils/productPromotions';
 import CustomerSearch from './CustomerSearch';
+import HeldTickets from './HeldTickets';
 import QuantityInput from './QuantityInput';
 import { isVoucher, voucherBlock, voucherNotice } from '../../utils/promotions';
 
@@ -22,7 +23,7 @@ const money = (n) => n.toLocaleString('es-CO');
 export default function CartPanel({
   cart, shortages = {}, customers, selectedCustomer, onSelectCustomer,
   subtotal, total, onNewCustomer, mobileOpen, scanner, assistant, confirmation, onCloseMobile, onClear, onQuantity, onCheckout,
-  customerQuery = '', onCustomerQuery, heldTickets = [], onHold, onResume,
+  customerQuery = '', onCustomerQuery, heldTickets = [], onHold, onResume, onDiscard,
   promotions = [], selectedPromotionId = null, promotionDiscount = 0, onPromotion,
   productPromotions = [], onLinePromotion,
 }) {
@@ -53,9 +54,10 @@ export default function CartPanel({
               <button
                 type="button"
                 onClick={onHold}
-                className="text-xs font-extrabold text-ink-soft hover:text-ink px-2.5 py-1 rounded-xl border border-line cursor-pointer"
+                title="Guardar esta venta para cobrarla después"
+                className="text-xs font-extrabold text-white bg-brand hover:opacity-90 flex items-center gap-1 px-3 py-1.5 rounded-xl shadow-xs cursor-pointer"
               >
-                En espera
+                <Save className="w-3.5 h-3.5" aria-hidden="true" /> Guardar
               </button>
             )}
             {cart.length > 0 && (
@@ -72,21 +74,7 @@ export default function CartPanel({
           </div>
         </div>
 
-        {heldTickets.length > 0 && (
-          <div className="shrink-0 flex flex-wrap items-center gap-1.5 px-4 py-2 border-b border-line">
-            <span className="text-[11px] font-bold text-ink-soft">En espera:</span>
-            {heldTickets.map((ticket) => (
-              <button
-                key={ticket.id}
-                type="button"
-                onClick={() => onResume(ticket.id)}
-                className="text-[11px] font-extrabold text-brand bg-brand/10 px-2 py-1 rounded-lg cursor-pointer"
-              >
-                {ticket.time} · {ticket.lines.length} {ticket.lines.length === 1 ? 'ítem' : 'ítems'}
-              </button>
-            ))}
-          </div>
-        )}
+        <HeldTickets tickets={heldTickets} onResume={onResume} onDiscard={onDiscard} />
 
         {/* Escáner (solo mobile): sigue activo dentro del ticket para agregar productos sin cerrarlo. */}
         {scanner && mobileOpen && <div className="shrink-0 lg:hidden p-3 border-b border-line">{scanner}</div>}

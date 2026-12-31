@@ -14,6 +14,16 @@ const haircut = { id: 1, itemType: ITEM_SERVICE, name: 'Corte', code: 'SRV-1', c
 const shape = (entries) => entries.map((e) => [e.item.name, e.presentation?.name ?? null]);
 
 describe('catalogEntries', () => {
+  it('puts pinned products first, with their presentations, keeping the order of the rest', () => {
+    expect(shape(catalogEntries([bread, haircut, { ...soda, pinned: true }]))).toEqual([
+      ['Gaseosa', null],
+      ['Gaseosa', 'Six pack'],
+      ['Gaseosa', 'Caja x12'],
+      ['Pan', null],
+      ['Corte', null],
+    ]);
+  });
+
   it('lists every presentation as its own item right after its product', () => {
     expect(shape(catalogEntries([soda, bread, haircut]))).toEqual([
       ['Gaseosa', null],

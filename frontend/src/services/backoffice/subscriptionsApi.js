@@ -1,8 +1,10 @@
 import { fetchApi } from '../http';
 
-export async function getPlanRequestsApi(status = 'PENDING', page = 0, size = 20) {
+/** `channel`: 'SUPPORT' or 'ONLINE'; without it, both. */
+export async function getPlanRequestsApi(status = 'PENDING', page = 0, size = 20, channel) {
   const params = new URLSearchParams({ page, size });
   if (status && status !== 'ALL') params.append('status', status);
+  if (channel) params.append('channel', channel);
   return await fetchApi(`/backoffice/plan-requests?${params.toString()}`);
 }
 

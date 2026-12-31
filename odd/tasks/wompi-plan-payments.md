@@ -60,3 +60,4 @@ Orden: T1 ∥ T3 → T2 → T4. Commits por unidad de trabajo en la rama con OK 
 - 2026-12-28 Corrección: `sync` responde `paymentApplied` y "Mi plan" ya no anuncia el plan activo cuando el pago aprobado no se aplicó (S8, S11).
 - 2026-12-28 Back office: `GET /api/v1/backoffice/payments/issues` y la lista "Pagos en línea por revisar" en `/backoffice/plan-requests` muestran los pagos aprobados que no activaron un plan y los `MISMATCH`. Sin marcar como resuelto.
 - 2026-12-29 "Mi plan" separa las dos formas de pago (pedido del usuario): `POST /subscriptions/me/checkout` crea la solicitud y el pago en un paso (RN-SUB-019), `plan_requests.payment_channel` (V87) distingue `ONLINE` de `SUPPORT` y se rediseñan las tarjetas de planes.
+- 2026-12-30 Corrección (pedido del usuario): una solicitud `ONLINE` pendiente (pago rechazado o sin terminar) ya no aparece "Por aprobar" ni se aprueba o rechaza a mano (RN-SUB-020).

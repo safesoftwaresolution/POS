@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button, Input, Modal } from '../ui';
 
-/** Pide un nombre (opcional) antes de dejar el ticket en espera. */
+/** Pide un nombre (opcional) antes de guardar la venta para cobrarla despuÃ©s. */
 export default function HoldTicketModal({ initialName = '', onClose, onSave }) {
   const [name, setName] = useState(initialName);
   const submit = (e) => {
@@ -10,13 +10,13 @@ export default function HoldTicketModal({ initialName = '', onClose, onSave }) {
   };
   return (
     <Modal
-      title="Dejar en espera"
+      title="Guardar venta"
       size="sm"
       onClose={onClose}
       footer={(
         <>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" form="hold-ticket-form">Guardar</Button>
+          <Button type="submit" form="hold-ticket-form">Guardar venta</Button>
         </>
       )}
     >

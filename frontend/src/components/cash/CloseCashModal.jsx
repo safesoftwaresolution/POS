@@ -75,7 +75,7 @@ export default function CloseCashModal({ session, force = false, onClose, onClos
       <form id="close-cash-form" onSubmit={submit} className="space-y-4">
         {heldCount > 0 && (
           <p role="alert" className="text-xs font-bold text-amber-700 dark:text-amber-400">
-            Tienes {heldCount} {heldCount === 1 ? 'ticket' : 'tickets'} en espera sin cobrar.
+            Tienes {heldCount} {heldCount === 1 ? 'venta guardada' : 'ventas guardadas'} sin cobrar.
           </p>
         )}
         <Field label="Efectivo contado">

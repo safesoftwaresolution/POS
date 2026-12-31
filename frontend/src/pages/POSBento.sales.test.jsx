@@ -109,9 +109,9 @@ describe('POS sale', () => {
 describe('POS held tickets', () => {
   const park = (name) => {
     fireEvent.click(screen.getByRole('button', { name: 'Agregar Aceite' }));
-    fireEvent.click(screen.getByRole('button', { name: 'En espera' }));
-    fireEvent.change(screen.getByLabelText(/Nombre/), { target: { value: name } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    fireEvent.change(screen.getByLabelText(/Nombre/), { target: { value: name } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar venta' }));
   };
 
   it('parks a named ticket that outlives the tab and brings it back', async () => {
@@ -149,9 +149,9 @@ describe('POS held tickets', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Agregar Aceite' }));
     payExact();
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('button', { name: 'En espera' }));
-    fireEvent.change(screen.getByLabelText(/Nombre/), { target: { value: 'Mesa 3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    fireEvent.change(screen.getByLabelText(/Nombre/), { target: { value: 'Mesa 3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar venta' }));
 
     const chargeAgain = async (calls) => {
       fireEvent.click(screen.getByRole('button', { name: /Confirmar cobro/ }));

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingCart, Trash2, Plus, Minus, Banknote, X } from 'lucide-react';
+import { ShoppingCart, Trash2, Plus, Minus, Banknote, Save, X } from 'lucide-react';
 import { cartKey, isCombo, isService } from '../../utils/cartItem';
 import { isGeneralCustomer } from '../../utils/credit';
 import { daysLeft, linePrice, lineTotal, offersFor, promotedQuantity, requiredOf } from '../../utils/productPromotions';
@@ -54,9 +54,10 @@ export default function CartPanel({
               <button
                 type="button"
                 onClick={onHold}
-                className="text-xs font-extrabold text-ink-soft hover:text-ink px-2.5 py-1 rounded-xl border border-line cursor-pointer"
+                title="Guardar esta venta para cobrarla después"
+                className="text-xs font-extrabold text-white bg-brand hover:opacity-90 flex items-center gap-1 px-3 py-1.5 rounded-xl shadow-xs cursor-pointer"
               >
-                En espera
+                <Save className="w-3.5 h-3.5" aria-hidden="true" /> Guardar
               </button>
             )}
             {cart.length > 0 && (

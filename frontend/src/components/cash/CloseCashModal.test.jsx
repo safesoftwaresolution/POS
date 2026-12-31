@@ -57,13 +57,13 @@ describe('CloseCashModal with held tickets', () => {
   );
   afterEach(() => { localStorage.clear(); cleanup(); });
 
-  it('warns about tickets still on hold, only when closing your own drawer', () => {
+  it('warns about saved sales still unpaid, only when closing your own drawer', () => {
     localStorage.setItem('pos:1:caja:held', JSON.stringify([{ id: 1, lines: [] }]));
     show();
-    expect(screen.getByText(/1 ticket en espera sin cobrar/)).toBeTruthy();
+    expect(screen.getByText(/1 venta guardada sin cobrar/)).toBeTruthy();
     cleanup();
 
     show({ force: true });
-    expect(screen.queryByText(/en espera sin cobrar/)).toBeNull();
+    expect(screen.queryByText(/guardada sin cobrar/)).toBeNull();
   });
 });

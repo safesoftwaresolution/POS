@@ -32,12 +32,13 @@ const presentationMatches = (presentation, query) =>
 /**
  * Entries `{ key, item, presentation }` for the grid (`presentation` is `null` for the item itself), filtered by the
  * search box and the category chip. A presentation shows when its product matches or when its own name or barcode
- * does; it always comes right after its product.
+ * does; it always comes right after its product. What the user pinned goes first; the rest keeps its order.
  */
 export function catalogEntries(items, { query = '', category = 'Todos' } = {}) {
   const q = query.trim().toLowerCase();
   const entries = [];
-  for (const item of items) {
+  const pinnedFirst = [...items].sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned));
+  for (const item of pinnedFirst) {
     if (category !== 'Todos' && item.categoryName !== category) continue;
     const matches = itemMatches(item, q);
     if (matches) entries.push({ key: cartKey(item), item, presentation: null });

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { ShoppingCart } from 'lucide-react';
-import { getPosCatalogApi } from '../services/productsApi';
+import { getPosCatalogApi, setProductPinApi } from '../services/productsApi';
 import { getServicesApi } from '../services/servicesApi';
 import { getPosCombosApi } from '../services/combosApi';
 import { getCustomerApi, getCustomersApi } from '../services/customersApi';
@@ -248,6 +248,20 @@ export default function POSBento() {
     () => (productsList.some(isCombo) ? [...categoriesList, COMBOS_CATEGORY] : categoriesList),
     [productsList, categoriesList],
   );
+
+  // The card moves right away; if the server refuses, it goes back.
+  const togglePin = useCallback(async (product) => {
+    const setPinned = (pinned) => setProductsList((current) => current.map(
+      (item) => (cartKey(item) === cartKey(product) ? { ...item, pinned } : item),
+    ));
+    setPinned(!product.pinned);
+    try {
+      await setProductPinApi(product.id, !product.pinned);
+    } catch (error) {
+      setPinned(Boolean(product.pinned));
+      pushScanToast('error', error.message || 'No se pudo fijar el producto');
+    }
+  }, [setProductsList, pushScanToast]);
 
   // Un servicio no tiene existencias: no se limita su cantidad ni se bloquea por stock. Con `presentation` se agrega el
   // paquete: es otra línea del ticket, pero descuenta del mismo stock del producto (en unidades sueltas). Un combo
@@ -648,6 +662,7 @@ export default function POSBento() {
           loading={loading}
           showImages={showImages}
           onAdd={addToCart}
+          onTogglePin={togglePin}
           onOpenScanner={() => setShowScanner(true)}
         />
 

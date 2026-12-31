@@ -85,6 +85,29 @@ describe('ProductCatalog', () => {
     expect(stockBadge().className).toContain('bg-amber-500');
   });
 
+  it('pins a product from its card, without adding it to the ticket, and offers no pin on packs', () => {
+    const onTogglePin = vi.fn();
+    const { onAdd } = setup(144, { onTogglePin });
+    const pin = screen.getByRole('button', { name: 'Fijar Volador al principio' });
+    expect(pin.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(pin);
+    expect(onTogglePin).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }));
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Fijar .*Docena/ })).toBeNull();
+  });
+
+  it('shows a pinned product as pressed, even when it is sold out, and offers no pin on services', () => {
+    const entries = catalogEntries([
+      { ...rocket(0), pinned: true },
+      { id: 3, itemType: 'SERVICE', name: 'Corte', code: 'SRV-1', price: 1000 },
+    ]);
+    setup(0, { entries, onTogglePin: vi.fn() });
+    const pin = screen.getByRole('button', { name: 'Quitar Volador de los fijados' });
+    expect(pin.getAttribute('aria-pressed')).toBe('true');
+    expect(pin.disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: /Fijar Corte/ })).toBeNull();
+  });
+
   it('still marks a pack as sold out when the stock does not fill one', () => {
     setup(11);
     const pack = screen.getByRole('button', { name: 'Agregar Volador — Docena' });

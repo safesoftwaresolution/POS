@@ -1,8 +1,8 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import POSBento from './POSBento';
-import { getPosCatalogApi } from '../services/productsApi';
+import { getPosCatalogApi, setProductPinApi } from '../services/productsApi';
 import { getCustomerApi, getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
 import { getCashAccessApi, getCurrentCashSessionApi, openCashSessionApi } from '../services/cashRegisterApi';
@@ -10,7 +10,7 @@ import { getCashAccessApi, getCurrentCashSessionApi, openCashSessionApi } from '
 const notify = vi.fn();
 const confirm = vi.fn();
 
-vi.mock('../services/productsApi', () => ({ getPosCatalogApi: vi.fn() }));
+vi.mock('../services/productsApi', () => ({ getPosCatalogApi: vi.fn(), setProductPinApi: vi.fn() }));
 vi.mock('../services/servicesApi', () => ({ getServicesApi: vi.fn(async () => []) }));
 vi.mock('../services/customersApi', () => ({ getCustomersApi: vi.fn(), getCustomerApi: vi.fn() }));
 vi.mock('../services/categoriesApi', () => ({ getCategoriesApi: vi.fn(async () => []) }));
@@ -68,6 +68,19 @@ const payExact = () => {
 };
 
 describe('POS sale', () => {
+  it('moves a pinned product to the front, and puts it back when the server refuses', async () => {
+    let refuse;
+    vi.mocked(setProductPinApi).mockReturnValue(new Promise((_, reject) => { refuse = reject; }));
+    await open();
+    const cards = () => screen.getAllByRole('button', { name: /^Agregar / }).map((b) => b.getAttribute('aria-label'));
+    fireEvent.click(screen.getByRole('button', { name: 'Fijar Aceite al principio' }));
+    expect(cards()).toEqual(['Agregar Aceite', 'Agregar Arroz Diana']);
+    expect(setProductPinApi).toHaveBeenCalledWith(2, true);
+    await act(async () => refuse(new Error('Sin conexión')));
+    expect(cards()).toEqual(['Agregar Arroz Diana', 'Agregar Aceite']);
+    expect(screen.getByText('Sin conexión')).toBeTruthy();
+  });
+
   it('preselects the general customer even when another one is listed first', async () => {
     await open();
     await waitFor(() => expect(screen.getByRole('combobox').value).toBe('1'));

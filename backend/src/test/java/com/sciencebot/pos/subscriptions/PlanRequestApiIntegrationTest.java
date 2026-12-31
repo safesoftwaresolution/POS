@@ -265,6 +265,48 @@ class PlanRequestApiIntegrationTest {
     }
 
     @Test
+    void list_filtersByPaymentChannel_soAnUnfinishedOnlinePaymentIsNotWaitingForApproval() throws Exception {
+        StoreDto support = activeStore("chsup");
+        StoreDto online = activeStore("chonl");
+        insertRequest(support.id(), "PENDING", LocalDateTime.of(2099, 2, 1, 10, 0));
+        insertRequest(online.id(), "PENDING", LocalDateTime.of(2099, 2, 2, 10, 0));
+        payOnline(online);
+
+        mockMvc.perform(get("/api/v1/backoffice/plan-requests?status=PENDING&channel=SUPPORT").with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].storeId").value(support.id()))
+                .andExpect(jsonPath("$.content[?(@.paymentChannel != 'SUPPORT')]").isEmpty());
+        mockMvc.perform(get("/api/v1/backoffice/plan-requests?status=PENDING&channel=ONLINE").with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].storeId").value(online.id()))
+                .andExpect(jsonPath("$.content[?(@.paymentChannel != 'ONLINE')]").isEmpty());
+        mockMvc.perform(get("/api/v1/backoffice/plan-requests?channel=NOPE").with(superAdmin()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aPendingOnlinePayment_isNeitherApprovedNorRejectedByHand() throws Exception {
+        StoreDto store = activeStore("chman");
+        Long id = createRequest(store);
+        payOnline(store);
+        String message = "Esta solicitud se paga en línea: el plan se activa solo cuando Wompi confirma el pago. "
+                + "Si el local quiere pagar de otra forma, debe cancelarla y pedir ayuda a soporte.";
+
+        mockMvc.perform(post("/api/v1/backoffice/plan-requests/" + id + "/approve").with(superAdmin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"paymentReference\":\"R-1\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(message));
+        mockMvc.perform(post("/api/v1/backoffice/plan-requests/" + id + "/reject").with(superAdmin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"no\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(message));
+
+        assertEquals("PENDING", db().sql("SELECT status FROM plan_requests WHERE id = ?").param(id).query(String.class).single());
+    }
+
+    private void payOnline(StoreDto store) {
+        db().sql("UPDATE plan_requests SET payment_channel = 'ONLINE' WHERE store_id = ?").param(store.id()).update();
+    }
+
+    @Test
     void backoffice_isForSuperAdminOnly() throws Exception {
         StoreDto store = activeStore("bo");
         Long id = createRequest(store);

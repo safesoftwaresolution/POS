@@ -48,6 +48,8 @@ it('lists back office requests, omitting the status for ALL', async () => {
   expect(fetchApi).toHaveBeenLastCalledWith('/backoffice/plan-requests?page=0&size=20&status=PENDING');
   await getPlanRequestsApi('ALL', 2, 10);
   expect(fetchApi).toHaveBeenLastCalledWith('/backoffice/plan-requests?page=2&size=10');
+  await getPlanRequestsApi('PENDING', 0, 20, 'SUPPORT');
+  expect(fetchApi).toHaveBeenLastCalledWith('/backoffice/plan-requests?page=0&size=20&status=PENDING&channel=SUPPORT');
 });
 
 it('approves, rejects and sets a store period with the contract bodies', async () => {

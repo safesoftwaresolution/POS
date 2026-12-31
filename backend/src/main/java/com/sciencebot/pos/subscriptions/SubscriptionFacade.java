@@ -78,8 +78,8 @@ public interface SubscriptionFacade {
      */
     PlanPaymentSyncDto syncPlanPayment(String transactionId);
 
-    /** Back office: plan requests, newest first; a null status lists every status. */
-    Page<PlanRequestDto> listRequests(PlanRequestStatus status, Pageable pageable);
+    /** Back office: plan requests, newest first; a null status or channel lists every one. */
+    Page<PlanRequestDto> listRequests(PlanRequestStatus status, PlanPaymentChannel channel, Pageable pageable);
 
     /**
      * Back office: the APPROVED requests whose payment reference equals {@code reference} ignoring case and
@@ -96,11 +96,12 @@ public interface SubscriptionFacade {
      * the store.
      *
      * @throws jakarta.persistence.EntityNotFoundException unknown request
-     * @throws IllegalStateException the request is not pending
+     * @throws IllegalStateException the request is not pending, or it is paid online ({@link PlanPaymentChannel#ONLINE}):
+     *         only the provider's confirmation approves it
      */
     PlanRequestDto approveRequest(Long requestId, ApprovePlanRequestCommand command);
 
-    /** Back office: rejects a PENDING request with a reason and notifies the store. */
+    /** Back office: rejects a PENDING request with a reason and notifies the store; not one that is paid online (409). */
     PlanRequestDto rejectRequest(Long requestId, RejectPlanRequestCommand command);
 
     /**

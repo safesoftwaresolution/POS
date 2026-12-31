@@ -71,7 +71,7 @@ it('says so when the payments could not be checked, and still lists the requests
 it('lists the pending requests by default', async () => {
   render(<PlanRequestsBento />);
   expect(await screen.findByText('Tienda Uno')).toBeTruthy();
-  expect(getPlanRequestsApi).toHaveBeenCalledWith('PENDING', 0);
+  expect(getPlanRequestsApi).toHaveBeenCalledWith('PENDING', 0, 20, 'SUPPORT');
   expect(screen.getByText('Pro')).toBeTruthy();
   expect(screen.getByText('Mensual')).toBeTruthy();
   expect(screen.getByText('$99.900')).toBeTruthy();
@@ -92,6 +92,18 @@ it('shows the reference or reason and no actions for reviewed requests', async (
   expect(screen.queryByText('Aprobar')).toBeNull();
 });
 
+it('lists unfinished online payments apart, without anything to approve or reject', async () => {
+  render(<PlanRequestsBento />);
+  await screen.findByText('Aprobar');
+  getPlanRequestsApi.mockResolvedValue(page([request({ paymentChannel: 'ONLINE' })]));
+  fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'ONLINE' } });
+  expect(await screen.findByText('Sin pagar')).toBeTruthy();
+  expect(getPlanRequestsApi).toHaveBeenLastCalledWith('PENDING', 0, 20, 'ONLINE');
+  expect(screen.getByText(/no tienes que aprobarlos/)).toBeTruthy();
+  expect(screen.queryByText('Aprobar')).toBeNull();
+  expect(screen.queryByText('Rechazar')).toBeNull();
+});
+
 it('tells an online payment apart from a request that support has to handle', async () => {
   getPlanRequestsApi.mockResolvedValue(page([request({ paymentChannel: 'ONLINE' }), request({ id: 2, paymentChannel: 'SUPPORT' })]));
   render(<PlanRequestsBento />);
@@ -109,9 +121,9 @@ it('reloads with the chosen status and goes back to the first page', async () =>
   render(<PlanRequestsBento />);
   await screen.findByText('Tienda Uno');
   fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'APPROVED' } });
-  await waitFor(() => expect(getPlanRequestsApi).toHaveBeenLastCalledWith('APPROVED', 0));
+  await waitFor(() => expect(getPlanRequestsApi).toHaveBeenLastCalledWith('APPROVED', 0, 20, undefined));
   fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'ALL' } });
-  await waitFor(() => expect(getPlanRequestsApi).toHaveBeenLastCalledWith('ALL', 0));
+  await waitFor(() => expect(getPlanRequestsApi).toHaveBeenLastCalledWith('ALL', 0, 20, undefined));
 });
 
 it('requires a payment reference before approving, then approves and reloads', async () => {

@@ -489,8 +489,8 @@ export default function POSBento() {
   });
   const { total, discount, manualDiscount, promotionDiscount, payments, splitValid, cashDue } = amounts;
 
-  // With another method first, a blank "received" means the cash part was handed over exactly.
-  const cashNumber = cashTendered === '' && selectedPaymentMethod !== 'CASH' ? cashDue : parseFloat(cashTendered) || 0;
+  // With another method first nothing is asked: the cash part of a split was handed over exactly.
+  const cashNumber = selectedPaymentMethod === 'CASH' ? parseFloat(cashTendered) || 0 : cashDue;
   const change = cashNumber - cashDue;
   const paymentIsCredit = selectedPaymentMethod === 'CREDIT';
 

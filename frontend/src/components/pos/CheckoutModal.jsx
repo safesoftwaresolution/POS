@@ -98,11 +98,8 @@ export default function CheckoutModal({
 }) {
   const [showCreateCustomer, setShowCreateCustomer] = useState(false);
   const isCash = selectedPaymentMethod === 'CASH';
+  const cashNumber = parseFloat(cashTendered) || 0;
   const due = cashDue ?? (isCash ? total : 0);
-  const needsCash = isCash || due > 0;
-  // With another method first, a blank "received" means the cash part was handed over exactly.
-  const exactByDefault = !isCash && !cashTendered;
-  const cashNumber = exactByDefault ? due : parseFloat(cashTendered) || 0;
   const change = cashNumber - due;
   const isCredit = selectedPaymentMethod === 'CREDIT';
   const creditCustomerId = isCredit && !isGeneralCustomer(selectedCustomer) ? selectedCustomer.id : null;
@@ -112,7 +109,7 @@ export default function CheckoutModal({
     { initial: null },
   );
   const creditBlock = isCredit ? creditBlockReason(selectedCustomer, creditAccount, total) : null;
-  const blocked = isSubmitting || creditBlock !== null || !splitValid || (needsCash ? change < 0 || cashNumber <= 0 : false);
+  const blocked = isSubmitting || creditBlock !== null || !splitValid || (isCash ? change < 0 || cashNumber <= 0 : false);
 
   return (
     <>
@@ -293,7 +290,7 @@ export default function CheckoutModal({
                 onPick={(code) => onSplitChange([{ method: code, amount: '' }])} />
             )}
 
-            {needsCash ? (
+            {isCash ? (
               <div className="space-y-3">
                 <div>
                   <label htmlFor="checkout-cash" className={`${SECTION_LABEL} block mb-1.5`}>Efectivo recibido</label>
@@ -301,19 +298,13 @@ export default function CheckoutModal({
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 font-black text-gray-400">$</span>
                     <MoneyInput
                       id="checkout-cash"
-                      // Only a cash sale: with another method first the field appears while a part is being typed.
-                      autoFocus={isCash}
+                      autoFocus
                       value={cashTendered}
                       onChange={onCashTenderedChange}
-                      placeholder={exactByDefault ? Number(due).toLocaleString('es-CO') : '0'}
+                      placeholder="0"
                       className="h-12 pl-9 pr-4 rounded-2xl text-lg font-black tabular-nums dark:focus:border-brand"
                     />
                   </div>
-                  {!isCash && (
-                    <p className="mt-1.5 text-[11px] font-semibold text-ink-soft">
-                      Parte en efectivo: {money(due)}. Déjalo vacío si te pagaron exacto; escribe solo el billete recibido para calcular el vuelto.
-                    </p>
-                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">

@@ -82,7 +82,7 @@ describe('POS sale', () => {
     expect(screen.getByText('Sin conexión')).toBeTruthy();
   });
 
-  it('takes the cash part of a split as exact when nothing is typed as received', async () => {
+  it('records the cash part of a split with a non-cash method first as received exactly', async () => {
     vi.mocked(getParameterValuesApi).mockResolvedValue([
       { code: 'CASH', label: 'Efectivo', active: true }, { code: 'NEQUI', label: 'Nequi', active: true },
     ]);
@@ -94,7 +94,7 @@ describe('POS sale', () => {
     fireEvent.click(screen.getByText('Pagar con varios medios'));
     fireEvent.change(screen.getByLabelText('Valor del medio 2'), { target: { value: '700' } });
 
-    expect(screen.getByLabelText('Efectivo recibido').value).toBe('');
+    expect(screen.queryByLabelText('Efectivo recibido')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Confirmar cobro/ }));
 
     await waitFor(() => expect(createSaleApi).toHaveBeenCalled());

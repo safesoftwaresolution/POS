@@ -21,7 +21,7 @@ function Checkout({ method }) {
   );
 }
 
-test('typing the cash part of a non-cash sale keeps the focus in that part', () => {
+test('a cash part of a non-cash sale is taken as exact: no cash received is asked', () => {
   render(<Checkout method="NEQUI" />);
   fireEvent.click(screen.getByText('Pagar con varios medios'));
   const part = screen.getByLabelText('Valor del medio 2');
@@ -29,8 +29,9 @@ test('typing the cash part of a non-cash sale keeps the focus in that part', () 
 
   fireEvent.change(part, { target: { value: '9' } });
 
-  expect(screen.getByLabelText('Efectivo recibido')).toBeTruthy();
+  expect(screen.queryByLabelText('Efectivo recibido')).toBeNull();
   expect(document.activeElement).toBe(part);
+  expect(screen.getByRole('button', { name: /Confirmar cobro/ }).disabled).toBe(false);
 });
 
 test('a cash sale opens with the cursor in the cash received', () => {

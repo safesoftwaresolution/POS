@@ -26,4 +26,12 @@ public class BillingSourceResolver {
         BusinessFacade businessFacade = businessFacadeProvider.getIfAvailable();
         return businessFacade == null ? storeId : businessFacade.billingSourceStoreId(storeId);
     }
+
+    /** A branch on a shared tax id only reads the billing setup: it is managed from the main store. */
+    public void requireOwnBilling(Long storeId) {
+        if (storeId != null && !storeId.equals(sourceStoreOf(storeId))) {
+            throw new IllegalStateException(
+                    "Esta sucursal factura con el NIT del local principal: cambia la facturación desde ese local.");
+        }
+    }
 }

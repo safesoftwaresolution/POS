@@ -5,6 +5,7 @@ import com.sciencebot.pos.billing.dto.BillingActivationSummaryDto;
 import com.sciencebot.pos.billing.dto.BillingActivationStatus;
 import com.sciencebot.pos.billing.dto.BillingEnvironment;
 import com.sciencebot.pos.billing.internal.controllers.doc.BillingActivationApiDoc;
+import com.sciencebot.pos.billing.internal.services.BillingSourceResolver;
 import com.sciencebot.pos.billing.internal.services.DocumentQuotaService;
 import com.sciencebot.pos.billing.internal.services.StoreBillingConfigService;
 import com.sciencebot.pos.config.tenant.TenantContext;
@@ -25,7 +26,11 @@ public class BillingActivationController implements BillingActivationApiDoc {
     private final StoreBillingConfigService service;
     private final DocumentQuotaService documentQuota;
 
-    public BillingActivationController(StoreBillingConfigService service, DocumentQuotaService documentQuota) {
+    private final BillingSourceResolver billingSources;
+
+    public BillingActivationController(StoreBillingConfigService service, DocumentQuotaService documentQuota,
+                                       BillingSourceResolver billingSources) {
+        this.billingSources = billingSources;
         this.service = service;
         this.documentQuota = documentQuota;
     }
@@ -34,7 +39,8 @@ public class BillingActivationController implements BillingActivationApiDoc {
     @GetMapping("/status")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR')")
     public ResponseEntity<BillingActivationDto> getStatus() {
-        return ResponseEntity.ok(service.get(requireStoreId()));
+        // A branch on a shared tax id shows the activation of the main store.
+        return ResponseEntity.ok(service.get(billingSources.sourceStoreOf(requireStoreId())));
     }
 
     @Override
@@ -42,7 +48,7 @@ public class BillingActivationController implements BillingActivationApiDoc {
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR', 'SELLER')")
     public ResponseEntity<BillingActivationSummaryDto> getSummary() {
         Long storeId = requireStoreId();
-        BillingActivationDto activation = service.get(storeId);
+        BillingActivationDto activation = service.get(billingSources.sourceStoreOf(storeId));
         // The plan's yearly quota only limits real invoices: it is read only for an active store in PRODUCTION.
         boolean limited = activation.status() == BillingActivationStatus.ACTIVE
                 && activation.environment() == BillingEnvironment.PRODUCTION;
@@ -54,7 +60,9 @@ public class BillingActivationController implements BillingActivationApiDoc {
     @PostMapping("/request")
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ResponseEntity<BillingActivationDto> requestActivation(Authentication authentication) {
-        return ResponseEntity.ok(service.requestActivation(requireStoreId(), authentication.getName()));
+        Long storeId = requireStoreId();
+        billingSources.requireOwnBilling(storeId);
+        return ResponseEntity.ok(service.requestActivation(storeId, authentication.getName()));
     }
 
     private static Long requireStoreId() {

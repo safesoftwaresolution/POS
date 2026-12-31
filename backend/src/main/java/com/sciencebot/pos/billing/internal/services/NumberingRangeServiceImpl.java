@@ -52,6 +52,20 @@ public class NumberingRangeServiceImpl implements NumberingRangeService {
     private final StoreBillingConfigRepository billingConfigRepository;
     private final NumberingRangeAuditRepository auditRepository;
 
+    /** Always injected by Spring; unit tests that build this by hand skip it. */
+    private BillingSourceResolver billingSources;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setBillingSources(BillingSourceResolver billingSources) {
+        this.billingSources = billingSources;
+    }
+
+    private void requireOwnBilling() {
+        if (billingSources != null) {
+            billingSources.requireOwnBilling(TenantContext.getStoreId());
+        }
+    }
+
     @Value("${billing.provider:alegra}")
     private String activeProviderName;
 
@@ -87,6 +101,7 @@ public class NumberingRangeServiceImpl implements NumberingRangeService {
     @Override
     @Transactional
     public NumberingRangeDto createNumberingRange(CreateNumberingRangeRequest request) {
+        requireOwnBilling();
         Objects.requireNonNull(request, "La solicitud de rango de numeración no puede ser nula");
         Long storeId = TenantContext.getStoreId();
 
@@ -101,6 +116,7 @@ public class NumberingRangeServiceImpl implements NumberingRangeService {
     @Override
     @Transactional
     public NumberingRangeDto setDefaultNumberingRange(Long numberingRangeId) {
+        requireOwnBilling();
         Objects.requireNonNull(numberingRangeId, "El ID del rango de numeración es obligatorio");
         Long storeId = TenantContext.getStoreId();
         if (storeId == null) {
@@ -154,6 +170,7 @@ public class NumberingRangeServiceImpl implements NumberingRangeService {
     @Override
     @Transactional
     public void deleteNumberingRange(Long numberingRangeId) {
+        requireOwnBilling();
         Objects.requireNonNull(numberingRangeId, "El ID del rango de numeración es obligatorio");
         Long storeId = TenantContext.getStoreId();
 
@@ -166,6 +183,7 @@ public class NumberingRangeServiceImpl implements NumberingRangeService {
     @Override
     @Transactional
     public NumberingRangeDto toggleNumberingRangeStatus(Long numberingRangeId) {
+        requireOwnBilling();
         Objects.requireNonNull(numberingRangeId, "El ID del rango de numeración es obligatorio");
         Long storeId = TenantContext.getStoreId();
 
@@ -190,6 +208,7 @@ public class NumberingRangeServiceImpl implements NumberingRangeService {
     @Override
     @Transactional
     public NumberingRangeDto updateNumberingRangeCurrent(Long numberingRangeId, Long current) {
+        requireOwnBilling();
         Objects.requireNonNull(numberingRangeId, "El ID del rango de numeración es obligatorio");
         Objects.requireNonNull(current, "El consecutivo actual es obligatorio");
         Long storeId = TenantContext.getStoreId();

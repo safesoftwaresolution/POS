@@ -39,7 +39,9 @@ class BillingActivationControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new BillingActivationController(service, documentQuota);
+        controller = new BillingActivationController(service, documentQuota,
+                new com.sciencebot.pos.billing.internal.services.BillingSourceResolver(
+                        org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class)));
     }
 
     @AfterEach

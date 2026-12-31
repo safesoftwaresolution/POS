@@ -210,7 +210,10 @@ public class BusinessServiceImpl implements BusinessFacade {
         if (billing == null) {
             throw new IllegalStateException("No se pudo verificar la facturación del negocio; intenta de nuevo.");
         }
-        boolean hasValidated = storeFacade.listByBusiness(id).stream().anyMatch(s -> billing.hasValidatedInvoices(s.id()));
+        // Moving to a shared tax id keeps the main store's company, so its own invoices do not stand in the way.
+        boolean hasValidated = storeFacade.listByBusiness(id).stream()
+                .filter(s -> billingMode != BillingMode.SHARED_TAX_ID || !s.id().equals(business.getMainStoreId()))
+                .anyMatch(s -> billing.hasValidatedInvoices(s.id()));
         if (hasValidated) {
             throw new IllegalStateException("No se puede cambiar el modo de facturación: alguna sucursal ya tiene "
                     + "facturas validadas por la DIAN, ligadas a la empresa con la que se emitieron.");

@@ -14,14 +14,16 @@ import { formatDateTime, formatDateTimeFull, money } from '../../utils/format';
 import { billingCycleLabel, paymentChannelLabel, planRequestStatusLabel, planRequestStatusTone } from '../../utils/subscriptionStatus';
 
 const FILTERS = [
-  { value: 'PENDING', label: 'Pendientes' },
+  { value: 'PENDING', label: 'Por aprobar', channel: 'SUPPORT' },
   { value: 'APPROVED', label: 'Aprobadas' },
   { value: 'REJECTED', label: 'Rechazadas' },
   { value: 'CANCELED', label: 'Canceladas' },
+  { value: 'ONLINE', label: 'Pagos en línea sin terminar', status: 'PENDING', channel: 'ONLINE' },
   { value: 'ALL', label: 'Todas' },
 ];
 
-const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 };
+const PAGE_SIZE = 20;
+const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0, number: 0, size: PAGE_SIZE };
 
 /**
  * Warning shown when the payment reference was already used by approved requests: it never blocks, the person
@@ -107,11 +109,12 @@ function ReviewModal({ title, subtitle, label, confirmText, confirmAnywayText, m
 }
 
 export default function PlanRequestsBento() {
-  const [status, setStatus] = useState('PENDING');
+  const [filterValue, setFilterValue] = useState('PENDING');
+  const filter = FILTERS.find((f) => f.value === filterValue);
   const [page, setPage] = useState(0);
   const { data, loading, error, reload } = useLoad(
-    () => getPlanRequestsApi(status, page),
-    [status, page],
+    () => getPlanRequestsApi(filter.status || filter.value, page, PAGE_SIZE, filter.channel),
+    [filter, page],
     { initial: EMPTY_PAGE },
   );
   const [reviewing, setReviewing] = useState(null); // { kind: 'approve' | 'reject', request }
@@ -119,8 +122,8 @@ export default function PlanRequestsBento() {
 
   const rows = data.content || [];
 
-  const changeStatus = (value) => {
-    setStatus(value);
+  const changeFilter = (value) => {
+    setFilterValue(value);
     setPage(0);
   };
 
@@ -146,10 +149,16 @@ export default function PlanRequestsBento() {
       <PageHeader title="Solicitudes de plan" subtitle="Solicitudes de los locales: aprueba una vez confirmado el pago recibido por fuera" />
 
       <div className="max-w-xs">
-        <Select label="Estado" value={status} onChange={(e) => changeStatus(e.target.value)}>
+        <Select label="Estado" value={filterValue} onChange={(e) => changeFilter(e.target.value)}>
           {FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
         </Select>
       </div>
+
+      {filter.channel === 'ONLINE' && (
+        <p className="text-xs font-medium text-ink-soft">
+          Son pagos que el local no terminó o que Wompi rechazó: no tienes que aprobarlos. El plan se activa solo cuando Wompi confirma el pago.
+        </p>
+      )}
 
       {infoMsg && (
         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 rounded-xl text-xs font-bold flex items-center gap-2">
@@ -190,7 +199,9 @@ export default function PlanRequestsBento() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {rows.map((r) => {
+                  const unpaidOnline = r.status === 'PENDING' && r.paymentChannel === 'ONLINE';
+                  return (
                   <tr key={r.id} className="border-t border-line">
                     <td data-label="" className="px-2 py-3 font-extrabold text-ink">{r.storeName}</td>
                     <td data-label="Plan" className="px-2 py-3 font-semibold text-ink-soft">{r.planName}</td>
@@ -200,13 +211,15 @@ export default function PlanRequestsBento() {
                     <td data-label="Solicitada por" className="px-2 py-3 text-ink-soft">{r.requestedBy || '—'}</td>
                     <td data-label="Pago" className="px-2 py-3 text-ink-soft">{paymentChannelLabel(r.paymentChannel)}</td>
                     <td data-label="Estado" className="px-2 py-3">
-                      <Badge tone={planRequestStatusTone(r.status)}>{planRequestStatusLabel(r.status)}</Badge>
+                      <Badge tone={unpaidOnline ? 'neutral' : planRequestStatusTone(r.status)}>
+                        {unpaidOnline ? 'Sin pagar' : planRequestStatusLabel(r.status)}
+                      </Badge>
                     </td>
                     <td data-label="Referencia / motivo" className="px-2 py-3 text-ink-soft">
                       {r.paymentReference || r.rejectionReason || '—'}
                     </td>
                     <td data-label="Acciones" className="px-2 py-3 text-right space-x-2">
-                      {r.status === 'PENDING' && (
+                      {r.status === 'PENDING' && !unpaidOnline && (
                         <>
                           <Button size="sm" icon={Check} onClick={() => { setInfoMsg(''); setReviewing({ kind: 'approve', request: r }); }}>
                             Aprobar
@@ -218,7 +231,8 @@ export default function PlanRequestsBento() {
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

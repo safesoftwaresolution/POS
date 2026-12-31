@@ -1,5 +1,6 @@
 package com.sciencebot.pos.subscriptions.internal.repositories;
 
+import com.sciencebot.pos.subscriptions.PlanPaymentChannel;
 import com.sciencebot.pos.subscriptions.PlanRequestStatus;
 import com.sciencebot.pos.subscriptions.internal.entities.PlanRequest;
 import org.springframework.data.domain.Page;
@@ -8,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,7 +19,8 @@ public interface PlanRequestRepository extends JpaRepository<PlanRequest, Long> 
 
     Optional<PlanRequest> findByIdAndStoreId(Long id, Long storeId);
 
-    Page<PlanRequest> findByStatus(PlanRequestStatus status, Pageable pageable);
+    Page<PlanRequest> findByStatusInAndPaymentChannelIn(Collection<PlanRequestStatus> statuses,
+                                                        Collection<PlanPaymentChannel> channels, Pageable pageable);
 
     /**
      * APPROVED requests (of any store) whose payment reference equals {@code reference} ignoring case and

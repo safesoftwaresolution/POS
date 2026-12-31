@@ -40,7 +40,7 @@ class TenantScopedRepositoriesTest {
             "ElectronicInvoiceRepository.findDueForRetry",
             // Bandeja del back office (SUPER_ADMIN): lista las solicitudes de plan de TODOS los locales por estado.
             // Solo la usa GET /backoffice/plan-requests; las consultas del local (crear, cancelar, "me") filtran por storeId.
-            "PlanRequestRepository.findByStatus",
+            "PlanRequestRepository.findByStatusInAndPaymentChannelIn",
             // Aviso de referencia de pago repetida (SUPER_ADMIN, GET /backoffice/plan-requests/reference-matches y la marca
             // del evento al aprobar): la referencia se compara entre las solicitudes aprobadas de TODOS los locales, porque
             // el mismo pago no debe aprobarse dos veces aunque lo pidan locales distintos.

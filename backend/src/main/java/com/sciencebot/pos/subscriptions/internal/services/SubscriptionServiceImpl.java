@@ -53,6 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +68,8 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     private static final int MAX_NOTIFICATION_MESSAGE = 500;
     private static final int MAX_REFERENCE_MATCHES = 10;
     private static final String PLAN_PAGE = "/plan";
+    private static final String PAID_ONLINE = "Esta solicitud se paga en línea: el plan se activa solo cuando Wompi confirma "
+            + "el pago. Si el local quiere pagar de otra forma, debe cancelarla y pedir ayuda a soporte.";
     private static final String REFERENCE_REQUIRED = "La referencia del pago es obligatoria";
     /** Actor of everything a confirmed online payment does (plan request, subscription event, store audit). */
     static final String PAYMENT_ACTOR = "wompi";
@@ -259,12 +262,12 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     // --- Back office ---
 
     @Override
-    public Page<PlanRequestDto> listRequests(PlanRequestStatus status, Pageable pageable) {
+    public Page<PlanRequestDto> listRequests(PlanRequestStatus status, PlanPaymentChannel channel, Pageable pageable) {
         Pageable newestFirst = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
                 Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
-        Page<PlanRequest> page = status == null
-                ? planRequests.findAll(newestFirst)
-                : planRequests.findByStatus(status, newestFirst);
+        Page<PlanRequest> page = planRequests.findByStatusInAndPaymentChannelIn(
+                status == null ? EnumSet.allOf(PlanRequestStatus.class) : EnumSet.of(status),
+                channel == null ? EnumSet.allOf(PlanPaymentChannel.class) : EnumSet.of(channel), newestFirst);
         Map<Long, String> storeNames = new HashMap<>();
         Map<String, String> planNames = planNames();
         return page.map(request -> planRequestMapper.toDto(request,
@@ -480,7 +483,8 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     /**
      * Serializes the decision on a request per store: finds the store without loading the request, takes the store's
      * subscription lock, and only then loads the request, so the status read is the one committed by whoever held the
-     * lock before. A request that is no longer PENDING is a conflict.
+     * lock before. A request that is no longer PENDING is a conflict, and so is one paid online: nobody reviews it, the
+     * provider's confirmation approves it ({@link #approveByPayment}).
      */
     private PendingRequest lockPending(Long requestId) {
         Long storeId = planRequests.findStoreIdById(requestId)
@@ -489,6 +493,9 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
         PlanRequest request = planRequests.findById(requestId)
                 .orElseThrow(() -> new EntityNotFoundException("Solicitud no encontrada con ID: " + requestId));
         requirePending(request);
+        if (request.getPaymentChannel() == PlanPaymentChannel.ONLINE) {
+            throw new IllegalStateException(PAID_ONLINE);
+        }
         return new PendingRequest(subscription, request);
     }
 

@@ -3,6 +3,7 @@ package com.sciencebot.pos.subscriptions.internal.controllers;
 import com.sciencebot.pos.subscriptions.ApprovePlanRequestCommand;
 import com.sciencebot.pos.subscriptions.PlanRequestDto;
 import com.sciencebot.pos.subscriptions.PlanRequestPageDto;
+import com.sciencebot.pos.subscriptions.PlanPaymentChannel;
 import com.sciencebot.pos.subscriptions.PlanRequestStatus;
 import com.sciencebot.pos.subscriptions.ReferenceMatchDto;
 import com.sciencebot.pos.subscriptions.RejectPlanRequestCommand;
@@ -47,12 +48,13 @@ class BackofficeSubscriptionController {
 
     @GetMapping("/plan-requests")
     @Operation(summary = "Listar solicitudes de plan",
-            description = "De la más reciente a la más antigua. status: PENDING, APPROVED, REJECTED, CANCELED o ALL (también si falta). 400 si el estado no existe.")
+            description = "De la más reciente a la más antigua. status: PENDING, APPROVED, REJECTED, CANCELED o ALL (también si falta). channel: SUPPORT o ONLINE (si falta, ambos). 400 si el estado o el canal no existe.")
     public ResponseEntity<PlanRequestPageDto> listRequests(
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) PlanPaymentChannel channel,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(planRequestMapper.toPage(subscriptionFacade.listRequests(parseStatus(status),
+        return ResponseEntity.ok(planRequestMapper.toPage(subscriptionFacade.listRequests(parseStatus(status), channel,
                 PageRequest.of(page, Math.min(size, MAX_PAGE_SIZE)))));
     }
 
@@ -68,14 +70,14 @@ class BackofficeSubscriptionController {
 
     @PostMapping("/plan-requests/{id}/approve")
     @Operation(summary = "Aprobar una solicitud de plan",
-            description = "Cambia el plan del local y abre un período pagado. Requiere la referencia del pago recibido por fuera. 409 si no está pendiente.")
+            description = "Cambia el plan del local y abre un período pagado. Requiere la referencia del pago recibido por fuera. 409 si no está pendiente o si se paga en línea.")
     public ResponseEntity<PlanRequestDto> approve(@PathVariable Long id, @Valid @RequestBody ApprovePlanRequestCommand command) {
         return ResponseEntity.ok(subscriptionFacade.approveRequest(id, command));
     }
 
     @PostMapping("/plan-requests/{id}/reject")
     @Operation(summary = "Rechazar una solicitud de plan",
-            description = "Requiere un motivo, que se muestra al local. 409 si no está pendiente.")
+            description = "Requiere un motivo, que se muestra al local. 409 si no está pendiente o si se paga en línea.")
     public ResponseEntity<PlanRequestDto> reject(@PathVariable Long id, @Valid @RequestBody RejectPlanRequestCommand command) {
         return ResponseEntity.ok(subscriptionFacade.rejectRequest(id, command));
     }

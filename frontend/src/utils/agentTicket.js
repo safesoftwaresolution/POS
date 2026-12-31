@@ -29,7 +29,7 @@ const stockOf = (product) => (isService(product) ? Infinity : (product.quantityA
  *   cual, al final: el asistente no las conoce.
  * - `customer`: el cliente del ticket o `null` si no esta en la lista local (el POS conserva el suyo).
  * - `paymentMethod`: el dictado o, si no se dijo, el que ya tenia el POS.
- * - `cashTendered`: lo dictado en efectivo; sin dato (o con otro medio) el pago es exacto, igual que hace el cobro normal.
+ * - `cashTendered`: lo dictado en efectivo; sin dato el pago es exacto; con otro medio queda vacio, igual que en el cobro normal.
  */
 export function applyAgentTicket({ ticket, productsList = [], customersList = [], currentPaymentMethod = 'CASH', keptLines = [] }) {
   const fromAssistant = ticket.lines.map((line) => {
@@ -55,7 +55,7 @@ export function applyAgentTicket({ ticket, productsList = [], customersList = []
       ? customersList.find((candidate) => Number(candidate.id) === Number(ticket.customer.id)) ?? null
       : null,
     paymentMethod,
-    cashTendered: String(dictatedCash ?? total),
+    cashTendered: paymentMethod === 'CASH' ? String(dictatedCash ?? total) : '',
     confirmationRequested: Boolean(ticket.confirmationRequested),
   };
 }

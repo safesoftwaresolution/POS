@@ -489,7 +489,8 @@ export default function POSBento() {
   });
   const { total, discount, manualDiscount, promotionDiscount, payments, splitValid, cashDue } = amounts;
 
-  const cashNumber = parseFloat(cashTendered) || 0;
+  // With another method first, a blank "received" means the cash part was handed over exactly.
+  const cashNumber = cashTendered === '' && selectedPaymentMethod !== 'CASH' ? cashDue : parseFloat(cashTendered) || 0;
   const change = cashNumber - cashDue;
   const paymentIsCredit = selectedPaymentMethod === 'CREDIT';
 
@@ -759,7 +760,7 @@ export default function POSBento() {
           onSelectPaymentMethod={(code) => {
             setSelectedPaymentMethod(code);
             setSplit(null);
-            setCashTendered(code === 'CASH' ? '' : total.toString());
+            setCashTendered('');
           }}
           billing={billing}
           issueDian={issueDian && dianAvailable}

@@ -98,9 +98,11 @@ export default function CheckoutModal({
 }) {
   const [showCreateCustomer, setShowCreateCustomer] = useState(false);
   const isCash = selectedPaymentMethod === 'CASH';
-  const cashNumber = parseFloat(cashTendered) || 0;
   const due = cashDue ?? (isCash ? total : 0);
   const needsCash = isCash || due > 0;
+  // With another method first, a blank "received" means the cash part was handed over exactly.
+  const exactByDefault = !isCash && !cashTendered;
+  const cashNumber = exactByDefault ? due : parseFloat(cashTendered) || 0;
   const change = cashNumber - due;
   const isCredit = selectedPaymentMethod === 'CREDIT';
   const creditCustomerId = isCredit && !isGeneralCustomer(selectedCustomer) ? selectedCustomer.id : null;
@@ -303,10 +305,15 @@ export default function CheckoutModal({
                       autoFocus={isCash}
                       value={cashTendered}
                       onChange={onCashTenderedChange}
-                      placeholder="0"
+                      placeholder={exactByDefault ? Number(due).toLocaleString('es-CO') : '0'}
                       className="h-12 pl-9 pr-4 rounded-2xl text-lg font-black tabular-nums dark:focus:border-brand"
                     />
                   </div>
+                  {!isCash && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-ink-soft">
+                      Parte en efectivo: {money(due)}. Déjalo vacío si te pagaron exacto; escribe solo el billete recibido para calcular el vuelto.
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">

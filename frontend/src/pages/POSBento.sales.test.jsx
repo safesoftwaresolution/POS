@@ -5,6 +5,7 @@ import POSBento from './POSBento';
 import { getPosCatalogApi, setProductPinApi } from '../services/productsApi';
 import { getCustomerApi, getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
+import { getParameterValuesApi } from '../services/parametersApi';
 import { getCashAccessApi, getCurrentCashSessionApi, openCashSessionApi } from '../services/cashRegisterApi';
 
 const notify = vi.fn();
@@ -79,6 +80,25 @@ describe('POS sale', () => {
     await act(async () => refuse(new Error('Sin conexión')));
     expect(cards()).toEqual(['Agregar Arroz Diana', 'Agregar Aceite']);
     expect(screen.getByText('Sin conexión')).toBeTruthy();
+  });
+
+  it('takes the cash part of a split as exact when nothing is typed as received', async () => {
+    vi.mocked(getParameterValuesApi).mockResolvedValue([
+      { code: 'CASH', label: 'Efectivo', active: true }, { code: 'NEQUI', label: 'Nequi', active: true },
+    ]);
+    vi.mocked(createSaleApi).mockResolvedValue({ id: 9, invoiceNumber: 'V-9' });
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar Aceite' }));
+    fireEvent.click(screen.getByRole('button', { name: /COBRAR/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Nequi' }));
+    fireEvent.click(screen.getByText('Pagar con varios medios'));
+    fireEvent.change(screen.getByLabelText('Valor del medio 2'), { target: { value: '700' } });
+
+    expect(screen.getByLabelText('Efectivo recibido').value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar cobro/ }));
+
+    await waitFor(() => expect(createSaleApi).toHaveBeenCalled());
+    expect(vi.mocked(createSaleApi).mock.calls[0][0].cashReceived).toBe(700);
   });
 
   it('preselects the general customer even when another one is listed first', async () => {

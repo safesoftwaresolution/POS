@@ -299,7 +299,8 @@ export default function CheckoutModal({
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 font-black text-gray-400">$</span>
                     <MoneyInput
                       id="checkout-cash"
-                      autoFocus
+                      // Only a cash sale: with another method first the field appears while a part is being typed.
+                      autoFocus={isCash}
                       value={cashTendered}
                       onChange={onCashTenderedChange}
                       placeholder="0"

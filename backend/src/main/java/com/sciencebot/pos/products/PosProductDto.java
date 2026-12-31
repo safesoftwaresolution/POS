@@ -19,12 +19,14 @@ public record PosProductDto(
         java.util.List<PresentationDto> presentations,
         /** Sold by weight: stock counts grams and the price is per kilo. */
         boolean soldByWeight,
-        String scalePlu
+        String scalePlu,
+        /** The signed-in user pinned it to the top of their POS screen. */
+        boolean pinned
 ) {
     public PosProductDto(Long id, String internalCode, String barcode, String name, String categoryName,
                          BigDecimal salePrice, int quantityAvailable, int minStock, String imageUrl,
                          java.util.List<PresentationDto> presentations) {
         this(id, internalCode, barcode, name, categoryName, salePrice, quantityAvailable, minStock, imageUrl,
-                presentations, false, null);
+                presentations, false, null, false);
     }
 }

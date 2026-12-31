@@ -106,6 +106,23 @@ public class ProductController {
         return ResponseEntity.ok(productFacade.listForPos());
     }
 
+    @PutMapping("/{id}/pin")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR', 'SELLER')")
+    @Operation(summary = "Fijar un producto en mi punto de venta",
+            description = "El producto sale al principio del POS **solo para el usuario autenticado**. Repetirlo no cambia nada.")
+    public ResponseEntity<Void> pinProduct(@PathVariable Long id) {
+        productFacade.setPinned(id, true);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}/pin")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR', 'SELLER')")
+    @Operation(summary = "Quitar un producto fijado de mi punto de venta")
+    public ResponseEntity<Void> unpinProduct(@PathVariable Long id) {
+        productFacade.setPinned(id, false);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{id}/presentations")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'SUPERVISOR')")
     @Operation(summary = "Presentaciones de un producto",

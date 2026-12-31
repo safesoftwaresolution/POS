@@ -7,8 +7,8 @@
 ## Tasks
 | ID | S# | Route | Status | Evidence |
 |----|----|-------|--------|----------|
-| T1 | S1,S2 | `V88` table `user_product_pins`; `PUT`/`DELETE /products/{id}/pin`; `pinned` on `/products/pos` for the signed-in user | pending | |
-| T2 | S1 | POS: pin button on product cards, pinned entries first | pending | |
+| T1 | S1,S2 | `V88` table `user_product_pins`; `PUT`/`DELETE /products/{id}/pin`; `pinned` on `/products/pos` for the signed-in user | done | `ProductPinTest`, `V88MigrationSqlTest` |
+| T2 | S1 | POS: pin button on product cards, pinned entries first | done | `posCatalog`, `ProductCatalog`, `POSBento.sales` tests: RED then green |
 | T3 | all | Docs and verification | pending | |
 
 ## Log

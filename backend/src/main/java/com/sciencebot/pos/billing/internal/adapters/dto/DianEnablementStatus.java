@@ -11,7 +11,7 @@ public record DianEnablementStatus(Stage stage, String rawValue) {
         AUTHORIZED,
         /** El set de pruebas se envió y la DIAN aún no responde. */
         PENDING,
-        /** El proveedor no reporta ningún estado: no se ha iniciado la habilitación. */
+        /** Sin estado, o el proveedor dice que aún no está habilitada: falta enviar el set de pruebas. */
         NOT_STARTED,
         /** Cualquier otro valor del proveedor (ver {@code rawValue}). */
         OTHER
@@ -25,7 +25,8 @@ public record DianEnablementStatus(Stage stage, String rawValue) {
         String value = rawValue.trim().toUpperCase();
         Stage stage = switch (value) {
             case "AUTHORIZED" -> Stage.AUTHORIZED;
-            case "PENDING" -> Stage.PENDING;
+            case "PENDING", "IN_PROCESS" -> Stage.PENDING;
+            case "UNAUTHORIZED" -> Stage.NOT_STARTED;
             default -> Stage.OTHER;
         };
         return new DianEnablementStatus(stage, rawValue.trim());

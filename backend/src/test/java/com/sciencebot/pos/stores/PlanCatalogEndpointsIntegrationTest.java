@@ -110,7 +110,7 @@ class PlanCatalogEndpointsIntegrationTest {
     @Test
     @WithMockUser(roles = "SUPER_ADMIN")
     void putWithNoPacksRemovesThem_andAnUnknownPlanIs404() throws Exception {
-        String body = "{\"name\":\"Sin paquetes\",\"maxAdditionalUsers\":2,\"billingIncluded\":true,\"extraPacks\":[]}";
+        String body = "{\"name\":\"Sin paquetes\",\"maxAdditionalUsers\":2,\"includedDocumentsPerYear\":300,\"billingIncluded\":true,\"extraPacks\":[]}";
 
         mockMvc.perform(put("/api/v1/backoffice/plans/" + CODE).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())

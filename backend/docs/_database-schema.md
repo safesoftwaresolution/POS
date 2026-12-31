@@ -97,7 +97,8 @@ erDiagram
 | subscriptions | `store_subscriptions` | V50 | PK/FK = `store_id` (una por local); `kind` TRIAL/PAID/COURTESY; `current_period_end` nulo = cortesía sin vencimiento; `last_notified_*` para el job de avisos (T4) |
 | subscriptions | `subscription_events` | V50 | Historial de solo inserción (`event_type`, `detail`, `performed_by`) |
 | stores | `plan_extra_packs` | V51 | Paquetes adicionales de documentos de un plan (solo catálogo); único `(plan_code, documents)`; catálogo global, sin `store_id` |
-| subscriptions | `plan_requests` | V50 | Solicitudes de plan del local; `amount` fijado al solicitar; índices `(status, created_at)` y `(store_id, status)` |
+| payments | `payment_attempts` | V86 | Intentos de pago en línea con Wompi; `reference` y `provider_transaction_id` únicos; FK `store_id`; índices `(purpose, purpose_id)` y `(status, updated_at)` |
+| subscriptions | `plan_requests` | V50, V87 | Solicitudes de plan del local; `amount` fijado al solicitar; índices `(status, created_at)` y `(store_id, status)` |
 
 `backoffice` y `storage` no tienen tablas propias (`backoffice` opera sobre `users` y `stores`; `storage` guarda en Cloudflare R2).
 
@@ -181,7 +182,7 @@ Historial inmutable de asignaciones de usuarios a locales hechas por el SUPER_AD
 |---|---|
 | `store_subscriptions` | `store_id` BIGINT PK y FK → `stores(id)`; `kind` VARCHAR(10) (`TRIAL`, `PAID`, `COURTESY`); `current_period_start` TIMESTAMP; `current_period_end` TIMESTAMP nulo (cortesía sin fin); `last_notified_state` VARCHAR(20) y `last_notified_period_end` TIMESTAMP nulos (job de avisos); `created_at`, `updated_at` |
 | `subscription_events` | `id` BIGSERIAL PK; `store_id` FK; `event_type` VARCHAR(30) (`BACKFILLED`, `TRIAL_STARTED`, `PLAN_REQUESTED`, `REQUEST_CANCELED`, `REQUEST_APPROVED`, `REQUEST_REJECTED`, `PERIOD_SET`); `detail` VARCHAR(500); `performed_by` VARCHAR(100); `created_at`. Índice `IDX_subscription_events_store (store_id, created_at)` |
-| `plan_requests` | `id` BIGSERIAL PK; `store_id` FK; `plan_code` FK → `plans(code)`; `billing_cycle` (`MONTHLY`, `YEARLY`); `amount` DECIMAL(12,2); `status` (`PENDING`, `APPROVED`, `REJECTED`, `CANCELED`); `requested_by`, `created_at`, `reviewed_by`, `reviewed_at`, `payment_reference` VARCHAR(200), `rejection_reason` VARCHAR(500). Índices `IDX_plan_requests_status_created (status, created_at)` y `IDX_plan_requests_store_status (store_id, status)` |
+| `plan_requests` | `id` BIGSERIAL PK; `store_id` FK; `plan_code` FK → `plans(code)`; `billing_cycle` (`MONTHLY`, `YEARLY`); `amount` DECIMAL(12,2); `status` (`PENDING`, `APPROVED`, `REJECTED`, `CANCELED`); `requested_by`, `created_at`, `reviewed_by`, `reviewed_at`, `payment_reference` VARCHAR(200), `rejection_reason` VARCHAR(500); `payment_channel` VARCHAR(10) NOT NULL por defecto `SUPPORT` (`ONLINE`, `SUPPORT`; V87, sin `CHECK`). Índices `IDX_plan_requests_status_created (status, created_at)` y `IDX_plan_requests_store_status (store_id, status)` |
 
 Relleno de la migración (S9): una fila `COURTESY` sin fin y un evento `BACKFILLED` por cada local `ACTIVE`, `SUSPENDED` o `INACTIVE`; los `PENDING_VERIFICATION` y `REJECTED` no reciben nada (la prueba se abre al aprobarlos). `StorePurgeDao.purge` borra las tres tablas del local antes de borrar el local.
 
@@ -300,7 +301,7 @@ Antes este documento los listaba como existentes; **no hay ninguna migración qu
 Toda modificación al esquema físico (tablas, columnas, datos semilla, índices) **DEBE** gestionarse mediante scripts de Flyway.
 
 - **Ubicación obligatoria**: `src/main/resources/db/migration/`
-- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V85`.
+- **Nomenclatura**: `V<Versión>__<Descripcion_Breve>.sql` (ej. `V31__Customer_Credit.sql`). La siguiente libre es `V87`.
 - **Inmutabilidad**: una migración ya aplicada **nunca** se modifica; la corrección va en una versión nueva.
 - **Validación**: Hibernate usa `ddl-auto=validate` en dev y prod, por lo que cualquier discrepancia entre entidades y esquema falla el arranque. Solo el perfil `test` deja que Hibernate cree el esquema (`create-drop`, Flyway desactivado); los `V*MigrationSqlTest` ejecutan Flyway a mano contra su propia H2.
 - **Compatibilidad H2**: las migraciones con datos deben ser seguras en H2 (perfil `dev`); H2 2.4.x falla al validar `CHECK … IN (…)` desde una conexión distinta a la que los creó.
@@ -321,3 +322,23 @@ Las migraciones de facturación se renumeraron de V33–V39 a V38–V44 para ir 
 ## V84: inicio de vigencia del bono
 
 `promotions.valid_from` (`DATE`, nulo): primer día en que se recibe el bono.
+
+## Tabla `payment_attempts` (módulo payments, V86)
+
+`V86__Payment_Attempts.sql`. Sin `CHECK` (los valores se validan en la aplicación, por el bug de H2 2.4.x al validar `CHECK … IN (…)`). Reglas en `modules/payments/spec.md`.
+
+| Columna | Detalle |
+|---|---|
+| `id` | BIGSERIAL PK |
+| `reference` | VARCHAR(64) NOT NULL, única (`PLAN-{purposeId}-{aleatorio}`) |
+| `purpose` / `purpose_id` | VARCHAR(30) / BIGINT NOT NULL; hoy `PLAN_REQUEST` + id de `plan_requests` (sin FK: el propósito es genérico) |
+| `store_id` | BIGINT NOT NULL, FK → `stores(id)` |
+| `amount_in_cents` / `currency` | BIGINT NOT NULL / VARCHAR(3) NOT NULL |
+| `environment` | VARCHAR(10) NOT NULL (`SANDBOX`, `PRODUCTION`) |
+| `status` | VARCHAR(15) NOT NULL (`PENDING`, `APPROVED`, `DECLINED`, `VOIDED`, `ERROR`, `MISMATCH`) |
+| `provider_transaction_id` | VARCHAR(64) nulo, único (nulo = el usuario no inició el pago en Wompi) |
+| `payment_method_type` / `status_message` | VARCHAR(30) / VARCHAR(255) nulos |
+| `created_by` | VARCHAR(100) |
+| `created_at`, `updated_at` | TIMESTAMP NOT NULL; `finalized_at` TIMESTAMP nulo |
+
+Índices: `(purpose, purpose_id)` y `(status, updated_at)`.

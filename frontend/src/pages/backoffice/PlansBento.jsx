@@ -20,10 +20,12 @@ const toNullable = (digits) => (digits === '' ? null : Number(digits));
 const onlyDigits = (value) => value.replace(/\D/g, '');
 
 /** Returns the first problem of the form (same rules as the backend), or '' when it can be sent. */
-function validate({ name, users, documents, packs }) {
+function validate({ name, users, documents, billing, packs }) {
   if (!name.trim()) return 'El nombre del plan es obligatorio.';
   if (name.trim().length > 50) return 'El nombre del plan no puede pasar de 50 caracteres.';
   if (users === '' || Number(users) > MAX_USERS) return 'Los usuarios adicionales deben estar entre 0 y 1.000.';
+  // Without a number the backend would apply no limit at all.
+  if (billing && documents === '') return 'Indica cuántos documentos por año incluye un plan con facturación electrónica.';
   if (documents !== '' && Number(documents) > MAX_DOCUMENTS) return 'Los documentos por año no pueden pasar de 1.000.000.';
   if (packs.some((p) => p.documents === '' || p.price === '' || Number(p.documents) < 1)) {
     return 'Cada paquete necesita documentos y precio.';
@@ -54,7 +56,7 @@ function EditPlanModal({ plan, onClose, onSaved }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const problem = validate({ name, users, documents, packs });
+    const problem = validate({ name, users, documents, billing, packs });
     if (problem) {
       setError(problem);
       return;
@@ -96,7 +98,7 @@ function EditPlanModal({ plan, onClose, onSaved }) {
             label="Documentos incluidos por año"
             inputMode="numeric"
             autoComplete="off"
-            placeholder="Sin definir"
+            placeholder={billing ? 'Obligatorio' : 'Sin definir'}
             value={documents}
             onChange={(e) => setDocuments(onlyDigits(e.target.value))}
           />
@@ -104,7 +106,7 @@ function EditPlanModal({ plan, onClose, onSaved }) {
           <MoneyInput label="Precio anual (COP)" value={yearly} onChange={setYearly} placeholder="Sin definir" />
         </div>
         <p className="text-[11px] font-medium text-ink-muted">
-          Los usuarios adicionales se suman al administrador (de 0 a 1.000). Deja vacíos los precios o los documentos que aún no estén definidos.
+          Los usuarios adicionales se suman al administrador (de 0 a 1.000). Deja vacíos los precios que aún no estén definidos. Los documentos por año son obligatorios si el plan incluye facturación electrónica.
         </p>
 
         <label className="flex items-center gap-2 text-xs font-bold text-ink cursor-pointer">

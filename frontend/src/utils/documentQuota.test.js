@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canIssueElectronicInvoice, documentQuotaUsage, documentsRemainingLabel } from './documentQuota';
+import { canIssueElectronicInvoice, documentQuotaBlockNote, documentQuotaUsage, documentsRemainingLabel } from './documentQuota';
 
 const quota = (overrides = {}) => ({
   unlimited: false,
@@ -19,6 +19,27 @@ describe('canIssueElectronicInvoice', () => {
     expect(canIssueElectronicInvoice({ active: true, documentQuotaExhausted: true })).toBe(false);
     expect(canIssueElectronicInvoice({ active: false, documentQuotaExhausted: false })).toBe(false);
     expect(canIssueElectronicInvoice(null)).toBe(false);
+  });
+});
+
+describe('documentQuotaBlockNote', () => {
+  it('says the documents ran out when the plan includes invoicing', () => {
+    expect(documentQuotaBlockNote({ documentQuotaExhausted: true, invoicingNotIncluded: false })).toEqual({
+      title: 'Se agotaron las facturas electrónicas del plan',
+      detail: 'El plan ya usó sus documentos de este año. La venta se registra con su comprobante normal.',
+    });
+  });
+
+  it('says the plan does not include invoicing', () => {
+    expect(documentQuotaBlockNote({ documentQuotaExhausted: true, invoicingNotIncluded: true })).toEqual({
+      title: 'El plan no incluye facturación electrónica',
+      detail: 'La venta se registra con su comprobante normal.',
+    });
+  });
+
+  it('is null while an invoice can be issued', () => {
+    expect(documentQuotaBlockNote({ documentQuotaExhausted: false })).toBeNull();
+    expect(documentQuotaBlockNote(null)).toBeNull();
   });
 });
 

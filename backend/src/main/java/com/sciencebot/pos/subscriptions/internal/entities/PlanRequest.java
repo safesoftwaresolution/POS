@@ -1,6 +1,7 @@
 package com.sciencebot.pos.subscriptions.internal.entities;
 
 import com.sciencebot.pos.subscriptions.BillingCycle;
+import com.sciencebot.pos.subscriptions.PlanPaymentChannel;
 import com.sciencebot.pos.subscriptions.PlanRequestStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,6 +14,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -45,6 +47,12 @@ public class PlanRequest {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 15)
     private PlanRequestStatus status;
+
+    /** What the store chose when it created the request; paying a SUPPORT request online later does not change it. */
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'SUPPORT'")
+    @Column(name = "payment_channel", nullable = false, updatable = false, length = 10)
+    private PlanPaymentChannel paymentChannel = PlanPaymentChannel.SUPPORT;
 
     @Column(name = "requested_by", length = 100, updatable = false)
     private String requestedBy;

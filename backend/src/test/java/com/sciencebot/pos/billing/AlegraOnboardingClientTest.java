@@ -9,6 +9,7 @@ import com.sciencebot.pos.billing.internal.adapters.alegra.AlegraOnboardingClien
 import com.sciencebot.pos.billing.internal.adapters.dto.CompanyProfileData;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianEnablementStatus;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianResolutionData;
+import com.sciencebot.pos.billing.internal.adapters.dto.ProviderCompanyMatch;
 import com.sciencebot.pos.billing.internal.repositories.StoreBillingConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import org.springframework.web.client.RestClient;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.*;
@@ -50,6 +52,81 @@ class AlegraOnboardingClientTest {
     private static CompanyProfileData profile() {
         return new CompanyProfileData("Tienda Don Pepe SAS", "Don Pepe", "901234567", "8", 1, "31", "O-13;R-99-PN",
                 List.of("4711", "4721"), "dueno@donpepe.co", "3001234567", "Calle 10 # 20-30", "05001", "05");
+    }
+
+    private Optional<ProviderCompanyMatch> findWith(String companies) {
+        server.expect(requestTo(PRODUCTION_URL + "/companies?identification=901234567"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer " + PRODUCTION_TOKEN))
+                .andRespond(withSuccess("{\"companies\":[" + companies + "]}", MediaType.APPLICATION_JSON));
+        return client.findCompany(BillingEnvironment.PRODUCTION, "901234567");
+    }
+
+    /** The listing only locates the company: its state is read from {@code GET /companies/{id}}. */
+    private Optional<ProviderCompanyMatch> findWithDetail(String extra) {
+        server.expect(requestTo(PRODUCTION_URL + "/companies?identification=901234567"))
+                .andRespond(withSuccess("{\"companies\":[" + company("") + "]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(PRODUCTION_URL + "/companies/" + COMPANY_ID))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer " + PRODUCTION_TOKEN))
+                .andRespond(withSuccess("{\"company\":" + company(extra) + "}", MediaType.APPLICATION_JSON));
+        return client.findCompany(BillingEnvironment.PRODUCTION, "901234567");
+    }
+
+    private static String company(String extra) {
+        return "{\"id\":\"" + COMPANY_ID + "\",\"identification\":\"901234567\"" + extra + "}";
+    }
+
+    @Test
+    void findCompany_ReturnsALinkableCompanyThatHasNotStartedItsDianEnablement() {
+        assertEquals(Optional.of(new ProviderCompanyMatch(COMPANY_ID, true)), findWithDetail(""));
+        server.reset();
+        assertEquals(Optional.of(new ProviderCompanyMatch(COMPANY_ID, true)), findWithDetail(
+                ",\"status\":\"active\",\"type\":\"associated\",\"governmentStatus\":{\"invoices\":\"UNAUTHORIZED\"}"));
+    }
+
+    @Test
+    void findCompany_ACompanyThatCanInvoiceOrIsNotAnActiveAssociatedOneIsNotLinkable() {
+        for (String extra : List.of(",\"governmentStatus\":{\"invoices\":\"AUTHORIZED\"}",
+                ",\"governmentStatus\":{\"invoices\":\"IN_PROCESS\"}",
+                ",\"status\":\"inactive\"", ",\"type\":\"main\"")) {
+            server.reset();
+            assertEquals(Optional.of(new ProviderCompanyMatch(COMPANY_ID, false)), findWithDetail(extra), extra);
+        }
+    }
+
+    @Test
+    void findCompany_IsEmptyWhenNoCompanyHasThatExactNit() {
+        assertEquals(Optional.empty(), findWith(""));
+        server.reset();
+        assertEquals(Optional.empty(), findWith("{\"id\":\"other\",\"identification\":\"9012345678\"}"));
+        server.reset();
+        server.expect(requestTo(PRODUCTION_URL + "/companies?identification=901234567"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        assertEquals(Optional.empty(), client.findCompany(BillingEnvironment.PRODUCTION, "901234567"));
+    }
+
+    @Test
+    void findCompany_FailsWhenTheDetailCannotBeRead() {
+        server.expect(requestTo(PRODUCTION_URL + "/companies?identification=901234567"))
+                .andRespond(withSuccess("{\"companies\":[" + company("") + "]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(PRODUCTION_URL + "/companies/" + COMPANY_ID)).andRespond(withServerError());
+
+        assertThrows(AlegraApiException.class, () -> client.findCompany(BillingEnvironment.PRODUCTION, "901234567"));
+    }
+
+    @Test
+    void findCompany_NeverGuessesBetweenSeveralCompaniesNorFromAnUnreadableAnswer() {
+        assertThrows(BillingNotEnabledException.class, () -> findWith(company("") + "," + company("")));
+        server.reset();
+        assertThrows(AlegraApiException.class, () -> findWith("{\"identification\":\"901234567\"}"));
+        server.reset();
+        server.expect(requestTo(PRODUCTION_URL + "/companies?identification=901234567"))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        assertThrows(AlegraApiException.class, () -> client.findCompany(BillingEnvironment.PRODUCTION, "901234567"));
+        server.reset();
+        server.expect(requestTo(PRODUCTION_URL + "/companies?identification=901234567")).andRespond(withServerError());
+        assertThrows(AlegraApiException.class, () -> client.findCompany(BillingEnvironment.PRODUCTION, "901234567"));
     }
 
     @Test
@@ -188,6 +265,22 @@ class AlegraOnboardingClientTest {
 
         assertTrue(status.isAuthorized());
         assertEquals("AUTHORIZED", status.rawValue());
+    }
+
+    @Test
+    void readEnablement_ClassifiesTheStatusesAlegraDocumentsKeepingTheRawValue() {
+        java.util.Map.of("UNAUTHORIZED", DianEnablementStatus.Stage.NOT_STARTED,
+                "IN_PROCESS", DianEnablementStatus.Stage.PENDING,
+                "PENDING", DianEnablementStatus.Stage.PENDING,
+                "REJECTED", DianEnablementStatus.Stage.OTHER).forEach((raw, stage) -> {
+            server.reset();
+            server.expect(requestTo(PRODUCTION_URL + "/companies/" + COMPANY_ID))
+                    .andRespond(withSuccess("{\"company\":" + company(
+                            ",\"governmentStatus\":{\"invoices\":\"" + raw + "\"}") + "}", MediaType.APPLICATION_JSON));
+
+            assertEquals(new DianEnablementStatus(stage, raw),
+                    client.readEnablement(BillingEnvironment.PRODUCTION, COMPANY_ID));
+        });
     }
 
     @Test

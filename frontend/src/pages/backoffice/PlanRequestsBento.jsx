@@ -9,8 +9,9 @@ import {
 } from '../../services/backoffice/subscriptionsApi';
 import { Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select } from '../../components/ui';
 import Pager from '../../components/ui/Pager';
+import PaymentIssues from '../../components/backoffice/PaymentIssues';
 import { formatDateTime, formatDateTimeFull, money } from '../../utils/format';
-import { billingCycleLabel, planRequestStatusLabel, planRequestStatusTone } from '../../utils/subscriptionStatus';
+import { billingCycleLabel, paymentChannelLabel, planRequestStatusLabel, planRequestStatusTone } from '../../utils/subscriptionStatus';
 
 const FILTERS = [
   { value: 'PENDING', label: 'Pendientes' },
@@ -164,6 +165,8 @@ export default function PlanRequestsBento() {
         </div>
       )}
 
+      <PaymentIssues />
+
       <Card className="space-y-4">
         {loading ? (
           <div className="py-8 text-center text-xs font-bold text-ink-muted">Cargando...</div>
@@ -180,6 +183,7 @@ export default function PlanRequestsBento() {
                   <th className="px-2 py-2">Monto</th>
                   <th className="px-2 py-2">Fecha</th>
                   <th className="px-2 py-2">Solicitada por</th>
+                  <th className="px-2 py-2">Pago</th>
                   <th className="px-2 py-2">Estado</th>
                   <th className="px-2 py-2">Referencia / motivo</th>
                   <th className="px-2 py-2 text-right">Acciones</th>
@@ -194,6 +198,7 @@ export default function PlanRequestsBento() {
                     <td data-label="Monto" className="px-2 py-3 font-bold text-ink tabular-nums">{money(r.amount)}</td>
                     <td data-label="Fecha" className="px-2 py-3 text-ink-soft">{formatDateTime(r.createdAt)}</td>
                     <td data-label="Solicitada por" className="px-2 py-3 text-ink-soft">{r.requestedBy || '—'}</td>
+                    <td data-label="Pago" className="px-2 py-3 text-ink-soft">{paymentChannelLabel(r.paymentChannel)}</td>
                     <td data-label="Estado" className="px-2 py-3">
                       <Badge tone={planRequestStatusTone(r.status)}>{planRequestStatusLabel(r.status)}</Badge>
                     </td>

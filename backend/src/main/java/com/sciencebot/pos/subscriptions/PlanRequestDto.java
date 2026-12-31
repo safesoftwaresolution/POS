@@ -18,5 +18,6 @@ public record PlanRequestDto(
         String reviewedBy,
         LocalDateTime reviewedAt,
         String paymentReference,
-        String rejectionReason
+        String rejectionReason,
+        PlanPaymentChannel paymentChannel
 ) {}

@@ -1,5 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { cancelPlanRequestApi, createPlanRequestApi, getMySubscriptionApi } from './subscriptionsApi';
+import {
+  cancelPlanRequestApi, createPlanRequestApi, getMySubscriptionApi, startPlanCheckoutApi, syncPlanPaymentApi,
+} from './subscriptionsApi';
 import {
   approvePlanRequestApi, getPlanRequestsApi, rejectPlanRequestApi, setStoreSubscriptionApi,
 } from './backoffice/subscriptionsApi';
@@ -28,6 +30,16 @@ it('creates and cancels plan requests with the contract paths and bodies', async
   });
   await cancelPlanRequestApi(7);
   expect(fetchApi).toHaveBeenLastCalledWith('/subscriptions/me/requests/7', { method: 'DELETE' });
+});
+
+it('starts the checkout and syncs a payment with the contract paths and bodies', async () => {
+  fetchApi.mockResolvedValue({});
+  await startPlanCheckoutApi(7);
+  expect(fetchApi).toHaveBeenLastCalledWith('/subscriptions/me/requests/7/checkout', { method: 'POST' });
+  await syncPlanPaymentApi('1234-5-6');
+  expect(fetchApi).toHaveBeenLastCalledWith('/subscriptions/me/payments/sync', {
+    method: 'POST', body: JSON.stringify({ transactionId: '1234-5-6' }),
+  });
 });
 
 it('lists back office requests, omitting the status for ALL', async () => {

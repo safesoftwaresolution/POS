@@ -14,13 +14,15 @@ public record BillingActivationSummaryDto(
         BillingEnvironment environment,
         @Schema(description = "true si el plan agotó sus documentos del año en PRODUCTION: no se puede emitir factura electrónica")
         boolean documentQuotaExhausted,
+        @Schema(description = "true si no se puede emitir en PRODUCTION porque el plan no incluye facturación electrónica ni tiene documentos extra")
+        boolean invoicingNotIncluded,
         @Schema(description = "Documentos que le quedan al plan en el año; null si no hay límite o no aplica (SANDBOX o inactiva)")
         Integer documentsRemaining
 ) {
 
     public static BillingActivationSummaryDto of(BillingActivationDto activation) {
         return new BillingActivationSummaryDto(activation.status() == BillingActivationStatus.ACTIVE,
-                activation.environment(), false, null);
+                activation.environment(), false, false, null);
     }
 
     /** With the plan's quota: it only limits real (PRODUCTION) invoices of an active store. */
@@ -29,6 +31,7 @@ public record BillingActivationSummaryDto(
         if (!base.active() || base.environment() != BillingEnvironment.PRODUCTION || quota == null) {
             return base;
         }
-        return new BillingActivationSummaryDto(true, base.environment(), quota.exhausted(), quota.remainingDocuments());
+        return new BillingActivationSummaryDto(true, base.environment(), quota.exhausted(),
+                quota.invoicingNotIncluded(), quota.remainingDocuments());
     }
 }

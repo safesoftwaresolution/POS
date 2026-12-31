@@ -69,6 +69,7 @@ class SubscriptionServiceImplTest {
         SubscriptionPolicy policy = new SubscriptionPolicy(Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC), 8, 3);
         service = new SubscriptionServiceImpl(subscriptions, events, planRequests, policy,
                 new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade,
+                org.mockito.Mockito.mock(com.sciencebot.pos.payments.PaymentFacade.class),
                 // 8 is a branch of 7: it runs on the plan of 7.
                 storeId -> storeId != null && storeId == 8L ? STORE : storeId);
     }
@@ -94,6 +95,32 @@ class SubscriptionServiceImplTest {
     }
 
     // --- branches inherit the main store's plan ---
+
+    @Test
+    void aBranchCannotStartAnOnlinePayment() {
+        TenantContext.setStoreId(8L);
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.startPlanRequestCheckout(1L));
+        verify(planRequests, never()).findByIdAndStoreId(any(), any());
+    }
+
+    /** Throwing would roll the payment back on every webhook, leaving a charged customer without any record. */
+    @Test
+    void aPaymentOfAStoreThatBecameABranch_isRecordedAsUnapplied_withoutThrowing() {
+        when(subscriptions.findByIdForUpdate(8L)).thenReturn(Optional.of(row(SubscriptionKind.PAID, NOW.plusDays(3))));
+
+        service.approveByPayment(new com.sciencebot.pos.payments.PaymentApprovedEvent("PLAN-1-X", "PLAN_REQUEST", 1L, 8L,
+                10000L, "TX-1"));
+
+        var event = org.mockito.ArgumentCaptor.forClass(
+                com.sciencebot.pos.subscriptions.internal.entities.SubscriptionEvent.class);
+        verify(events).save(event.capture());
+        assertEquals(com.sciencebot.pos.subscriptions.internal.entities.SubscriptionEventType.PAYMENT_UNAPPLIED,
+                event.getValue().getEventType());
+        assertEquals("wompi", event.getValue().getPerformedBy());
+        verify(storeFacade, never()).changePlan(any(), any(), any());
+    }
 
     @Test
     void aBranchReadsTheSubscriptionOfItsMainStore_andCannotAskForPlans() {
@@ -151,6 +178,7 @@ class SubscriptionServiceImplTest {
         SubscriptionPolicy ticking = new SubscriptionPolicy(new TickingClock(), 8, 3);
         service = new SubscriptionServiceImpl(subscriptions, events, planRequests, ticking,
                 new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade,
+                org.mockito.Mockito.mock(com.sciencebot.pos.payments.PaymentFacade.class),
                 // 8 is a branch of 7: it runs on the plan of 7.
                 storeId -> storeId != null && storeId == 8L ? STORE : storeId);
         when(subscriptions.existsById(STORE)).thenReturn(false);

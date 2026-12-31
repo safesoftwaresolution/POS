@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PlanRequestsBento from './PlanRequestsBento';
 import { formatDateTimeFull } from '../../utils/format';
+import { getPaymentIssuesApi } from '../../services/backoffice/paymentsApi';
 import {
   approvePlanRequestApi, getPlanRequestsApi, getReferenceMatchesApi, rejectPlanRequestApi,
 } from '../../services/backoffice/subscriptionsApi';
@@ -10,6 +11,13 @@ import {
 vi.mock('../../services/backoffice/subscriptionsApi', () => ({
   getPlanRequestsApi: vi.fn(), approvePlanRequestApi: vi.fn(), rejectPlanRequestApi: vi.fn(), getReferenceMatchesApi: vi.fn(),
 }));
+
+vi.mock('../../services/backoffice/paymentsApi', () => ({ getPaymentIssuesApi: vi.fn() }));
+
+const issue = (over = {}) => ({
+  reference: 'PLAN-1-AB', transactionId: 'TX-9', storeId: 4, storeName: 'Tienda Dos', amount: 45000, environment: 'PRODUCTION',
+  finalizedAt: '2026-12-02T10:00:00', reason: 'APPROVED_BY_ANOTHER_PAYMENT', requestStatus: 'APPROVED', ...over,
+});
 
 const request = (over = {}) => ({
   id: 1, storeId: 4, storeName: 'Tienda Uno', planCode: 'PRO', planName: 'Pro', billingCycle: 'MONTHLY', amount: 99900,
@@ -22,8 +30,43 @@ beforeEach(() => {
   vi.clearAllMocks();
   getPlanRequestsApi.mockResolvedValue(page([request()]));
   getReferenceMatchesApi.mockResolvedValue([]);
+  getPaymentIssuesApi.mockResolvedValue([]);
 });
 afterEach(cleanup);
+
+it('shows nothing about payments when none needs review', async () => {
+  render(<PlanRequestsBento />);
+  await screen.findByText('Tienda Uno');
+  expect(getPaymentIssuesApi).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/Pagos en línea por revisar/)).toBeNull();
+});
+
+it('lists the online payments that activated nothing, each with its reason', async () => {
+  getPaymentIssuesApi.mockResolvedValue([
+    issue(),
+    issue({ reference: 'PLAN-2-AB', reason: 'REQUEST_NOT_APPROVED', requestStatus: 'CANCELED', environment: 'SANDBOX' }),
+    issue({ reference: 'PLAN-3-AB', reason: 'AMOUNT_MISMATCH' }),
+    issue({ reference: 'PLAN-4-AB', reason: 'REQUEST_MISSING', requestStatus: null }),
+  ]);
+  render(<PlanRequestsBento />);
+  expect(await screen.findByText('Pagos en línea por revisar (4)')).toBeTruthy();
+  expect(screen.getAllByText('Tienda Dos')).toHaveLength(4);
+  expect(screen.getAllByText('$45.000')).toHaveLength(4);
+  expect(screen.getByText('PLAN-1-AB')).toBeTruthy();
+  expect(screen.getAllByText('TX-9')).toHaveLength(4);
+  expect(screen.getByText('La solicitud ya se había aprobado con otro pago')).toBeTruthy();
+  expect(screen.getByText('La solicitud no está aprobada (Cancelada)')).toBeTruthy();
+  expect(screen.getByText('El monto o la moneda no coinciden con la solicitud')).toBeTruthy();
+  expect(screen.getByText('La solicitud ya no existe')).toBeTruthy();
+  expect(screen.getAllByText('Prueba')).toHaveLength(1);
+});
+
+it('says so when the payments could not be checked, and still lists the requests', async () => {
+  getPaymentIssuesApi.mockRejectedValue(new Error('Sin conexión'));
+  render(<PlanRequestsBento />);
+  expect(await screen.findByText('No se pudieron consultar los pagos en línea por revisar: Sin conexión')).toBeTruthy();
+  expect(await screen.findByText('Tienda Uno')).toBeTruthy();
+});
 
 it('lists the pending requests by default', async () => {
   render(<PlanRequestsBento />);
@@ -47,6 +90,13 @@ it('shows the reference or reason and no actions for reviewed requests', async (
   expect(await screen.findByText('TRANSF-77')).toBeTruthy();
   expect(screen.getByText('No llegó el pago')).toBeTruthy();
   expect(screen.queryByText('Aprobar')).toBeNull();
+});
+
+it('tells an online payment apart from a request that support has to handle', async () => {
+  getPlanRequestsApi.mockResolvedValue(page([request({ paymentChannel: 'ONLINE' }), request({ id: 2, paymentChannel: 'SUPPORT' })]));
+  render(<PlanRequestsBento />);
+  expect(await screen.findByText('En línea')).toBeTruthy();
+  expect(screen.getByText('Con soporte')).toBeTruthy();
 });
 
 it('shows an empty message when there are no requests', async () => {

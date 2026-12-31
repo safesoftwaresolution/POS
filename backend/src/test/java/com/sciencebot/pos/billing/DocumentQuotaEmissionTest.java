@@ -246,9 +246,27 @@ class DocumentQuotaEmissionTest {
     void aPlanWithoutElectronicInvoicingCannotEmit() {
         planWith(false, 300);
 
-        assertEquals("ERROR", emit(newProductionInvoice()).status());
+        ElectronicInvoiceDto blocked = emit(newProductionInvoice());
+
+        assertEquals("ERROR", blocked.status());
+        assertEquals("El plan del local no incluye facturación electrónica. Cambia de plan o pide documentos a la "
+                + "plataforma y vuelve a intentar la factura.", blocked.errorMessage());
         verify(provider, never()).emitInvoice(any());
         assertEquals(0, documentQuota.status(storeId).includedDocuments());
+        assertTrue(documentQuota.status(storeId).invoicingNotIncluded());
+    }
+
+    @Test
+    void aPlanWithoutInvoicingThatUsedUpItsExtraDocumentsIsToldTheyRanOut() {
+        planWith(false, null);
+        documentQuota.startQuotaYear(storeId, LocalDateTime.now().minusDays(1));
+        documentQuota.grant(storeId, 1, "Paquete pagado", "superadmin");
+        assertEquals("VALIDATED", emit(newProductionInvoice()).status());
+
+        ElectronicInvoiceDto blocked = emit(newProductionInvoice());
+
+        assertTrue(blocked.errorMessage().startsWith("Se agotaron los documentos electrónicos del plan"), blocked.errorMessage());
+        assertFalse(documentQuota.status(storeId).invoicingNotIncluded());
     }
 
     @Test

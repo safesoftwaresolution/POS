@@ -91,6 +91,41 @@ public class ReportDaoJdbc implements ReportDao {
     }
 
     @Override
+    public List<ReportProjections.DailyAmountProjection> findSalesByDay(Long storeId, LocalDateTime from, LocalDateTime to) {
+        return findByDay("""
+            SELECT CAST(s.created_at AS DATE) AS report_day, COUNT(s.id) AS entry_count,
+                   COALESCE(SUM(s.total_amount), 0) AS total_amount
+            FROM sales s
+            WHERE s.store_id = :storeId AND s.voided_at IS NULL AND s.created_at >= :from AND s.created_at <= :to
+            GROUP BY CAST(s.created_at AS DATE)
+            ORDER BY report_day
+            """, storeId, from, to);
+    }
+
+    @Override
+    public List<ReportProjections.DailyAmountProjection> findReturnsByDay(Long storeId, LocalDateTime from, LocalDateTime to) {
+        return findByDay("""
+            SELECT CAST(r.created_at AS DATE) AS report_day, COUNT(r.id) AS entry_count,
+                   COALESCE(SUM(r.total_refund), 0) AS total_amount
+            FROM sale_returns r
+            WHERE r.store_id = :storeId AND r.created_at >= :from AND r.created_at <= :to
+            GROUP BY CAST(r.created_at AS DATE)
+            ORDER BY report_day
+            """, storeId, from, to);
+    }
+
+    private List<ReportProjections.DailyAmountProjection> findByDay(String sql, Long storeId, LocalDateTime from,
+                                                                    LocalDateTime to) {
+        return jdbcClient.sql(sql)
+                .param("storeId", storeId)
+                .param("from", from)
+                .param("to", to)
+                .query((rs, i) -> new ReportProjections.DailyAmountProjection(rs.getDate("report_day").toLocalDate(),
+                        rs.getLong("entry_count"), rs.getBigDecimal("total_amount")))
+                .list();
+    }
+
+    @Override
     public List<SalesHeatmapCellDto> findSalesHeatmap(Long storeId, LocalDateTime from, LocalDateTime to) {
         String sql = """
             SELECT

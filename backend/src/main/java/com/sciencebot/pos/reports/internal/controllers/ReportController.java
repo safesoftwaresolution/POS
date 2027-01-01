@@ -59,6 +59,32 @@ public class ReportController {
         return ResponseEntity.ok(reportService.getSalesReport(dateFrom, dateTo));
     }
 
+    @GetMapping("/daily-sales")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @Operation(
+            summary = "Consolidado diario de ventas",
+            description = """
+                    Totales del período, por método de pago y por día (las devoluciones restan el día en que se hacen).
+                    Ambas fechas son obligatorias e incluidas; máximo 366 días. Solo para **ADMINISTRATOR**.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Consolidado generado",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = DailySalesReportDto.class))),
+            @ApiResponse(responseCode = "400", description = "Rango de fechas inválido", content = @Content),
+            @ApiResponse(responseCode = "401", description = "No autenticado", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Solo ADMINISTRATOR puede acceder a reportes", content = @Content)
+    })
+    public ResponseEntity<DailySalesReportDto> getDailySalesReport(
+            @Parameter(description = "Fecha inicial (ISO 8601)", example = "2026-12-30")
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateFrom,
+            @Parameter(description = "Fecha final (ISO 8601)", example = "2026-12-31")
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateTo
+    ) {
+        return ResponseEntity.ok(reportService.getDailySalesReport(dateFrom, dateTo));
+    }
+
     @GetMapping("/sales-heatmap")
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     @Operation(

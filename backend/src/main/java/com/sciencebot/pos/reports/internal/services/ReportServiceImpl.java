@@ -3,6 +3,7 @@ package com.sciencebot.pos.reports.internal.services;
 import com.sciencebot.pos.config.tenant.TenantContext;
 import com.sciencebot.pos.reports.*;
 import com.sciencebot.pos.reports.internal.repositories.ReportDao;
+import com.sciencebot.pos.reports.internal.repositories.ReportProjections;
 import com.sciencebot.pos.reports.internal.repositories.ReportProjections.SalesTotalsProjection;
 import com.sciencebot.pos.reports.internal.repositories.ReportProjections.SellerSaleProjection;
 import com.sciencebot.pos.reports.internal.repositories.ReportProjections.SupplierPurchaseProjection;
@@ -26,6 +27,7 @@ public class ReportServiceImpl implements ReportService {
     private static final int DEFAULT_EXPIRING_DAYS = 30;
     private static final int MAX_EXPIRING_DAYS = 365;
     private static final int MAX_EXPIRING_ROWS = 500;
+    private static final int MAX_DAILY_REPORT_DAYS = 366;
 
     private final ReportDao reportDao;
     private final ExpiringReportPdfRenderer expiringPdf = new ExpiringReportPdfRenderer();
@@ -159,6 +161,42 @@ public class ReportServiceImpl implements ReportService {
                 .add(creditPaymentsByMethod.getOrDefault("CASH", BigDecimal.ZERO));
 
         return new CashClosingReportDto(from, to, totalByPaymentMethod, expectedCash, cashBySeller, creditPaymentsByMethod);
+    }
+
+    @Override
+    public DailySalesReportDto getDailySalesReport(LocalDate dateFrom, LocalDate dateTo) {
+        if (dateFrom.isAfter(dateTo)) {
+            throw new IllegalArgumentException("La fecha inicial no puede ser posterior a la final");
+        }
+        if (dateFrom.plusDays(MAX_DAILY_REPORT_DAYS).isBefore(dateTo.plusDays(1))) {
+            throw new IllegalArgumentException("El consolidado admite como máximo " + MAX_DAILY_REPORT_DAYS + " días");
+        }
+        Long storeId = requireCurrentStoreId();
+        LocalDateTime from = dateFrom.atStartOfDay();
+        LocalDateTime to = dateTo.atTime(23, 59, 59, 999_999_000);
+
+        Map<LocalDate, ReportProjections.DailyAmountProjection> sales = new java.util.TreeMap<>();
+        reportDao.findSalesByDay(storeId, from, to).forEach(row -> sales.put(row.day(), row));
+        Map<LocalDate, BigDecimal> returns = new java.util.TreeMap<>();
+        reportDao.findReturnsByDay(storeId, from, to).forEach(row -> returns.put(row.day(), row.totalAmount()));
+
+        java.util.SortedSet<LocalDate> dates = new java.util.TreeSet<>(sales.keySet());
+        dates.addAll(returns.keySet());
+        List<DailySalesDto> days = dates.stream().map(date -> {
+            var sale = sales.get(date);
+            BigDecimal sold = sale == null ? BigDecimal.ZERO : sale.totalAmount();
+            BigDecimal returned = returns.getOrDefault(date, BigDecimal.ZERO);
+            return new DailySalesDto(date, sale == null ? 0 : sale.entryCount(), sold, returned, sold.subtract(returned));
+        }).toList();
+
+        Map<String, BigDecimal> byMethod = new LinkedHashMap<>();
+        reportDao.findSalesTotalsByPaymentMethod(storeId, from, to)
+                .forEach(row -> byMethod.put(row.paymentMethod(), row.totalAmount()));
+
+        BigDecimal sold = days.stream().map(DailySalesDto::totalSold).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal returned = days.stream().map(DailySalesDto::totalReturned).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new DailySalesReportDto(dateFrom, dateTo, days.stream().mapToLong(DailySalesDto::salesCount).sum(),
+                sold, returned, sold.subtract(returned), byMethod, days);
     }
 
     private static Long requireCurrentStoreId() {

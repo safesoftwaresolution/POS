@@ -579,6 +579,22 @@ class StoreServiceImplTest {
         verify(planExtraPackRepository, never()).saveAll(any());
     }
 
+    /** Billing without a number of documents would mean no limit (DocumentQuotaService): it must be explicit. */
+    @Test
+    void updatePlan_BillingWithoutDocuments_Is400AndChangesNothing() {
+        var pro = plan("PRO", "Pro", 10, 3);
+        when(planRepository.findByCodeForUpdate("PRO")).thenReturn(Optional.of(pro));
+
+        var ex = assertThrows(IllegalArgumentException.class, () -> storeService.updatePlan("PRO",
+                command("Otro", 3, "5.00", null, null, true)));
+
+        assertEquals("Un plan con facturación electrónica debe indicar cuántos documentos incluye por año", ex.getMessage());
+        assertEquals("Pro", pro.getName());
+        verify(planRepository, never()).save(any(PlanEntity.class));
+        verify(planExtraPackRepository, never()).deleteByPlanCode(any());
+        verify(planExtraPackRepository, never()).saveAll(any());
+    }
+
     @Test
     void updatePlan_BlankNameOrMissingMandatoryFields_Is400AndChangesNothing() {
         var pro = plan("PRO", "Pro", 10, 3);
@@ -643,6 +659,69 @@ class StoreServiceImplTest {
         assertEquals("PLAN_CHANGED", captor.getValue().getNewStatus());
         assertEquals("Plan: Básico -> Pro", captor.getValue().getReason());
         assertEquals("Tienda Rechazada", captor.getValue().getStoreName());
+    }
+
+    @Test
+    void changePlan_TwoArguments_StillAuditsTheAuthenticatedUserAsTheActor() {
+        StoreEntity store = storeWithStatus("ACTIVE");
+        store.setPlanCode("BASIC");
+        when(storeRepository.findById(5L)).thenReturn(Optional.of(store));
+        when(planRepository.findById("PRO")).thenReturn(Optional.of(plan("PRO", "Pro", 10, 3)));
+        when(planRepository.findById("BASIC")).thenReturn(Optional.of(plan("BASIC", "Básico", 1, 1)));
+        when(storeRepository.save(any(StoreEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("root", "x", List.of()));
+        try {
+            storeService.changePlan(5L, "PRO");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        var captor = org.mockito.ArgumentCaptor.forClass(com.sciencebot.pos.stores.internal.entities.StoreStatusAuditEntity.class);
+        verify(statusAuditRepository).save(captor.capture());
+        assertEquals("root", captor.getValue().getPerformedBy());
+    }
+
+    @Test
+    void changePlan_WithAnExplicitActor_AuditsThatActor_NotTheSecurityContext() {
+        StoreEntity store = storeWithStatus("ACTIVE");
+        store.setPlanCode("BASIC");
+        when(storeRepository.findById(5L)).thenReturn(Optional.of(store));
+        when(planRepository.findById("PRO")).thenReturn(Optional.of(plan("PRO", "Pro", 10, 3)));
+        when(planRepository.findById("BASIC")).thenReturn(Optional.of(plan("BASIC", "Básico", 1, 1)));
+        when(storeRepository.save(any(StoreEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.AnonymousAuthenticationToken("key", "anonymousUser",
+                        List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ANONYMOUS"))));
+        try {
+            storeService.changePlan(5L, " pro ", "wompi");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        assertEquals("PRO", store.getPlanCode());
+        var captor = org.mockito.ArgumentCaptor.forClass(com.sciencebot.pos.stores.internal.entities.StoreStatusAuditEntity.class);
+        verify(statusAuditRepository).save(captor.capture());
+        assertEquals("PLAN_CHANGED", captor.getValue().getNewStatus());
+        assertEquals("Plan: Básico -> Pro", captor.getValue().getReason());
+        assertEquals("wompi", captor.getValue().getPerformedBy());
+    }
+
+    @Test
+    void changePlan_WithABlankActor_AuditsSystem_andStillValidatesThePlan() {
+        StoreEntity store = storeWithStatus("ACTIVE");
+        store.setPlanCode("BASIC");
+        when(storeRepository.findById(5L)).thenReturn(Optional.of(store));
+        when(planRepository.findById("PRO")).thenReturn(Optional.of(plan("PRO", "Pro", 10, 3)));
+        when(planRepository.findById("BASIC")).thenReturn(Optional.of(plan("BASIC", "Básico", 1, 1)));
+        when(storeRepository.save(any(StoreEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        storeService.changePlan(5L, "PRO", " ");
+
+        var captor = org.mockito.ArgumentCaptor.forClass(com.sciencebot.pos.stores.internal.entities.StoreStatusAuditEntity.class);
+        verify(statusAuditRepository).save(captor.capture());
+        assertEquals("system", captor.getValue().getPerformedBy());
+        assertThrows(IllegalArgumentException.class, () -> storeService.changePlan(5L, " ", "wompi"));
     }
 
     @Test

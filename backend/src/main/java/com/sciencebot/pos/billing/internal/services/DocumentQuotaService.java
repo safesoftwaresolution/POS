@@ -85,7 +85,9 @@ public class DocumentQuotaService {
         if (used >= limit) {
             log.info("Quota used up for plan store {}: {} of {} documents, invoice of sale {} not sent",
                     pool.planStoreId(), used, limit, invoice.getSaleId());
-            return new Decision(false, exhaustedMessage(used, limit, start.plusYears(1)));
+            boolean notIncluded = limit == 0 && (pool.plan() == null || !pool.plan().billingIncluded());
+            return new Decision(false, notIncluded ? NOT_INCLUDED_MESSAGE
+                    : exhaustedMessage(used, limit, start.plusYears(1)));
         }
         // `now` was read before waiting for the lock, so the pool may have been anchored after it by an invoice that
         // started later. A unit stamped before the anchor belongs to no quota year and would never be counted.
@@ -200,6 +202,9 @@ public class DocumentQuotaService {
         Integer documents = plan.includedDocumentsPerYear();
         return documents == null ? new Allowance(true, 0) : new Allowance(false, documents);
     }
+
+    private static final String NOT_INCLUDED_MESSAGE = "El plan del local no incluye facturación electrónica. "
+            + "Cambia de plan o pide documentos a la plataforma y vuelve a intentar la factura.";
 
     static String exhaustedMessage(long used, long limit, LocalDateTime renewsAt) {
         return "Se agotaron los documentos electrónicos del plan para este año (" + used + " de " + limit

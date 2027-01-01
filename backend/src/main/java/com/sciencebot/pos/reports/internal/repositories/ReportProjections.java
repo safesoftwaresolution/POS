@@ -15,6 +15,12 @@ public final class ReportProjections {
             long transactionCount
     ) {}
 
+    public record DailyAmountProjection(
+            LocalDate day,
+            long entryCount,
+            BigDecimal totalAmount
+    ) {}
+
     public record SellerSaleProjection(
             String sellerName,
             BigDecimal totalAmount

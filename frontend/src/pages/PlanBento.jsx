@@ -1,101 +1,87 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Users } from 'lucide-react';
 import { getMyPlansApi } from '../services/storesApi';
 import { getUserQuotaApi } from '../services/usersApi';
-import { cancelPlanRequestApi, createPlanRequestApi, getMySubscriptionApi } from '../services/subscriptionsApi';
+import { getMySubscriptionApi } from '../services/subscriptionsApi';
 import { getDocumentQuotaApi } from '../services/billingApi';
 import DocumentQuotaUsage from '../components/invoicing/DocumentQuotaUsage';
-import { Badge, Button, Card, EmptyState, Modal, PageHeader } from '../components/ui';
+import ChoosePlanModal from '../components/plans/ChoosePlanModal';
+import PendingPlanRequest from '../components/plans/PendingPlanRequest';
+import PlanCard from '../components/plans/PlanCard';
+import { Badge, Card, EmptyState, PageHeader } from '../components/ui';
+import { cx } from '../components/ui/cx';
 import useLoad from '../hooks/useLoad';
-import useModal from '../hooks/useModal';
-import { formatPlanPrice } from '../utils/planPrice';
-import { planDocumentsLabel, planPacksLabel } from '../utils/planCatalog';
-import { formatLongDate, money } from '../utils/format';
+import usePlanPaymentReturn from '../hooks/usePlanPaymentReturn';
+import { formatLongDate } from '../utils/format';
+import { hasPrice, PLAN_CYCLES } from '../utils/planPrice';
 import {
   billingCycleLabel, subscriptionKindLabel, subscriptionStatusLabel, subscriptionStatusTone,
 } from '../utils/subscriptionStatus';
 
-const hasPrice = (value) => value !== null && value !== undefined && value !== '';
+const NOTICE_TONES = {
+  success: 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40',
+  error: 'bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800/40',
+};
 
-function PriceLine({ value, suffix }) {
+/** Plan, status and usage of the store in one place. */
+function CurrentPlan({ name, subscription, quota }) {
   return (
-    <p className="text-sm font-bold text-ink">
-      {formatPlanPrice(value)}
-      {hasPrice(value) && Number(value) !== 0 && <span className="text-xs font-semibold text-ink-muted">{suffix}</span>}
-    </p>
+    <Card className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+      <div className="space-y-1">
+        <p className="text-xs font-bold text-ink-muted">Tu plan</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-xl font-black text-ink">{name || 'Sin plan'}</h2>
+          {subscription && (
+            <>
+              <Badge tone={subscriptionStatusTone(subscription.status)}>{subscriptionStatusLabel(subscription.status)}</Badge>
+              {/* "En prueba" already says it is a trial. */}
+              {subscription.kind !== 'TRIAL' && <Badge>{subscriptionKindLabel(subscription.kind)}</Badge>}
+            </>
+          )}
+        </div>
+      </div>
+      <div className="space-y-1 text-xs font-bold text-ink-soft">
+        {subscription && (
+          <p>
+            {subscription.kind === 'COURTESY' || !subscription.currentPeriodEnd
+              ? 'Sin vencimiento'
+              : `Vence el ${formatLongDate(subscription.currentPeriodEnd)}`}
+          </p>
+        )}
+        {quota && (
+          <p className="flex items-center gap-2">
+            <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{`${quota.activeUsers} de ${quota.maxActiveUsers} usuarios activos`}</span>
+          </p>
+        )}
+      </div>
+    </Card>
   );
 }
 
-const CYCLES = [
-  { value: 'MONTHLY', field: 'monthlyPrice' },
-  { value: 'YEARLY', field: 'yearlyPrice' },
-];
-
-/** Modal to choose the billing cycle of a plan request; keeps the backend error (409, 400) inside. */
-function RequestPlanModal({ plan, onClose, onRequested }) {
-  const firstPriced = CYCLES.find((c) => hasPrice(plan[c.field]));
-  const [cycle, setCycle] = useState(firstPriced?.value ?? '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const submit = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await createPlanRequestApi({ planCode: plan.code, billingCycle: cycle });
-      onRequested();
-    } catch (err) {
-      setError(err.message || 'No se pudo enviar la solicitud.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
+function CycleToggle({ value, onChange }) {
   return (
-    <Modal
-      title={`Solicitar el plan ${plan.name}`}
-      subtitle="Elige cada cuánto quieres pagarlo"
-      onClose={onClose}
-      size="sm"
-      footer={(
-        <>
-          <Button variant="soft" onClick={onClose} disabled={busy}>Cancelar</Button>
-          <Button onClick={submit} disabled={!cycle} loading={busy}>Enviar solicitud</Button>
-        </>
-      )}
-    >
-      <div className="space-y-2">
-        {CYCLES.map(({ value, field }) => {
-          const priced = hasPrice(plan[field]);
-          return (
-            <label
-              key={value}
-              className={`flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-line text-xs font-bold ${priced ? 'cursor-pointer' : 'opacity-60'}`}
-            >
-              <span className="flex items-center gap-2 text-ink">
-                <input
-                  type="radio"
-                  name="billingCycle"
-                  value={value}
-                  checked={cycle === value}
-                  disabled={!priced}
-                  onChange={() => setCycle(value)}
-                />
-                {billingCycleLabel(value)}
-              </span>
-              <span className="text-ink-soft">{formatPlanPrice(plan[field])}</span>
-            </label>
-          );
-        })}
-      </div>
-      {error && <p className="text-xs font-semibold text-red-500">{error}</p>}
-    </Modal>
+    <div role="group" aria-label="Ver precios por período" className="inline-flex p-1 rounded-2xl border border-line bg-card">
+      {PLAN_CYCLES.map((cycle) => (
+        <button
+          key={cycle.value}
+          type="button"
+          aria-pressed={value === cycle.value}
+          onClick={() => onChange(cycle.value)}
+          className={cx(
+            'px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all',
+            value === cycle.value ? 'bg-solid text-solid-ink' : 'text-ink-soft hover:text-ink',
+          )}
+        >
+          {billingCycleLabel(cycle.value)}
+        </button>
+      ))}
+    </div>
   );
 }
 
 export default function PlanBento() {
-  const { confirm } = useModal();
   const { data, loading, error, reload } = useLoad(
     async () => {
       const [catalog, quota, subscription, documentQuota] = await Promise.all([
@@ -111,34 +97,36 @@ export default function PlanBento() {
     [],
     { initial: { currentPlanCode: null, plans: [], quota: null, subscription: null, documentQuota: null } },
   );
-  const { currentPlanCode, plans, quota, subscription, documentQuota } = data;
+    const { currentPlanCode, plans, quota, subscription, documentQuota } = data;
   const current = plans.find((p) => p.code === currentPlanCode);
   const pendingRequest = subscription?.pendingRequest ?? null;
-  const [requesting, setRequesting] = useState(null);
-  const [actionError, setActionError] = useState('');
-  const [canceling, setCanceling] = useState(false);
+  const onlineAvailable = subscription?.onlinePaymentAvailable === true;
+  const pricedCycles = PLAN_CYCLES.filter((c) => plans.some((p) => hasPrice(p[c.field])));
+  const [chosenCycle, setChosenCycle] = useState(null);
+  const cycle = chosenCycle ?? pricedCycles[0]?.value ?? 'MONTHLY';
+  const [choosing, setChoosing] = useState(null);
+  const { checking, notice } = usePlanPaymentReturn(reload);
 
-  const cancelRequest = async () => {
-    const ok = await confirm('La solicitud se cancelará y podrás enviar otra cuando quieras.', {
-      title: '¿Cancelar la solicitud?',
-      confirmText: 'Cancelar solicitud',
-    });
-    if (!ok) return;
-    setActionError('');
-    setCanceling(true);
-    try {
-      await cancelPlanRequestApi(pendingRequest.id);
-      reload();
-    } catch (err) {
-      setActionError(err.message || 'No se pudo cancelar la solicitud.');
-    } finally {
-      setCanceling(false);
-    }
-  };
+  // "Back" from Wompi can restore this page exactly as it was left (still "Abriendo Wompi..."): load it again.
+  useEffect(() => {
+    const onPageShow = (event) => { if (event.persisted) window.location.reload(); };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Mi plan" subtitle="Consulta el plan de tu local y los planes disponibles" />
+      <PageHeader title="Mi plan" subtitle="Consulta tu plan, renuévalo o cámbialo por otro" />
+
+      {checking && <p className="text-xs font-bold text-ink-muted">Verificando tu pago...</p>}
+      {notice && (
+        <p
+          role="status"
+          className={cx('p-4 rounded-2xl border text-xs font-bold', NOTICE_TONES[notice.tone] || 'bg-card border-line text-ink-soft')}
+        >
+          {notice.text}
+        </p>
+      )}
 
       {loading ? (
         <div className="py-12 text-center text-xs font-bold text-ink-muted">Consultando planes...</div>
@@ -146,27 +134,18 @@ export default function PlanBento() {
         <p className="py-12 text-center text-xs font-semibold text-red-500">{error}</p>
       ) : (
         <>
-          {(current || quota) && (
-            <div className="px-4 py-3 rounded-2xl border border-line bg-card text-xs font-bold text-ink-soft flex items-center gap-2">
-              <Users className="w-4 h-4 shrink-0" />
-              <span>
-                Plan actual: {quota?.planName || current?.name}
-                {quota && <> · <span>{`${quota.activeUsers} de ${quota.maxActiveUsers} usuarios activos`}</span></>}
-              </span>
-            </div>
+          {pendingRequest && !checking && (
+            <PendingPlanRequest
+              key={pendingRequest.id}
+              request={pendingRequest}
+              planName={plans.find((p) => p.code === pendingRequest.planCode)?.name || pendingRequest.planCode}
+              onlineAvailable={onlineAvailable}
+              onChanged={reload}
+            />
           )}
 
-          {subscription && (
-            <Card className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-bold text-ink-soft">
-              <span className="text-ink">Suscripción</span>
-              <Badge tone={subscriptionStatusTone(subscription.status)}>{subscriptionStatusLabel(subscription.status)}</Badge>
-              <Badge>{subscriptionKindLabel(subscription.kind)}</Badge>
-              <span>
-                {subscription.kind === 'COURTESY' || !subscription.currentPeriodEnd
-                  ? 'Sin vencimiento'
-                  : `Vence el ${formatLongDate(subscription.currentPeriodEnd)}`}
-              </span>
-            </Card>
+          {(current || quota || subscription) && (
+            <CurrentPlan name={quota?.planName || current?.name} subscription={subscription} quota={quota} />
           )}
 
           {documentQuota && (
@@ -175,66 +154,47 @@ export default function PlanBento() {
             </Card>
           )}
 
-          {pendingRequest && (
-            <Card className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-bold text-ink">
-                {`Solicitud pendiente: ${plans.find((p) => p.code === pendingRequest.planCode)?.name || pendingRequest.planCode} ${billingCycleLabel(pendingRequest.billingCycle).toLowerCase()} por ${money(pendingRequest.amount)}, enviada el ${formatLongDate(pendingRequest.createdAt)}.`}
-              </p>
-              <Button variant="soft" size="sm" onClick={cancelRequest} loading={canceling}>Cancelar solicitud</Button>
-            </Card>
-          )}
-
-          {actionError && <p className="text-xs font-semibold text-red-500">{actionError}</p>}
-
           {plans.length === 0 ? (
             <EmptyState icon={Users} title="No hay planes disponibles" description="Aún no se ha publicado el catálogo de planes" />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {plans.map((plan) => (
-                <div key={plan.code} data-plan={plan.code} className="p-5 bg-card rounded-2xl border border-line space-y-3 shadow-xs">
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="font-extrabold text-sm text-ink">{plan.name}</h3>
-                    {plan.code === currentPlanCode && <Badge tone="brand">Plan actual</Badge>}
-                  </div>
-                  <p className="text-xs font-medium text-ink-soft">
-                    {`Hasta ${plan.maxActiveUsers} usuarios activos (administrador incluido)`}
-                  </p>
-                  <div className="space-y-1">
-                    <PriceLine value={plan.monthlyPrice} suffix="/mes" />
-                    <PriceLine value={plan.yearlyPrice} suffix="/año" />
-                  </div>
-                  <div className="space-y-1 text-xs font-medium text-ink-soft">
-                    <p>{planDocumentsLabel(plan)}</p>
-                    <p>{plan.billingIncluded === true ? 'Facturación incluida' : 'No incluye facturación'}</p>
-                    <p>{planPacksLabel(plan)}</p>
-                  </div>
-                  <Button
-                    variant={plan.code === currentPlanCode ? 'solid' : 'outline'}
-                    size="sm"
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-extrabold text-ink">Planes disponibles</h2>
+                {pricedCycles.length > 1 && <CycleToggle value={cycle} onChange={setChosenCycle} />}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {plans.map((plan) => (
+                  <PlanCard
+                    key={plan.code}
+                    plan={plan}
+                    cycle={cycle}
+                    isCurrent={plan.code === currentPlanCode}
                     disabled={Boolean(pendingRequest)}
-                    onClick={() => { setActionError(''); setRequesting(plan); }}
-                  >
-                    {plan.code === currentPlanCode ? 'Renovar este plan' : 'Solicitar este plan'}
-                  </Button>
-                </div>
-              ))}
-            </div>
+                    onChoose={setChoosing}
+                  />
+                ))}
+              </div>
+              {pendingRequest && (
+                <p className="text-xs font-medium text-ink-soft">
+                  Para elegir otro plan, primero termina o cancela lo que tienes pendiente arriba.
+                </p>
+              )}
+            </section>
           )}
 
-          <Card>
-            <p className="text-xs font-semibold text-ink-soft">
-              Después de solicitar el plan, nuestro equipo te contactará para el pago y lo activará.
-              {' '}¿Dudas? Escríbenos a <Link to="/support" className="underline text-ink">soporte</Link>.
-            </p>
-          </Card>
+          <p className="text-xs font-semibold text-ink-soft">
+            ¿Dudas sobre los planes? Escríbenos a <Link to="/support" className="underline text-ink">soporte</Link>.
+          </p>
         </>
       )}
 
-      {requesting && (
-        <RequestPlanModal
-          plan={requesting}
-          onClose={() => setRequesting(null)}
-          onRequested={() => { setRequesting(null); reload(); }}
+      {choosing && (
+        <ChoosePlanModal
+          plan={choosing}
+          initialCycle={cycle}
+          onlineAvailable={onlineAvailable}
+          onClose={() => setChoosing(null)}
+          onRequested={() => { setChoosing(null); reload(); }}
         />
       )}
     </div>

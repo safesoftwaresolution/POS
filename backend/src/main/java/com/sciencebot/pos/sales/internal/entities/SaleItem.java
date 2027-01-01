@@ -88,6 +88,10 @@ public class SaleItem {
     @Column(name = "product_promotion_id")
     private Long productPromotionId;
 
+    /** Units per group of that promotion, only when 2 or more: the line quantity stays a multiple of it. */
+    @Column(name = "promotion_quantity")
+    private Integer promotionQuantity;
+
     /** Name of that promotion when the line was sold. */
     @Column(name = "promotion_name", length = 60)
     private String promotionName;

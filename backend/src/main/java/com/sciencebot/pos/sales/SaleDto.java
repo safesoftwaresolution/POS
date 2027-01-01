@@ -38,8 +38,18 @@ public record SaleDto(
         @Schema(description = "La venta fue anulada: se conserva pero no suma en caja, reportes ni finanzas")
         boolean voided,
         @Schema(description = "Tiene una solicitud de revisión sin resolver")
-        boolean correctionPending
+        boolean correctionPending,
+        @Schema(description = "Bono aplicado a la venta; null si no llevó", example = "Bono 5.000")
+        String voucherName
 ) {
+    public SaleDto(Long id, Long storeId, Long customerId, String invoiceNumber, LocalDateTime createdAt,
+                   String customerName, BigDecimal totalAmount, BigDecimal cashReceived, BigDecimal cashChange,
+                   String sellerUsername, List<SaleItemDto> items, String paymentMethod, BigDecimal discountAmount,
+                   List<SalePaymentDto> payments, boolean voided, boolean correctionPending) {
+        this(id, storeId, customerId, invoiceNumber, createdAt, customerName, totalAmount, cashReceived, cashChange,
+                sellerUsername, items, paymentMethod, discountAmount, payments, voided, correctionPending, null);
+    }
+
     public SaleDto(Long id, Long storeId, Long customerId, String invoiceNumber, LocalDateTime createdAt,
                    String customerName, BigDecimal totalAmount, BigDecimal cashReceived, BigDecimal cashChange,
                    String sellerUsername, List<SaleItemDto> items, String paymentMethod) {

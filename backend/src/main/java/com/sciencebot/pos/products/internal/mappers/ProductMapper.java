@@ -69,7 +69,8 @@ public class ProductMapper {
 
     /** Línea liviana del POS; los nombres de categoría llegan resueltos de una vez (evita una consulta por producto). */
     public PosProductDto toPosDto(Product product, Map<Long, String> categoryNames,
-                                  java.util.List<com.sciencebot.pos.products.PresentationDto> presentations) {
+                                  java.util.List<com.sciencebot.pos.products.PresentationDto> presentations,
+                                  boolean pinned) {
         return new PosProductDto(
                 product.getId(),
                 product.getInternalCode(),
@@ -82,7 +83,8 @@ public class ProductMapper {
                 product.getImageUrl(),
                 presentations,
                 product.isSoldByWeight(),
-                product.getScalePlu()
+                product.getScalePlu(),
+                pinned
         );
     }
 }

@@ -40,7 +40,7 @@ class TenantScopedRepositoriesTest {
             "ElectronicInvoiceRepository.findDueForRetry",
             // Bandeja del back office (SUPER_ADMIN): lista las solicitudes de plan de TODOS los locales por estado.
             // Solo la usa GET /backoffice/plan-requests; las consultas del local (crear, cancelar, "me") filtran por storeId.
-            "PlanRequestRepository.findByStatus",
+            "PlanRequestRepository.findByStatusInAndPaymentChannelIn",
             // Aviso de referencia de pago repetida (SUPER_ADMIN, GET /backoffice/plan-requests/reference-matches y la marca
             // del evento al aprobar): la referencia se compara entre las solicitudes aprobadas de TODOS los locales, porque
             // el mismo pago no debe aprobarse dos veces aunque lo pidan locales distintos.
@@ -49,6 +49,12 @@ class TenantScopedRepositoriesTest {
             // Job diario de avisos de suscripcion (SubscriptionReminderJob): busca los locales de TODA la plataforma cuyo
             // periodo termina pronto o ya termino; despues bloquea y procesa cada local por separado con su storeId.
             "StoreSubscriptionRepository.findStoreIdsEndingBefore",
+            // Pagos en linea (payments): el webhook de Wompi llega firmado y sin sesion, y la referencia del intento es
+            // unica en toda la plataforma, asi que se bloquea por ella; el job de conciliacion revisa los intentos
+            // pendientes de TODOS los locales y despues aplica cada uno por separado. El camino con sesion
+            // (syncTransaction) si filtra por local (findByReferenceAndStoreId).
+            "PaymentAttemptRepository.lockByReference",
+            "PaymentAttemptRepository.findReconcilable",
             // Clave unica global (reference_code, idempotency_key, numero de ticket/nota): el servicio compara
             // el storeId de lo encontrado con el del contexto y responde "en uso"/"no existe" si no coincide.
             "ElectronicCreditNoteRepository.findByReferenceCodeForUpdate",

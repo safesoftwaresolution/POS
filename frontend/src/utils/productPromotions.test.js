@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   chooseOffer, daysLeft, linePrice, offersFor, productPromotionCommand, productPromotionForm, productPromotionProblem,
-  promotionStatus, syncLinePromotions,
+  emptyProductPromotion, lastDayOf, promotionStatus, syncLinePromotions,
 } from './productPromotions';
-import { toSaleLine } from './cartItem';
+import { toSaleLine, toSaleLines } from './cartItem';
 import { ticketTotal } from './cartPricing';
 
 const LOOSE = { id: 7, name: 'Volador', price: 2000, quantity: 3 };
@@ -70,7 +70,7 @@ describe('management form', () => {
 
   it('builds the command with a null presentation for the loose unit', () => {
     expect(productPromotionCommand(valid)).toEqual({
-      name: 'Preventa', productId: 7, presentationId: null, promoPrice: 9000, startsOn: '2026-12-20', durationDays: 5,
+      name: 'Preventa', productId: 7, presentationId: null, promoPrice: 9000, requiredQuantity: 1, startsOn: '2026-12-20', durationDays: 5,
     });
     expect(productPromotionCommand({ ...valid, presentationId: '12' }).presentationId).toBe(12);
   });
@@ -92,10 +92,45 @@ describe('management form', () => {
     expect(form).toMatchObject({ id: 3, productId: '7', presentationId: '12', promoPrice: '9000.5', durationDays: '5' });
   });
 
+  it('computes the last day from the first day and the duration', () => {
+    expect(lastDayOf('2026-12-28', '3')).toBe('2026-12-30');
+    expect(lastDayOf('2026-12-31', 2)).toBe('2027-01-01');
+    expect(lastDayOf('', '3')).toBeNull();
+    expect(lastDayOf('2026-12-28', '0')).toBeNull();
+  });
+
   it('tells where the promotion is in time', () => {
     const p = { startsOn: '2026-12-20', endsOn: '2026-12-24' };
     expect(promotionStatus(p, new Date(2026, 11, 19))).toBe('upcoming');
     expect(promotionStatus(p, new Date(2026, 11, 24))).toBe('active');
     expect(promotionStatus(p, new Date(2026, 11, 25))).toBe('ended');
+  });
+});
+
+describe('promotions by required quantity', () => {
+  const PAIR = { id: 3, name: 'Par', productId: 7, presentationId: null, promoPrice: '3000.00', requiredQuantity: 2, endsOn: '2026-12-31' };
+
+  it('charges complete groups at the group price and the rest at the normal price', () => {
+    const chosen = chooseOffer(LOOSE, PAIR);
+    expect(ticketTotal([chosen])).toBe(3000 + 2000);
+    expect(toSaleLines(chosen)).toEqual([
+      expect.objectContaining({ quantity: 2, unitPrice: 1500, productPromotionId: 3 }),
+      expect.objectContaining({ quantity: 1, unitPrice: 2000 }),
+    ]);
+    expect(toSaleLines(chosen)[1]).not.toHaveProperty('productPromotionId');
+  });
+
+  it('charges the normal price while there is no complete group', () => {
+    const one = { ...chooseOffer(LOOSE, PAIR), quantity: 1 };
+    expect(ticketTotal([one])).toBe(2000);
+    expect(linePrice(one)).toBe(2000);
+    expect(toSaleLines(one)).toEqual([expect.not.objectContaining({ productPromotionId: 3 })]);
+  });
+
+  it('asks for a whole required quantity whose group price splits to the cent', () => {
+    const form = { ...emptyProductPromotion(), name: 'Par', productId: '7', promoPrice: '10000', requiredQuantity: '3' };
+    expect(productPromotionProblem(form)).toContain('exacto');
+    expect(productPromotionProblem({ ...form, requiredQuantity: '0' })).toContain('cantidad');
+    expect(productPromotionCommand({ ...form, requiredQuantity: '2' }).requiredQuantity).toBe(2);
   });
 });

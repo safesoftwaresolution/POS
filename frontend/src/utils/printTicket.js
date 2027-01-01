@@ -18,6 +18,7 @@ export function saleToTicket(sale) {
       promotionName: i.promotionName ?? null, regularUnitPrice: i.regularUnitPrice ?? null,
     })),
     discount: Number(sale.discountAmount) || 0,
+    ...(sale.voucherName && { voucherName: sale.voucherName }),
     total: sale.totalAmount,
     payments,
     received: Number(sale.cashReceived) || 0,
@@ -77,7 +78,7 @@ export function buildTicketHtml(sale, store) {
         : ''))
     .join('');
   const discount = Number(sale.discount) || 0;
-  const subtotal = discount > 0 ? row('Subtotal', money(Number(sale.total) + discount)) + row('Descuento', `-${money(discount)}`) : '';
+  const subtotal = discount > 0 ? row('Subtotal', money(Number(sale.total) + discount)) + row(sale.voucherName || 'Descuento', `-${money(discount)}`) : '';
   const payments = (sale.payments || []).map((p) => row(p.label, money(p.amount))).join('');
   const received = sale.received > 0 ? row('Efectivo recibido', money(sale.received)) : '';
   const change = sale.change > 0 ? row('Cambio', money(sale.change)) : '';
@@ -98,7 +99,7 @@ export function buildTicketHtml(sale, store) {
 <style>${TICKET_CSS}</style></head>
 <body>${header}<hr>${sale.voided ? '<h2>*** VENTA ANULADA ***</h2>' : ''}<h2>Tiquete de venta</h2><table>${info}</table><hr>
 <div class="sec">DETALLE</div><table>${items}</table><hr>
-<table>${subtotal}${row('TOTAL', money(sale.total), 'total')}</table><hr>
+<table>${subtotal}${row('TOTAL', money(sale.total), 'total')}</table>${sale.voucherName ? '<div class="sec">VENTA CON BONO APLICADO</div>' : ''}<hr>
 <div class="sec">FORMA DE PAGO</div><table>${payments}${received}${change}${credit}</table>
 <hr>${served}${footer}
 </body></html>`;

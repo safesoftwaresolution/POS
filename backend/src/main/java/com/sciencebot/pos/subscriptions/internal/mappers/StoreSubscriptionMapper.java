@@ -11,9 +11,10 @@ import java.time.LocalDateTime;
 @Component
 public class StoreSubscriptionMapper {
 
-    /** The effective status, the grace end and the plan code are computed or read by the caller. */
+    /** The effective status, the grace end, the plan code and whether online payment is available are computed or read by the caller. */
     public StoreSubscriptionDto toDto(StoreSubscription entity, SubscriptionStatus status, String planCode,
-                                      LocalDateTime graceEndsAt, PlanRequestDto pendingRequest) {
+                                      LocalDateTime graceEndsAt, PlanRequestDto pendingRequest,
+                                      boolean onlinePaymentAvailable) {
         return new StoreSubscriptionDto(
                 entity.getStoreId(),
                 status,
@@ -22,6 +23,7 @@ public class StoreSubscriptionMapper {
                 entity.getCurrentPeriodStart(),
                 entity.getCurrentPeriodEnd(),
                 graceEndsAt,
-                pendingRequest);
+                pendingRequest,
+                onlinePaymentAvailable);
     }
 }

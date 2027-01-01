@@ -13,6 +13,7 @@ import com.sciencebot.pos.billing.internal.repositories.BillingCompanyProfileRep
 import com.sciencebot.pos.billing.internal.repositories.DocumentNumberAllocationRepository;
 import com.sciencebot.pos.billing.internal.repositories.NumberingRangeRepository;
 import com.sciencebot.pos.billing.internal.repositories.StoreBillingConfigRepository;
+import com.sciencebot.pos.billing.internal.services.BillingSourceResolver;
 import com.sciencebot.pos.config.tenant.TenantContext;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,6 +77,14 @@ public class AlegraNumberingRangeClient {
         this.clock = clock;
     }
 
+    /** Always injected by Spring; unit tests that build this by hand skip it. */
+    private BillingSourceResolver billingSources;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setBillingSources(BillingSourceResolver billingSources) {
+        this.billingSources = billingSources;
+    }
+
     /** Local y entorno sobre los que opera la solicitud en curso. */
     private record Scope(Long storeId, BillingEnvironment environment) {}
 
@@ -126,7 +135,7 @@ public class AlegraNumberingRangeClient {
 
     public List<NumberingRangeDto> listNumberingRanges() {
         return transaction.execute(status -> {
-            Scope scope = scope();
+            Scope scope = readScope();
             return rangeRepository.findByStoreIdAndEnvironmentAndDeletedFalseOrderByIdAsc(
                     scope.storeId(), scope.environment()).stream().map(this::toDto).toList();
         });
@@ -135,7 +144,7 @@ public class AlegraNumberingRangeClient {
     /** El rango del local, o {@code null} si no existe o es de otro local. */
     public NumberingRangeDto getNumberingRange(Long numberingRangeId) {
         return transaction.execute(status -> {
-            Scope scope = scope();
+            Scope scope = readScope();
             return rangeRepository.findByIdAndStoreIdAndEnvironmentAndDeletedFalse(
                     numberingRangeId, scope.storeId(), scope.environment()).map(this::toDto).orElse(null);
         });
@@ -190,8 +199,17 @@ public class AlegraNumberingRangeClient {
         });
     }
 
+    /** Ranges are read from the billing source: a branch on a shared tax id sees the main store's. */
+    private Scope readScope() {
+        Scope scope = billingSources == null ? null : scopeOf(billingSources.sourceStoreOf(TenantContext.getStoreId()));
+        return scope != null ? scope : scope();
+    }
+
     private Scope scope() {
-        Long storeId = TenantContext.getStoreId();
+        return scopeOf(TenantContext.getStoreId());
+    }
+
+    private Scope scopeOf(Long storeId) {
         if (storeId == null) {
             throw new BillingNotEnabledException("No hay un local activo para administrar rangos de numeración");
         }

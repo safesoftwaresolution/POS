@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -60,6 +61,7 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     private final StorageFacade storageFacade;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final PresentationService presentations;
+    private final ProductPinService pins;
     private final InventoryFacade inventoryFacade;
 
     /** Other modules that may refuse selling a product by weight (combos). Setter-injected and lazy: combos need products. */
@@ -80,6 +82,7 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
             StorageFacade storageFacade,
             org.springframework.context.ApplicationEventPublisher events,
             PresentationService presentations,
+            ProductPinService pins,
             @org.springframework.context.annotation.Lazy InventoryFacade inventoryFacade) {
         this.inventoryFacade = inventoryFacade;
         this.productRepository = productRepository;
@@ -90,6 +93,7 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         this.productMapper = productMapper;
         this.events = events;
         this.presentations = presentations;
+        this.pins = pins;
     }
 
     @Override
@@ -351,9 +355,11 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
     public List<PosProductDto> listForPos() {
         Map<Long, String> categoryNames = categoryFacade.namesById();
         Map<Long, List<PresentationDto>> presentationsByProduct = presentations.activeByProduct();
+        Set<Long> pinned = pins.pinnedProductIds();
         return productRepository.findByStoreIdAndActiveTrueOrderByName(requireCurrentStoreId()).stream()
                 .map(product -> productMapper.toPosDto(product, categoryNames,
-                        presentationsByProduct.getOrDefault(product.getId(), List.of())))
+                        presentationsByProduct.getOrDefault(product.getId(), List.of()),
+                        pinned.contains(product.getId())))
                 .toList();
     }
 
@@ -801,6 +807,13 @@ public class ProductServiceImpl implements ProductFacade, CategoryDeleteValidato
         product.setTrackRevenue(tracked);
         // @DynamicUpdate: solo se escriben track_revenue y updated_at.
         return toDto(productRepository.save(product));
+    }
+
+    @Override
+    @Transactional
+    public void setPinned(Long id, boolean pinned) {
+        requireOwnProduct(id);
+        pins.setPinned(id, pinned);
     }
 
     @Override

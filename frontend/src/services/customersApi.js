@@ -5,6 +5,10 @@ export async function getCustomersApi(search = '') {
   return data.content || data || [];
 }
 
+export async function getCustomerApi(id) {
+  return await fetchApi(`/customers/${id}`);
+}
+
 export async function createCustomerApi(customerData) {
   return await fetchApi('/customers', {
     method: 'POST',

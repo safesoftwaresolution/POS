@@ -147,6 +147,10 @@ Un producto puede venderse en varias presentaciones (p. ej. paquete x20) con un 
 - **Permisos**: Administrator, Supervisor
 - **Request**: `{ "minStock": 10 }` (entero, 0 o más). **Response 200**: el producto actualizado (RF-PROD-006).
 
+### PUT / DELETE /api/v1/products/{id}/pin
+
+Fija (`PUT`) o quita (`DELETE`) un producto del principio del punto de venta **del usuario autenticado** (`ADMINISTRATOR`, `SUPERVISOR`, `SELLER`). Sin cuerpo, responde 204 y es idempotente; un producto de otro local responde 404. Cada usuario ve solo sus fijados: `GET /products/pos` los marca con `pinned`, y el POS los muestra primero (con sus presentaciones). Solo productos, no servicios ni combos. Se guardan en `user_product_pins` (`V88`) y se borran con el usuario o el producto. Con la suscripción en solo lectura no se pueden cambiar.
+
 ### PATCH /api/v1/products/{id}/revenue-tracking
 - **Permisos**: Administrator
 - **Request**: `{ "tracked": true }`. **Response 200**: el producto actualizado, con `trackRevenue` (RF-PROD-007).

@@ -1,10 +1,12 @@
 import React from 'react';
-import { ShoppingCart, Trash2, Plus, Minus, Banknote, X } from 'lucide-react';
+import { ShoppingCart, Trash2, Plus, Minus, Banknote, Save, X } from 'lucide-react';
 import { cartKey, isCombo, isService } from '../../utils/cartItem';
 import { isGeneralCustomer } from '../../utils/credit';
-import { daysLeft, linePrice, offersFor } from '../../utils/productPromotions';
+import { daysLeft, linePrice, lineTotal, offersFor, promotedQuantity, requiredOf } from '../../utils/productPromotions';
 import CustomerSearch from './CustomerSearch';
+import HeldTickets from './HeldTickets';
 import QuantityInput from './QuantityInput';
+import { isVoucher, voucherBlock, voucherNotice } from '../../utils/promotions';
 
 const money = (n) => n.toLocaleString('es-CO');
 
@@ -21,11 +23,14 @@ const money = (n) => n.toLocaleString('es-CO');
 export default function CartPanel({
   cart, shortages = {}, customers, selectedCustomer, onSelectCustomer,
   subtotal, total, onNewCustomer, mobileOpen, scanner, assistant, confirmation, onCloseMobile, onClear, onQuantity, onCheckout,
-  customerQuery = '', onCustomerQuery, heldTickets = [], onHold, onResume,
+  customerQuery = '', onCustomerQuery, heldTickets = [], onHold, onResume, onDiscard,
   promotions = [], selectedPromotionId = null, promotionDiscount = 0, onPromotion,
   productPromotions = [], onLinePromotion,
 }) {
   const hasShortage = Object.keys(shortages).length > 0;
+  const voucherContext = { hasLinePromotion: cart.some((line) => promotedQuantity(line) > 0) };
+  const notice = voucherNotice(promotions, subtotal, voucherContext);
+  const selectedVoucher = isVoucher(promotions.find((p) => p.id === selectedPromotionId));
   return (
     <div className={
       mobileOpen
@@ -49,9 +54,10 @@ export default function CartPanel({
               <button
                 type="button"
                 onClick={onHold}
-                className="text-xs font-extrabold text-ink-soft hover:text-ink px-2.5 py-1 rounded-xl border border-line cursor-pointer"
+                title="Guardar esta venta para cobrarla después"
+                className="text-xs font-extrabold text-white bg-brand hover:opacity-90 flex items-center gap-1 px-3 py-1.5 rounded-xl shadow-xs cursor-pointer"
               >
-                En espera
+                <Save className="w-3.5 h-3.5" aria-hidden="true" /> Guardar
               </button>
             )}
             {cart.length > 0 && (
@@ -68,21 +74,7 @@ export default function CartPanel({
           </div>
         </div>
 
-        {heldTickets.length > 0 && (
-          <div className="shrink-0 flex flex-wrap items-center gap-1.5 px-4 py-2 border-b border-line">
-            <span className="text-[11px] font-bold text-ink-soft">En espera:</span>
-            {heldTickets.map((ticket) => (
-              <button
-                key={ticket.id}
-                type="button"
-                onClick={() => onResume(ticket.id)}
-                className="text-[11px] font-extrabold text-brand bg-brand/10 px-2 py-1 rounded-lg cursor-pointer"
-              >
-                {ticket.time} · {ticket.lines.length} {ticket.lines.length === 1 ? 'ítem' : 'ítems'}
-              </button>
-            ))}
-          </div>
-        )}
+        <HeldTickets tickets={heldTickets} onResume={onResume} onDiscard={onDiscard} />
 
         {/* Escáner (solo mobile): sigue activo dentro del ticket para agregar productos sin cerrarlo. */}
         {scanner && mobileOpen && <div className="shrink-0 lg:hidden p-3 border-b border-line">{scanner}</div>}
@@ -127,7 +119,10 @@ export default function CartPanel({
               </div>
             </div>
           ) : (
-            cart.map(item => (
+            cart.map(item => {
+              // A promotion by required quantity shows up only once the line reaches it.
+              const offers = offersFor(productPromotions, item).filter((offer) => item.quantity >= requiredOf(offer));
+              return (
               <div key={cartKey(item)} className="p-3 bg-gray-50 dark:bg-white/5 rounded-2xl flex items-center justify-between border border-line">
                 <div className="space-y-0.5">
                   <h4 className="font-bold text-xs text-ink">
@@ -136,19 +131,19 @@ export default function CartPanel({
                     {isCombo(item) && <span className="ml-1.5 text-[9px] font-extrabold uppercase text-brand">Combo</span>}
                   </h4>
                   <p className="text-[10px] text-ink-soft font-mono">${money(linePrice(item))} c/u</p>
-                  {offersFor(productPromotions, item).length > 0 && onLinePromotion && (
+                  {offers.length > 0 && onLinePromotion && (
                     <fieldset className="pt-1 space-y-0.5">
                       <legend className="sr-only">Precio de {item.name}</legend>
                       <label className="flex items-center gap-1.5 text-[11px] font-bold text-ink-soft cursor-pointer">
                         <input
                           type="radio"
                           name={`price-${cartKey(item)}`}
-                          checked={!item.promotion}
+                          checked={!promotedQuantity(item)}
                           onChange={() => onLinePromotion(cartKey(item), null)}
                         />
                         Precio normal ${money(item.price)}
                       </label>
-                      {offersFor(productPromotions, item).map((offer) => (
+                      {offers.map((offer) => (
                         <label key={offer.id} className="flex items-center gap-1.5 text-[11px] font-extrabold text-brand cursor-pointer">
                           <input
                             type="radio"
@@ -156,9 +151,13 @@ export default function CartPanel({
                             checked={item.promotion?.id === offer.id}
                             onChange={() => onLinePromotion(cartKey(item), offer)}
                           />
-                          {offer.name} ${money(Number(offer.promoPrice))}
-                          <span className="font-semibold text-ink-muted">
-                            · {daysLeft(offer)} {daysLeft(offer) === 1 ? 'día' : 'días'}
+                          {/* One flex item: otherwise each piece of text becomes its own narrow column. */}
+                          <span>
+                            {offer.name}{requiredOf(offer) > 1 ? `: ${requiredOf(offer)} por` : ''} ${money(Number(offer.promoPrice))}
+                            {item.quantity % requiredOf(offer) > 0 && ` · aplica a ${item.quantity - (item.quantity % requiredOf(offer))} de ${item.quantity}`}
+                            <span className="font-semibold text-ink-muted">
+                              {' '}· {daysLeft(offer)} {daysLeft(offer) === 1 ? 'día' : 'días'}
+                            </span>
                           </span>
                         </label>
                       ))}
@@ -194,11 +193,12 @@ export default function CartPanel({
                   </div>
 
                   <span className="text-xs font-black text-ink tabular-nums min-w-[70px] text-right">
-                    ${money(linePrice(item) * item.quantity)}
+                    ${money(lineTotal(item))}
                   </span>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -218,7 +218,8 @@ export default function CartPanel({
                   {promotions.map((p) => {
                     const selected = p.id === selectedPromotionId;
                     // A promotion that would take the whole ticket is not offered (the server refuses it too).
-                    const fits = Number(p.amount) < subtotal;
+                    const fits = Number(p.amount) < subtotal
+                      && !(isVoucher(p) && voucherBlock(p, subtotal, voucherContext));
                     return (
                       <button
                         key={p.id}
@@ -241,9 +242,14 @@ export default function CartPanel({
                 </div>
               </div>
             )}
+            {notice && (
+              <p role="status" className={`rounded-xl px-3 py-2 text-xs font-extrabold ${notice.ok ? 'bg-brand/10 text-brand' : 'border border-line text-ink-muted'}`}>
+                {selectedVoucher ? 'Bono aplicado' : notice.message}
+              </p>
+            )}
             {promotionDiscount > 0 && (
               <div className="flex justify-between text-brand">
-                <span>Promoción:</span>
+                <span>{selectedVoucher ? 'Bono:' : 'Promoción:'}</span>
                 <span className="font-bold tabular-nums">−${money(promotionDiscount)} COP</span>
               </div>
             )}

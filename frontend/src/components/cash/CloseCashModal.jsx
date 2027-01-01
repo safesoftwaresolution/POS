@@ -4,6 +4,8 @@ import { closeCashSessionApi, forceCloseCashSessionApi } from '../../services/ca
 import { closeNeedsNote, describeDifference } from '../../utils/cashSession';
 import { printSessionClosing } from '../../utils/printCashClosing';
 import { money } from '../../utils/format';
+import useAuth from '../../hooks/useAuth';
+import { heldTicketsKey, readHeldTickets } from '../../utils/heldTickets';
 
 /**
  * Cierra una caja contando el efectivo. Con `force` un administrador cierra la que otro dejó abierta: ahí la nota
@@ -15,6 +17,9 @@ export default function CloseCashModal({ session, force = false, onClose, onClos
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [unprinted, setUnprinted] = useState(null);
+  const user = useAuth()?.user;
+  // Los borradores son de este navegador y usuario: al cerrar la caja de otro no hay nada que avisar.
+  const [heldCount] = useState(() => (force ? 0 : readHeldTickets(heldTicketsKey(user)).length));
 
   const expected = Number(session.expectedCash || 0);
   const difference = counted === '' ? null : Number(counted) - expected;
@@ -68,6 +73,11 @@ export default function CloseCashModal({ session, force = false, onClose, onClos
       )}
     >
       <form id="close-cash-form" onSubmit={submit} className="space-y-4">
+        {heldCount > 0 && (
+          <p role="alert" className="text-xs font-bold text-amber-700 dark:text-amber-400">
+            Tienes {heldCount} {heldCount === 1 ? 'venta guardada' : 'ventas guardadas'} sin cobrar.
+          </p>
+        )}
         <Field label="Efectivo contado">
           <MoneyInput autoFocus value={counted} onChange={setCounted} placeholder="Total contado en el cajón" />
         </Field>

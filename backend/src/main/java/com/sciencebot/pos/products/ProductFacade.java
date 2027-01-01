@@ -76,6 +76,9 @@ public interface ProductFacade {
     /** Marca o desmarca un producto del local actual para ver en Ventas cuánto ha generado; no toca stock ni precios. */
     ProductDto setRevenueTracking(Long id, boolean tracked);
 
+    /** Pins or unpins a product of the current store on the signed-in user's POS screen; nobody else sees it. */
+    void setPinned(Long id, boolean pinned);
+
     /**
      * Registra un lote de {@code quantity} unidades con su vencimiento para un producto del local actual. Lo usan
      * {@code inventory} y {@code purchases} al registrar una entrada: el stock ya subió, así que no se valida contra

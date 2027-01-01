@@ -44,7 +44,7 @@ import { Link } from 'react-router-dom';
 import CreditPanel from './CreditPanel';
 import { getCreditAccountApi } from '../../services/creditApi';
 import { creditBlockReason, isGeneralCustomer } from '../../utils/credit';
-import { documentsRemainingLabel } from '../../utils/documentQuota';
+import { documentQuotaBlockNote, documentsRemainingLabel } from '../../utils/documentQuota';
 
 const money = (value) => `$${Number(value || 0).toLocaleString('es-CO')}`;
 
@@ -100,7 +100,6 @@ export default function CheckoutModal({
   const isCash = selectedPaymentMethod === 'CASH';
   const cashNumber = parseFloat(cashTendered) || 0;
   const due = cashDue ?? (isCash ? total : 0);
-  const needsCash = isCash || due > 0;
   const change = cashNumber - due;
   const isCredit = selectedPaymentMethod === 'CREDIT';
   const creditCustomerId = isCredit && !isGeneralCustomer(selectedCustomer) ? selectedCustomer.id : null;
@@ -110,7 +109,7 @@ export default function CheckoutModal({
     { initial: null },
   );
   const creditBlock = isCredit ? creditBlockReason(selectedCustomer, creditAccount, total) : null;
-  const blocked = isSubmitting || creditBlock !== null || !splitValid || (needsCash ? change < 0 || cashNumber <= 0 : false);
+  const blocked = isSubmitting || creditBlock !== null || !splitValid || (isCash ? change < 0 || cashNumber <= 0 : false);
 
   return (
     <>
@@ -154,7 +153,7 @@ export default function CheckoutModal({
             {!billing?.active ? (
               <DianUnavailableNote />
             ) : billing.documentQuotaExhausted ? (
-              <DianUnavailableNote quotaExhausted />
+              <DianUnavailableNote quotaNote={documentQuotaBlockNote(billing)} />
             ) : (
             <div className={`p-4 rounded-2xl border transition-colors ${
               issueDian
@@ -291,7 +290,7 @@ export default function CheckoutModal({
                 onPick={(code) => onSplitChange([{ method: code, amount: '' }])} />
             )}
 
-            {needsCash ? (
+            {isCash ? (
               <div className="space-y-3">
                 <div>
                   <label htmlFor="checkout-cash" className={`${SECTION_LABEL} block mb-1.5`}>Efectivo recibido</label>
@@ -407,20 +406,20 @@ export default function CheckoutModal({
 
 /**
  * The store cannot issue an electronic invoice now: either its invoicing is not active (the administrator learns where
- * to turn it on) or its plan used up the year's documents (the administrator learns where to see the quota).
+ * to turn it on) or its plan has no documents left or no electronic invoicing (the administrator learns where to see the quota).
  */
-function DianUnavailableNote({ quotaExhausted = false }) {
+function DianUnavailableNote({ quotaNote = null }) {
   const { isAdmin } = usePermissions();
-  if (quotaExhausted) {
+  if (quotaNote) {
     return (
       <div className="p-4 rounded-2xl border bg-gray-50 dark:bg-white/5 border-line flex items-start gap-3">
         <div className="w-9 h-9 rounded-xl bg-solid text-ink-muted flex items-center justify-center shrink-0">
           <FileText className="w-4 h-4" />
         </div>
         <div className="min-w-0 space-y-0.5">
-          <span className="text-xs font-extrabold text-ink block">Se agotaron las facturas electrónicas del plan</span>
+          <span className="text-xs font-extrabold text-ink block">{quotaNote.title}</span>
           <p className="text-[11px] text-ink-soft">
-            El plan ya usó sus documentos de este año. La venta se registra con su comprobante normal.
+            {quotaNote.detail}
             {isAdmin && (
               <>
                 {' '}

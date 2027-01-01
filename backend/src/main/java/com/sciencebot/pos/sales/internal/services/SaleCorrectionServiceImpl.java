@@ -285,6 +285,15 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
                 throw new IllegalArgumentException("Cada línea necesita un producto, servicio o combo y una cantidad");
             }
         }
+        // A line sold as part of a group keeps its price, so it can only move by whole groups.
+        for (SaleItem item : sale.getItems()) {
+            Integer group = item.getPromotionQuantity();
+            if (group != null && lines.stream().anyMatch(l -> LineKey.of(l).equals(LineKey.of(item))
+                    && l.quantity() % group != 0)) {
+                throw new IllegalArgumentException("La promoción " + item.getPromotionName() + " aplica por grupos de "
+                        + group + " unidades iguales");
+            }
+        }
         if (lines.stream().map(LineKey::of).distinct().count() != lines.size()) {
             throw new IllegalArgumentException("Hay líneas repetidas: súmalas en una sola");
         }
@@ -369,6 +378,9 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
                         .ifPresent(combo -> combo.components().forEach(c -> productIds.add(c.productId())));
             }
         });
+        if (sale.getVoucherName() != null && lines.stream().anyMatch(l -> l.productPromotionId() != null)) {
+            throw new IllegalArgumentException("El bono no se combina con descuentos ni promociones");
+        }
         productFacade.lockStock(productIds.stream().filter(Objects::nonNull).toList());
 
         LocalDate due = null;
@@ -459,6 +471,9 @@ public class SaleCorrectionServiceImpl implements SaleCorrectionFacade {
             item.setSubtotal(gross);
             item.setTaxAmount(SaleLineBuilder.taxIncluded(gross, item.getTaxRate()));
             total = total.add(gross);
+        }
+        if (sale.getVoucherMinPurchase() != null && total.compareTo(sale.getVoucherMinPurchase()) < 0) {
+            throw new IllegalArgumentException("El nuevo total no alcanza la compra mínima del bono: elimina la venta y regístrala de nuevo");
         }
         BigDecimal discount = sale.getDiscountAmount();
         if (discount.signum() > 0) {

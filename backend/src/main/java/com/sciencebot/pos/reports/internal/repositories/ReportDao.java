@@ -18,6 +18,10 @@ import java.util.List;
 public interface ReportDao {
     SalesTotalsProjection findSalesTotals(Long storeId, LocalDateTime from, LocalDateTime to);
     List<SellerSaleProjection> findSalesBySeller(Long storeId, LocalDateTime from, LocalDateTime to);
+    /** Non-voided sales per day. */
+    List<ReportProjections.DailyAmountProjection> findSalesByDay(Long storeId, LocalDateTime from, LocalDateTime to);
+    /** Returns per day, by the date of the return. */
+    List<ReportProjections.DailyAmountProjection> findReturnsByDay(Long storeId, LocalDateTime from, LocalDateTime to);
     List<SalesHeatmapCellDto> findSalesHeatmap(Long storeId, LocalDateTime from, LocalDateTime to);
     List<TopProductDto> findTopSellingProducts(Long storeId, LocalDateTime from, LocalDateTime to, int limit);
     /** Lo que generó en el período cada producto marcado del local (neto de devoluciones; los sin ventas salen en 0). */

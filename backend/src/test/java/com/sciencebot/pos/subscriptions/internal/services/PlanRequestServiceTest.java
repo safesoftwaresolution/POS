@@ -10,6 +10,7 @@ import com.sciencebot.pos.subscriptions.ApprovePlanRequestCommand;
 import com.sciencebot.pos.subscriptions.BillingCycle;
 import com.sciencebot.pos.subscriptions.CreatePlanRequestCommand;
 import com.sciencebot.pos.subscriptions.PlanRequestDto;
+import com.sciencebot.pos.subscriptions.PlanPaymentChannel;
 import com.sciencebot.pos.subscriptions.PlanRequestStatus;
 import com.sciencebot.pos.subscriptions.ReferenceMatchDto;
 import com.sciencebot.pos.subscriptions.RejectPlanRequestCommand;
@@ -48,6 +49,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -55,6 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -97,7 +100,8 @@ class PlanRequestServiceTest {
     private void useClockAt(LocalDateTime now) {
         SubscriptionPolicy policy = new SubscriptionPolicy(Clock.fixed(now.toInstant(ZoneOffset.UTC), ZoneOffset.UTC), 8, 3);
         service = new SubscriptionServiceImpl(subscriptions, events, planRequests, policy,
-                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade, storeId -> storeId);
+                new StoreSubscriptionMapper(), new PlanRequestMapper(), storeFacade, notificationFacade,
+                org.mockito.Mockito.mock(com.sciencebot.pos.payments.PaymentFacade.class), storeId -> storeId);
     }
 
     private StoreSubscription subscription(SubscriptionKind kind, LocalDateTime end) {
@@ -276,16 +280,17 @@ class PlanRequestServiceTest {
     void listRequests_filtersByStatusAndAllListsEveryStatus() {
         Pageable pageable = PageRequest.of(0, 20);
         PlanRequest request = pending(BillingCycle.MONTHLY);
-        when(planRequests.findByStatus(any(), any())).thenReturn(new PageImpl<>(List.of(request)));
-        when(planRequests.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(request)));
+        when(planRequests.findByStatusInAndPaymentChannelIn(any(), any(), any())).thenReturn(new PageImpl<>(List.of(request)));
 
-        Page<PlanRequestDto> pending = service.listRequests(PlanRequestStatus.PENDING, pageable);
+        Page<PlanRequestDto> pending = service.listRequests(PlanRequestStatus.PENDING, PlanPaymentChannel.SUPPORT, pageable);
         assertEquals("Tienda Sol", pending.getContent().get(0).storeName());
-        verify(planRequests).findByStatus(any(), any());
+        verify(planRequests).findByStatusInAndPaymentChannelIn(eq(Set.of(PlanRequestStatus.PENDING)),
+                eq(Set.of(PlanPaymentChannel.SUPPORT)), any());
 
-        service.listRequests(null, pageable);
+        service.listRequests(null, null, pageable);
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(planRequests).findAll(captor.capture());
+        verify(planRequests).findByStatusInAndPaymentChannelIn(eq(Set.of(PlanRequestStatus.values())),
+                eq(Set.of(PlanPaymentChannel.values())), captor.capture());
         assertEquals("createdAt: DESC,id: DESC", captor.getValue().getSort().toString());
     }
 

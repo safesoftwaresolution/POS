@@ -36,6 +36,11 @@ export async function getPosCatalogApi() {
   return await fetchApi('/products/pos');
 }
 
+/** Pins (or unpins) a product at the top of the signed-in user's POS. */
+export async function setProductPinApi(id, pinned) {
+  return await fetchApi(`/products/${id}/pin`, { method: pinned ? 'PUT' : 'DELETE' });
+}
+
 export async function getProductApi(id) {
   return await fetchApi(`/products/${id}`);
 }

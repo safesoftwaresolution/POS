@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
@@ -40,6 +41,7 @@ public class ProductPromotionService {
     static final String AUDIT_ENTITY = "PRODUCT_PROMOTION";
     static final int MAX_NAME_LENGTH = 60;
     static final int MAX_DURATION_DAYS = 366;
+    static final int MAX_REQUIRED_QUANTITY = 1000;
     static final BigDecimal MAX_PRICE = new BigDecimal("1000000000");
 
     private final ProductPromotionRepository repository;
@@ -121,7 +123,10 @@ public class ProductPromotionService {
             throw new IllegalArgumentException("La promoción " + promotion.getName()
                     + " no aplica a este producto o presentación");
         }
-        return new ProductPromotionPriceDto(promotion.getId(), promotion.getName(), promotion.getPromoPrice());
+        BigDecimal unitPrice = promotion.getPromoPrice()
+                .divide(BigDecimal.valueOf(promotion.getRequiredQuantity()), 2, RoundingMode.UNNECESSARY);
+        return new ProductPromotionPriceDto(promotion.getId(), promotion.getName(), unitPrice,
+                promotion.getRequiredQuantity());
     }
 
     private void fill(ProductPromotion promotion, SaveProductPromotionCommand command, Long ownId) {
@@ -159,10 +164,20 @@ public class ProductPromotionService {
         if (days == null || days < 1 || days > MAX_DURATION_DAYS) {
             throw new IllegalArgumentException("La promoción dura entre 1 y " + MAX_DURATION_DAYS + " días");
         }
+        int required = command.requiredQuantity() == null ? 1 : command.requiredQuantity();
+        if (required < 1 || required > MAX_REQUIRED_QUANTITY) {
+            throw new IllegalArgumentException("La cantidad requerida va de 1 a " + MAX_REQUIRED_QUANTITY);
+        }
+        BigDecimal price = validPrice(command.promoPrice());
+        // The line stores a unit price: a group that does not split to the cent would not add up on the invoice.
+        if (price.remainder(new BigDecimal("0.01").multiply(BigDecimal.valueOf(required))).signum() != 0) {
+            throw new IllegalArgumentException("El precio del grupo debe dividirse exacto entre " + required + " unidades");
+        }
+        promotion.setRequiredQuantity(required);
         promotion.setName(name);
         promotion.setProductId(product.id());
         promotion.setPresentationId(command.presentationId());
-        promotion.setPromoPrice(validPrice(command.promoPrice()));
+        promotion.setPromoPrice(price);
         promotion.setStartsOn(command.startsOn());
         promotion.setEndsOn(command.startsOn().plusDays(days - 1L));
     }
@@ -175,7 +190,7 @@ public class ProductPromotionService {
                         .findFirst().orElse(null);
         return new ProductPromotionDto(p.getId(), p.getName(), p.getProductId(), productName, p.getPresentationId(),
                 presentationName, p.getPromoPrice(), p.getStartsOn(), p.getEndsOn(),
-                (int) ChronoUnit.DAYS.between(p.getStartsOn(), p.getEndsOn()) + 1, p.validOn(today));
+                (int) ChronoUnit.DAYS.between(p.getStartsOn(), p.getEndsOn()) + 1, p.validOn(today), p.getRequiredQuantity());
     }
 
     /** The audited fields, to compare before and after an edit. */
@@ -185,6 +200,7 @@ public class ProductPromotionService {
         fields.put("productId", p.getProductId());
         fields.put("presentationId", p.getPresentationId());
         fields.put("promoPrice", p.getPromoPrice() == null ? null : p.getPromoPrice().toPlainString());
+        fields.put("requiredQuantity", String.valueOf(p.getRequiredQuantity()));
         fields.put("startsOn", String.valueOf(p.getStartsOn()));
         fields.put("endsOn", String.valueOf(p.getEndsOn()));
         return fields;

@@ -18,4 +18,6 @@ public interface ReportService {
     List<ProfitabilityReportDto> getProfitabilityReport(LocalDateTime dateFrom, LocalDateTime dateTo);
     PurchasesReportDto getPurchasesReport(LocalDateTime dateFrom, LocalDateTime dateTo);
     CashClosingReportDto getCashClosingReport(LocalDateTime dateFrom, LocalDateTime dateTo);
+    /** Consolidated sales from {@code dateFrom} to {@code dateTo}, both included (at most 366 days). */
+    DailySalesReportDto getDailySalesReport(java.time.LocalDate dateFrom, java.time.LocalDate dateTo);
 }

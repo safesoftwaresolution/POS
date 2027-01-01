@@ -223,7 +223,18 @@ public class SaleServiceImpl implements SaleFacade {
             items.add(saleItem);
         }
 
-        BigDecimal discount = discountFor(command, total).add(promotionFor(command));
+        BigDecimal manual = discountFor(command, total);
+        BigDecimal discount = manual.add(promotionFor(command));
+        if (command.promotionId() != null) {
+            BigDecimal gross = total;
+            promotionFacade.voucherForSale(command.promotionId(), gross).ifPresent(voucher -> {
+                if (manual.signum() > 0 || command.items().stream().anyMatch(i -> i.productPromotionId() != null)) {
+                    throw new IllegalArgumentException("El bono no se combina con descuentos ni promociones");
+                }
+                sale.setVoucherName(voucher.name());
+                sale.setVoucherMinPurchase(voucher.minPurchase());
+            });
+        }
         if (discount.signum() > 0 && discount.compareTo(total) >= 0) {
             throw new IllegalArgumentException("El descuento total debe ser menor que el total de la venta");
         }

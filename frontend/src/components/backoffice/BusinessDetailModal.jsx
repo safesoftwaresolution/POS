@@ -60,7 +60,9 @@ export default function BusinessDetailModal({ business: initial, onClose, onChan
 
   const saveBillingMode = () => {
     if (billingMode === business.billingMode) return;
-    run(() => changeBusinessBillingModeApi(business.id, billingMode), 'Modo de facturación actualizado.');
+    run(() => changeBusinessBillingModeApi(business.id, billingMode), 'Modo de facturación actualizado.')
+      // Refused: show the stored mode again, not the one that was only picked.
+      .then((saved) => { if (!saved) setBillingMode(business.billingMode); });
   };
 
   const addBranch = async () => {
@@ -114,7 +116,7 @@ export default function BusinessDetailModal({ business: initial, onClose, onChan
             <Button variant="outline" onClick={saveBillingMode} disabled={busy || billingMode === business.billingMode}>Cambiar modo</Button>
           </div>
           <p className="text-[11px] text-ink-muted">
-            No se puede cambiar una vez que alguna sucursal tiene facturas validadas por la DIAN.
+            No se puede cambiar si alguna sucursal tiene facturas validadas por la DIAN (para pasar a mismo NIT, las de la principal no cuentan).
           </p>
         </section>
 

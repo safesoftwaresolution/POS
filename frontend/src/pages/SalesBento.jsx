@@ -9,6 +9,8 @@ import usePermissions from '../hooks/usePermissions';
 import { Badge, Button, DateRangeFilter, EmptyState, Modal, PageHeader, SegmentedControl, inputClass } from '../components/ui';
 import CorrectionsPanel from '../components/sales/CorrectionsPanel';
 import TrackedProductsPanel from '../components/sales/TrackedProductsPanel';
+import DailySummaryPanel from '../components/sales/DailySummaryPanel';
+import SellerReceiptButton from '../components/sales/SellerReceiptButton';
 import ReportSaleModal from '../components/sales/ReportSaleModal';
 import { dayEnd, dayStart, formatDateTime, isoDaysAgo, money, paymentLabel } from '../utils/format';
 import { printSaleTicket, saleToTicket } from '../utils/printTicket';
@@ -84,7 +86,12 @@ export default function SalesBento() {
         title={isSeller ? 'Mis ventas' : 'Ventas'}
         subtitle={isSeller ? 'Historial de las ventas que has registrado' : 'Historial de todas las ventas de tu local'}
         actions={
-          activeTab === 'sales' && <Button size="sm" icon={RefreshCw} loading={loading} onClick={() => reload({ silent: false })}>Actualizar</Button>
+          activeTab === 'sales' && (
+            <div className="flex flex-wrap gap-2">
+              {isSeller && <SellerReceiptButton store={store} />}
+              <Button size="sm" icon={RefreshCw} loading={loading} onClick={() => reload({ silent: false })}>Actualizar</Button>
+            </div>
+          )
         }
       />
 
@@ -108,13 +115,15 @@ export default function SalesBento() {
           />
         </div>
         <div className="flex flex-col lg:flex-row lg:items-start gap-3">
-          <DateRangeFilter from={dateFrom} to={dateTo} onChange={changeRange} />
+          <DateRangeFilter from={dateFrom} to={dateTo} onChange={changeRange} withYesterday />
           <select value={method} onChange={(e) => setMethod(e.target.value)} className={`${inputClass} w-auto`}>
             <option value="ALL">Todos los pagos</option>
             {methods.map((m) => <option key={m} value={m}>{paymentLabel(m)}</option>)}
           </select>
         </div>
       </div>
+
+      {isAdmin && <DailySummaryPanel dateFrom={dateFrom} dateTo={dateTo} store={store} />}
 
       {error && <div className="p-3.5 rounded-2xl border border-red-200 bg-red-50 dark:bg-red-500/10 text-xs font-bold text-red-600">{error}</div>}
 

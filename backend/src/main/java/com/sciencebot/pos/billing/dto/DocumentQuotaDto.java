@@ -36,4 +36,9 @@ public record DocumentQuotaDto(
     public boolean exhausted() {
         return !unlimited && remainingDocuments != null && remainingDocuments <= 0;
     }
+
+    /** The plan has no electronic invoicing and the platform granted no documents this year: nothing "ran out". */
+    public boolean invoicingNotIncluded() {
+        return !billingIncluded && extraDocuments == 0;
+    }
 }

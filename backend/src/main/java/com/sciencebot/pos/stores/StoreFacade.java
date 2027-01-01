@@ -68,6 +68,12 @@ public interface StoreFacade {
     /** Cambia el plan de un local (SUPER_ADMIN; auditado). No borra usuarios si el nuevo tope es menor. */
     StoreDto changePlan(Long storeId, String planCode);
     /**
+     * Igual que {@link #changePlan(Long, String)} pero con el actor explícito: lo usa un proceso sin sesión
+     * (el pago en línea aprobado por el webhook) para que la auditoría diga quién cambió el plan en lugar de
+     * tomarlo del {@code SecurityContext}. Un actor vacío cuenta como "system".
+     */
+    StoreDto changePlan(Long storeId, String planCode, String actor);
+    /**
      * Reemplaza todo el contenido editable de un plan (SUPER_ADMIN): nombre, usuarios, precios, documentos, facturación
      * y paquetes; null limpia el precio o los documentos y una lista vacía quita los paquetes. Los documentos y la
      * facturación fijan el cupo anual de facturas (RN-BILL-022). Se registra en el log, no en auditoría.

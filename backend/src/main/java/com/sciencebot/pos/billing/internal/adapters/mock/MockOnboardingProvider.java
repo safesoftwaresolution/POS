@@ -5,6 +5,7 @@ import com.sciencebot.pos.billing.internal.adapters.BillingOnboardingProvider;
 import com.sciencebot.pos.billing.internal.adapters.dto.CompanyProfileData;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianEnablementStatus;
 import com.sciencebot.pos.billing.internal.adapters.dto.DianResolutionData;
+import com.sciencebot.pos.billing.internal.adapters.dto.ProviderCompanyMatch;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -13,6 +14,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Alta simulada ante el proveedor, sin red ni estado: la empresa recibe un id derivado del NIT, figura habilitada
@@ -35,6 +37,11 @@ public class MockOnboardingProvider implements BillingOnboardingProvider {
 
     public MockOnboardingProvider(Clock clock) {
         this.clock = clock;
+    }
+
+    @Override
+    public Optional<ProviderCompanyMatch> findCompany(BillingEnvironment environment, String nit) {
+        return Optional.empty(); // Sin estado: nunca hay una empresa previa.
     }
 
     @Override

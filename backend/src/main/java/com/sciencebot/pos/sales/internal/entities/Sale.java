@@ -42,6 +42,13 @@ public class Sale {
     @org.hibernate.annotations.ColumnDefault("0")
     private BigDecimal discountAmount = BigDecimal.ZERO;
 
+    /** Voucher the sale was paid with (a copy: deleting the promotion keeps it); null = none. */
+    @Column(name = "voucher_name", length = 60)
+    private String voucherName;
+
+    @Column(name = "voucher_min_purchase", precision = 12, scale = 2)
+    private BigDecimal voucherMinPurchase;
+
     @Column(name = "cash_received", nullable = false, precision = 12, scale = 2)
     private BigDecimal cashReceived;
 

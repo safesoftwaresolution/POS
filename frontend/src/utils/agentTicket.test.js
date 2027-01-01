@@ -92,8 +92,8 @@ describe('applyAgentTicket', () => {
 
     expect(paid({})).toBe('7200');
     expect(paid({ paymentMethod: { code: 'CASH' }, cashReceived: 50000 })).toBe('50000');
-    expect(paid({ paymentMethod: { code: 'NEQUI' }, cashReceived: 50000 })).toBe('7200');
-    expect(paid({ paymentMethod: { code: 'CREDIT' } })).toBe('7200');
+    expect(paid({ paymentMethod: { code: 'NEQUI' }, cashReceived: 50000 })).toBe('');
+    expect(paid({ paymentMethod: { code: 'CREDIT' } })).toBe('');
   });
 
   it('passes the confirmation request through as a boolean', () => {

@@ -39,7 +39,9 @@ class BillingActivationControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new BillingActivationController(service, documentQuota);
+        controller = new BillingActivationController(service, documentQuota,
+                new com.sciencebot.pos.billing.internal.services.BillingSourceResolver(
+                        org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class)));
     }
 
     @AfterEach
@@ -85,7 +87,21 @@ class BillingActivationControllerTest {
 
         assertTrue(summary.active());
         assertTrue(summary.documentQuotaExhausted());
+        assertFalse(summary.invoicingNotIncluded());
         assertEquals(0, summary.documentsRemaining());
+    }
+
+    @Test
+    void getSummary_InProductionSaysWhenThePlanDoesNotIncludeInvoicing() {
+        TenantContext.setStoreId(STORE);
+        when(service.get(STORE)).thenReturn(dtoIn(BillingActivationStatus.ACTIVE, BillingEnvironment.PRODUCTION));
+        when(documentQuota.status(STORE)).thenReturn(new DocumentQuotaDto(STORE, "BASIC", false, false, 0, 0, 0, 0,
+                null, null, java.util.List.of()));
+
+        BillingActivationSummaryDto summary = controller.getSummary().getBody();
+
+        assertTrue(summary.documentQuotaExhausted(), "it still blocks the electronic invoice");
+        assertTrue(summary.invoicingNotIncluded());
     }
 
     @Test

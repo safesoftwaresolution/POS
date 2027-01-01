@@ -1,16 +1,16 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { ShoppingCart } from 'lucide-react';
-import { getPosCatalogApi } from '../services/productsApi';
+import { getPosCatalogApi, setProductPinApi } from '../services/productsApi';
 import { getServicesApi } from '../services/servicesApi';
 import { getPosCombosApi } from '../services/combosApi';
-import { getCustomersApi } from '../services/customersApi';
+import { getCustomerApi, getCustomersApi } from '../services/customersApi';
 import { createSaleApi } from '../services/salesApi';
 import { getCashAccessApi, getCurrentCashSessionApi } from '../services/cashRegisterApi';
 import OpenCashModal from '../components/cash/OpenCashModal';
 import { getBillingSummaryApi, getSaleInvoiceApi } from '../services/billingApi';
 import { getPosSettingsApi } from '../services/settingsApi';
 import { getPosProductPromotionsApi, getPosPromotionsApi } from '../services/promotionsApi';
-import { chooseOffer, linePrice, syncLinePromotions } from '../utils/productPromotions';
+import { chooseOffer, linePrice, promotedQuantity, splitLine, syncLinePromotions } from '../utils/productPromotions';
 import CheckoutModal, { SaleResultModal } from '../components/pos/CheckoutModal';
 import ScanToasts from '../components/pos/ScanToasts';
 import ProductCatalog from '../components/pos/ProductCatalog';
@@ -33,13 +33,15 @@ import useVoiceAgent from '../hooks/useVoiceAgent';
 import useAuth from '../hooks/useAuth';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import useSessionState from '../hooks/useSessionState';
+import useHeldTickets from '../hooks/useHeldTickets';
+import { heldTicketLabel, heldTicketsKey, nextTicketName } from '../utils/heldTickets';
 import asList from '../utils/asList';
 import { applyAgentTicket, ticketSignature } from '../utils/agentTicket';
-import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLine, productKey, toSaleLine, unitsPerLine } from '../utils/cartItem';
+import { ITEM_PRODUCT, ITEM_SERVICE, cartKey, isCombo, isService, presentationLine, productKey, toSaleLines, unitsPerLine } from '../utils/cartItem';
 import { defaultCreditDueDate, isGeneralCustomer } from '../utils/credit';
 import { repriceCart, ticketTotal } from '../utils/cartPricing';
 import { checkoutAmounts } from '../utils/checkout';
-import { appliedPromotion } from '../utils/promotions';
+import { isVoucher, appliedPromotion } from '../utils/promotions';
 import { permissionsFor } from '../hooks/usePermissions';
 import { comboShortage, stockOf, stockShortages, unitsInCart } from '../utils/stockCheck';
 import { COMBOS_CATEGORY, catalogEntries, comboCatalogItem, findByCode, withComboStock } from '../utils/posCatalog';
@@ -50,7 +52,7 @@ import useStockStream from '../hooks/useStockStream';
 import { getVoiceAvailabilityApi } from '../services/voiceSalesApi';
 
 export default function POSBento() {
-  const { notify } = useModal();
+  const { notify, confirm } = useModal();
   // Stock y precios se refrescan solos sin tocar el carrito ni el cliente elegido.
   // El catálogo del POS junta productos, servicios y combos vendibles; un fallo al listar servicios o combos no frena la
   // venta de productos.
@@ -135,9 +137,9 @@ export default function POSBento() {
   const handleLinePromotion = useCallback((key, offer) => {
     setCart((prev) => prev.map((line) => (cartKey(line) === key ? chooseOffer(line, offer) : line)));
   }, [setCart]);
-  const [heldTickets, setHeldTickets] = useSessionState(`${storageKey}:held`, []);
-  // El cliente de un ticket en espera solo vive en memoria: es un dato personal.
-  const heldCustomersRef = useRef(new Map());
+  const [heldTickets, setHeldTickets] = useHeldTickets(user);
+  // Nombre del borrador que se está atendiendo: se propone de nuevo si vuelve a quedar en espera.
+  const [ticketName, setTicketName] = useSessionState(`${storageKey}:name`, '');
   // Sin elección explícita se usa el cliente general; tras cada venta se vuelve a ese valor.
   const [customerChoice, setSelectedCustomer] = useState(null);
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
@@ -244,6 +246,20 @@ export default function POSBento() {
     () => (productsList.some(isCombo) ? [...categoriesList, COMBOS_CATEGORY] : categoriesList),
     [productsList, categoriesList],
   );
+
+  // The card moves right away; if the server refuses, it goes back.
+  const togglePin = useCallback(async (product) => {
+    const setPinned = (pinned) => setProductsList((current) => current.map(
+      (item) => (cartKey(item) === cartKey(product) ? { ...item, pinned } : item),
+    ));
+    setPinned(!product.pinned);
+    try {
+      await setProductPinApi(product.id, !product.pinned);
+    } catch (error) {
+      setPinned(Boolean(product.pinned));
+      pushScanToast('error', error.message || 'No se pudo fijar el producto');
+    }
+  }, [setProductsList, pushScanToast]);
 
   // Un servicio no tiene existencias: no se limita su cantidad ni se bloquea por stock. Con `presentation` se agrega el
   // paquete: es otra línea del ticket, pero descuenta del mismo stock del producto (en unidades sueltas). Un combo
@@ -367,22 +383,51 @@ export default function POSBento() {
     setDiscountPercent('');
     setPromotionId(null);
     setSplit(null);
+    setTicketName('');
   };
 
-  const heldTicket = () => {
-    const id = Date.now();
-    if (customerChoice) heldCustomersRef.current.set(id, customerChoice);
-    return { id, lines: cartLines, time: new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) };
+  // Un borrador no es una venta: no mueve stock ni numera nada. Los precios se recalculan al retomarlo.
+  const heldTicket = () => ({
+    id: Date.now(),
+    // El que ya tenía nombre lo conserva al volver a guardarse.
+    name: ticketName || nextTicketName(heldTicketsKey(user), heldTickets),
+    lines: cartLines,
+    time: new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }),
+    customerId: customerChoice?.id ?? null,
+    discountPercent,
+    promotionId,
+    // La clave del cobro viaja con su ticket: reintentarlo no duplica la venta ni se la pasa a otro.
+    saleKey,
+  });
+
+  const showTicket = (ticket) => {
+    setCart(ticket?.lines ?? []);
+    setTicketName(ticket?.name ?? '');
+    setDiscountPercent(ticket?.discountPercent ?? '');
+    setPromotionId(ticket?.promotionId ?? null);
+    setSaleKey(ticket?.saleKey ?? null);
+    setSplit(null);
+    setCashTendered('');
+    restoreCustomer(ticket?.customerId ?? null);
+  };
+
+  // El borrador guarda solo el ID. Se asigna de inmediato, para no cobrarle a otro, y los datos se completan al llegar.
+  const restoreCustomer = async (id) => {
+    setSelectedCustomer(id == null ? null : { id, fullName: 'Cliente del borrador' });
+    if (id == null) return;
+    const replace = (next) => setSelectedCustomer((current) => (current?.id === id ? next : current));
+    try {
+      replace(await getCustomerApi(id));
+    } catch (e) {
+      replace(null);
+      notify(`No se pudo recuperar el cliente del borrador: ${e.message}`);
+    }
   };
 
   const holdTicket = () => {
     const ticket = heldTicket();
     setHeldTickets((held) => [...held, ticket]);
-    setCart([]);
-    setDiscountPercent('');
-    setPromotionId(null);
-    setSplit(null);
-    setSelectedCustomer(null);
+    showTicket(null);
     focusBarcodeInput();
   };
 
@@ -392,9 +437,14 @@ export default function POSBento() {
     if (!ticket) return;
     const current = cartLines.length > 0 ? heldTicket() : null;
     setHeldTickets((held) => [...held.filter((t) => t.id !== id), ...(current ? [current] : [])]);
-    setCart(ticket.lines);
-    setSelectedCustomer(heldCustomersRef.current.get(id) ?? null);
-    heldCustomersRef.current.delete(id);
+    showTicket(ticket);
+  };
+
+  const discardTicket = async (id) => {
+    const ticket = heldTickets.find((t) => t.id === id);
+    if (!ticket) return;
+    const accepted = await confirm(`¿Descartar la venta guardada "${heldTicketLabel(ticket)}"? No se puede recuperar.`, { danger: true, confirmText: 'Descartar' });
+    if (accepted) setHeldTickets((held) => held.filter((t) => t.id !== id));
   };
 
   // Asistente de caja: cada turno devuelve el ticket completo y se pinta directo en el panel (carrito, cliente, pago y
@@ -426,14 +476,19 @@ export default function POSBento() {
   const { data: voice } = useLoad(getVoiceAvailabilityApi, [], { initial: null });
 
   const subtotal = ticketTotal(cart);
-  const promotion = appliedPromotion(promotions, promotionId, subtotal);
+  const promotion = appliedPromotion(promotions, promotionId, subtotal, {
+    hasLinePromotion: cart.some((line) => promotedQuantity(line) > 0),
+  });
+  // A voucher does not add up with any discount: while it is on, the manual one is closed.
+  const discountCap = isVoucher(promotion) ? 0 : maxDiscountPercent;
   const amounts = checkoutAmounts({
-    subtotal, discountPercent, maxDiscountPercent, promotionAmount: promotion?.amount ?? 0, method: selectedPaymentMethod, split,
+    subtotal, discountPercent, maxDiscountPercent: discountCap, promotionAmount: promotion?.amount ?? 0, method: selectedPaymentMethod, split,
     cashGiven: parseFloat(cashTendered) || 0,
   });
   const { total, discount, manualDiscount, promotionDiscount, payments, splitValid, cashDue } = amounts;
 
-  const cashNumber = parseFloat(cashTendered) || 0;
+  // With another method first nothing is asked: the cash part of a split was handed over exactly.
+  const cashNumber = selectedPaymentMethod === 'CASH' ? parseFloat(cashTendered) || 0 : cashDue;
   const change = cashNumber - cashDue;
   const paymentIsCredit = selectedPaymentMethod === 'CREDIT';
 
@@ -462,7 +517,7 @@ export default function POSBento() {
 
     const saleCommand = {
       customerId: selectedCustomer?.id || null,
-      items: cart.map(toSaleLine),
+      items: cart.flatMap(toSaleLines),
       cashReceived: paymentIsCredit ? 0 : cashDue > 0 ? cashNumber : payments ? 0 : total,
       // The server adds the promotion's own amount: only the manual part travels as discountAmount.
       ...(manualDiscount > 0 && { discountAmount: manualDiscount }),
@@ -517,12 +572,13 @@ export default function POSBento() {
       number: result?.invoiceNumber || (result?.id ? `#${result.id}` : ''),
       createdAt: result?.createdAt,
       total,
-      items: cart.map(i => ({
+      items: cart.flatMap(splitLine).map(i => ({
         name: i.name, quantity: i.quantity, unitPrice: linePrice(i),
         ...(i.promotion && { promotionName: i.promotion.name, regularUnitPrice: i.price }),
       })),
       change: cashDue > 0 ? Math.max(0, change) : 0,
       discount,
+      ...(result?.voucherName && { voucherName: result.voucherName }),
       payments: payments?.map((p) => ({
         label: paymentMethods.find((m) => m.code === p.paymentMethod)?.label ?? p.paymentMethod, amount: p.amount,
       })),
@@ -547,6 +603,7 @@ export default function POSBento() {
     setPromotionId(null);
     setSplit(null);
     setSelectedCustomer(null);
+    setTicketName('');
     reloadProducts();
     setCustomerQuery('');
     reloadCustomers();
@@ -604,6 +661,7 @@ export default function POSBento() {
           loading={loading}
           showImages={showImages}
           onAdd={addToCart}
+          onTogglePin={togglePin}
           onOpenScanner={() => setShowScanner(true)}
         />
 
@@ -618,6 +676,7 @@ export default function POSBento() {
           heldTickets={heldTickets}
           onHold={holdTicket}
           onResume={resumeTicket}
+          onDiscard={discardTicket}
           onNewCustomer={() => setNewCustomerOpen(true)}
           subtotal={subtotal}
           total={total}
@@ -668,6 +727,7 @@ export default function POSBento() {
         )}
       </button>
 
+
       {newCustomerOpen && (
         <QuickCustomerModal
           onClose={() => setNewCustomerOpen(false)}
@@ -697,7 +757,7 @@ export default function POSBento() {
           onSelectPaymentMethod={(code) => {
             setSelectedPaymentMethod(code);
             setSplit(null);
-            setCashTendered(code === 'CASH' ? '' : total.toString());
+            setCashTendered('');
           }}
           billing={billing}
           issueDian={issueDian && dianAvailable}
@@ -713,7 +773,7 @@ export default function POSBento() {
           discount={manualDiscount}
           promotion={promotion}
           discountPercent={discountPercent}
-          maxDiscountPercent={maxDiscountPercent}
+          maxDiscountPercent={discountCap}
           onDiscountPercentChange={setDiscountPercent}
           split={split}
           onSplitChange={(next) => {

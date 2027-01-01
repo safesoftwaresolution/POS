@@ -41,8 +41,14 @@ Todo el módulo es **solo `SUPER_ADMIN`** (`@PreAuthorize` a nivel de clase y re
 - El día va de 00:00 a 24:00 en la zona horaria del servidor (`America/Bogota` en la imagen de producción). Un usuario eliminado aparece con su nombre de usuario original.
 - No incluye cambios de productos o precios (no tienen historial) ni la auditoría de clientes y cupos de fiado. Un movimiento de finanzas borrado deja de aparecer.
 
+### Pagos en línea por revisar (`/api/v1/backoffice/payments`, solo `SUPER_ADMIN`, solo lectura)
+
+- `GET /issues` — lista de `PaymentIssueDto { reference, transactionId, storeId, storeName, amount, environment, finalizedAt, reason, requestStatus }`, del más reciente al más antiguo y sin paginar (son casos excepcionales). `PaymentIssuesDao` lee `payment_attempts`, `plan_requests` y `stores` con SQL de solo lectura.
+- Un pago activó su plan cuando la solicitud está `APPROVED` y su `payment_reference` es la transacción del pago. Aparecen los demás pagos `APPROVED` y todos los `MISMATCH`. `reason`: `AMOUNT_MISMATCH` (`amount` es lo que se pidió, no lo que reportó Wompi), `REQUEST_MISSING`, `REQUEST_NOT_APPROVED` (ver `requestStatus`) o `APPROVED_BY_ANOTHER_PAYMENT`.
+- Se ve en `/backoffice/plan-requests`, solo si hay casos. El reembolso se hace en el panel de Wompi. No se puede marcar un caso como resuelto: un pago ya reembolsado sigue en la lista.
+
 ## Modelo de Datos
-Sin tablas propias (opera sobre `users` y `stores`).
+Sin tablas propias (opera sobre `users` y `stores`; las lecturas consultan además tablas de otros módulos).
 
 ## Pendiente
 - `BackofficeStaffServiceImpl` mapea a DTO dentro del servicio; falta un mapper en `internal/mappers/`.

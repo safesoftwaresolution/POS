@@ -64,11 +64,13 @@ Un **precio fijo** ligado a un producto o a **una** de sus presentaciones (sin p
 
 ### RN-PROMO-010 — Datos
 - `name` (único en el local sin distinguir mayúsculas, máximo 60), `productId` (activo, no por peso), `presentationId` opcional (activa, del mismo producto), `promoPrice` mayor que cero con máximo 2 decimales, `startsOn` y `durationDays` (1 a 366). `ends_on = startsOn + durationDays - 1`: el primer y el último día cuentan.
+- `requiredQuantity` (`V85`, 1 a 1000, por defecto 1): unidades iguales (mismo producto y presentación) que forman el grupo. Desde 2, `promoPrice` es el precio del **grupo completo** y debe dividirse exacto entre las unidades, para que precio unitario × cantidad cuadre en la factura.
 - Vigente hoy = `starts_on <= hoy <= ends_on` (fecha del servidor).
 
 ### RN-PROMO-011 — Venta
 - La línea manda `productPromotionId`; `priceForSale` exige interruptor encendido, promoción del local (404 si no), vigente (400) y ligada a **ese** producto y **esa** presentación (400). El precio sale de la promoción; la línea guarda promoción, nombre y precio normal (`V81`, sin FK). Detalle en `modules/sales/spec.md`.
-- El POS ofrece por línea un check "Precio normal" / una opción por promoción vigente; por defecto va el precio normal. Una promoción que termina o se borra con el ticket abierto vuelve la línea al precio normal.
+- Con `requiredQuantity` ≥ 2 la cantidad de la línea con promoción debe ser múltiplo (400 si no); las unidades sobrantes van en otra línea a precio normal. El precio unitario de la línea es `promoPrice / requiredQuantity`. La línea guarda `promotion_quantity`, y una corrección de venta solo puede moverla por grupos completos.
+- El POS ofrece por línea un check "Precio normal" / una opción por promoción vigente; por defecto va el precio normal. Una promoción por cantidad solo aparece al llegar la línea a esa cantidad; marcada, cobra los grupos completos y el resto a precio normal (3 unidades = 1 par + 1). Si la cantidad baja del grupo, no aplica. Una promoción que termina o se borra con el ticket abierto vuelve la línea al precio normal.
 
 ### RN-PROMO-012 — Auditoría y constancia
 - Crear, editar y eliminar quedan en la bitácora (`entityType = PRODUCT_PROMOTION`, `GET /api/v1/audit?entityType=PRODUCT_PROMOTION&entityId=`) con usuario y campos antes/después.
@@ -83,10 +85,23 @@ Un **precio fijo** ligado a un producto o a **una** de sus presentaciones (sin p
 | PUT | `/api/v1/promotions/products/{id}` | ADMINISTRATOR | Edita |
 | DELETE | `/api/v1/promotions/products/{id}` | ADMINISTRATOR | Elimina → 204 (las ventas hechas conservan su copia) |
 
-`SaveProductPromotionCommand`: `{ name, productId, presentationId?, promoPrice, startsOn, durationDays }`. `ProductPromotionDto`: `{ id, name, productId, productName, presentationId, presentationName, promoPrice, startsOn, endsOn, durationDays, validToday }`.
+`SaveProductPromotionCommand`: `{ name, productId, presentationId?, promoPrice, startsOn, durationDays, requiredQuantity? }`. `ProductPromotionDto`: `{ id, name, productId, productName, presentationId, presentationName, promoPrice, startsOn, endsOn, durationDays, validToday, requiredQuantity }`.
 
 ### Modelo de datos (`V81`)
-`product_promotions` y las columnas `sale_items.product_promotion_id`, `promotion_name`, `regular_unit_price`. `StorePurgeDao` la borra al eliminar un local y al vaciar el catálogo.
+`product_promotions` y las columnas `sale_items.product_promotion_id`, `promotion_name`, `regular_unit_price`; `V85` añade `product_promotions.required_quantity` y `sale_items.promotion_quantity`. `StorePurgeDao` la borra al eliminar un local y al vaciar el catálogo.
 
 ## Fuera de alcance (por ahora)
 - Promociones en porcentaje o con tope de usos; elegir precios distintos del mismo producto dentro de una misma línea del ticket; el asistente de voz vende siempre al precio normal.
+
+## Bonos (V83, V84)
+
+Un **bono** es una promoción del local con **compra mínima** (`minPurchase`, mayor que su valor). Opcionalmente tiene último día (`validUntil`, inclusive) y días en que no se recibe (`blockedDates`, máximo 30). Se crea en la misma pestaña de Promociones y, como toda promoción, solo existe en la sede que lo creó.
+
+- El POS avisa en el ticket, antes de cobrar, si aplica bono o por qué no. El cajero lo marca solo si el cliente lo entrega.
+- El servidor valida compra mínima (sobre el total sin descuento), vigencia y días bloqueados (hora de `America/Bogota`).
+- Uno por venta; no se suma a descuento manual ni a promociones de producto. Los combos son productos de precio fijo y sí lo admiten.
+- La venta guarda `voucher_name` y `voucher_min_purchase`; el tiquete imprime ""VENTA CON BONO APLICADO"".
+- Una corrección de líneas no puede dejar la venta por debajo de la compra mínima.
+- Los bonos físicos no tienen código: el sistema no detecta la reutilización; hay que recoger el bono.
+
+Desde V84 un bono también puede tener `validFrom` (primer día en que se recibe, inclusive). Requiere compra mínima y no puede ser posterior a `validUntil`. Ambas fechas se configuran en Productos → Promociones.

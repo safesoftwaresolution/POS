@@ -53,6 +53,17 @@ Este módulo no define reglas de negocio propias. Solo consulta datos de otros m
 - **Query params**: dateFrom, dateTo
 - **Respuesta**: `[{ dayOfWeek, hourOfDay, transactionCount, totalSold }]`
 
+### RF-REP-010 — Consolidado Diario de Ventas
+- **Prioridad**: Media
+- Totales de un rango de fechas: número de ventas, vendido, devoluciones y neto, vendido por método de pago y una fila por día con movimiento. Las ventas anuladas no cuentan. Una devolución resta **el día en que se hace**, no el de la venta.
+- Los abonos de fiado no se suman: la venta a fiado ya cuenta el día en que se hizo.
+- UI: Ventas (solo Administrator): total del período, gráfica y tabla por día según el filtro de fechas (con atajo "Ayer") y botón "Imprimir consolidado" (80 mm: una línea por día y totales, sin listar las ventas). `DailySalesReportTest` ejecuta las consultas reales contra el esquema Flyway.
+
+### GET /api/v1/reports/daily-sales
+- **Permisos**: Admin
+- **Query params**: dateFrom, dateTo (`yyyy-MM-dd`, obligatorios e incluidos; máximo 366 días, si no 400)
+- **Respuesta**: `{ dateFrom, dateTo, salesCount, totalSold, totalReturned, netTotal, totalByPaymentMethod, days: [{ date, salesCount, totalSold, totalReturned, netTotal }] }`
+
 ### GET /api/v1/reports/top-products
 - **Permisos**: Admin
 - **Query params**: dateFrom, dateTo, limit (default 10)

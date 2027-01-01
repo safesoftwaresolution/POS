@@ -8,9 +8,12 @@ const PRESETS = [
   { label: 'Este mes', range: () => [`${isoDaysAgo(0).slice(0, 8)}01`, isoDaysAgo(0)] },
 ];
 
-/** Rango de fechas con atajos (Hoy, 7 días, Este mes). `onChange(from, to)` recibe fechas ISO yyyy-MM-dd. */
-export default function DateRangeFilter({ from, to, onChange }) {
+const YESTERDAY = { label: 'Ayer', range: () => [isoDaysAgo(1), isoDaysAgo(1)] };
+
+/** Rango de fechas con atajos (Hoy, 7 días, Este mes y, con `withYesterday`, Ayer). `onChange(from, to)` recibe fechas ISO yyyy-MM-dd. */
+export default function DateRangeFilter({ from, to, onChange, withYesterday = false }) {
   const today = isoDaysAgo(0);
+  const presets = withYesterday ? [PRESETS[0], YESTERDAY, ...PRESETS.slice(1)] : PRESETS;
   return (
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
@@ -24,7 +27,7 @@ export default function DateRangeFilter({ from, to, onChange }) {
         </label>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {PRESETS.map((p) => {
+        {presets.map((p) => {
           const [f, t] = p.range();
           const active = f === from && t === to;
           return (

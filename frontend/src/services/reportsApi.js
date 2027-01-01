@@ -11,6 +11,11 @@ export async function getSalesReportApi(dateFrom, dateTo) {
   return await fetchApi(`/reports/sales?${dateParams(dateFrom, dateTo)}`);
 }
 
+/** Consolidated sales of a date range (ISO yyyy-MM-dd, both included): totals, payment methods and one row per day. */
+export async function getDailySalesReportApi(dateFrom, dateTo) {
+  return await fetchApi(`/reports/daily-sales?${dateParams(dateFrom, dateTo)}`);
+}
+
 /** Ventas por día de la semana (1 = lunes) y hora: `[{ dayOfWeek, hourOfDay, transactionCount, totalSold }]`. */
 export async function getSalesHeatmapApi(dateFrom, dateTo) {
   return await fetchApi(`/reports/sales-heatmap?${dateParams(dateFrom, dateTo)}`);

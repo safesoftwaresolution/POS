@@ -35,6 +35,16 @@ describe('DailySummaryPanel', () => {
     expect(printSalesSummary).toHaveBeenCalledWith(REPORT, STORE);
   });
 
+  it('shows each payment method with its amount and share of what was sold', async () => {
+    vi.mocked(getDailySalesReportApi).mockResolvedValue({
+      ...REPORT, totalByPaymentMethod: { CASH: 26250, NEQUI: 8750 },
+    });
+    render(<DailySummaryPanel dateFrom="2026-12-30" dateTo="2026-12-31" store={STORE} />);
+
+    const items = await screen.findAllByRole('listitem');
+    expect(items.map((li) => li.textContent)).toEqual(['Efectivo75%$26.250', 'Nequi25%$8.750']);
+  });
+
   it('does not let an empty period be printed', async () => {
     vi.mocked(getDailySalesReportApi).mockResolvedValue({
       ...REPORT, salesCount: 0, totalSold: 0, totalReturned: 0, netTotal: 0, totalByPaymentMethod: {}, days: [],

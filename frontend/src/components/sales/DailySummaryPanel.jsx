@@ -1,5 +1,5 @@
 import React from 'react';
-import { Printer } from 'lucide-react';
+import { Banknote, CreditCard, HandCoins, Landmark, Printer, Smartphone, Wallet } from 'lucide-react';
 import useLoad from '../../hooks/useLoad';
 import useModal from '../../hooks/useModal';
 import { getDailySalesReportApi } from '../../services/reportsApi';
@@ -9,6 +9,8 @@ import { fillDailySeries } from '../../utils/business';
 import { formatNumber, money, paymentLabel } from '../../utils/format';
 import { printSalesSummary } from '../../utils/printSalesSummary';
 import { shortDate } from '../../utils/trackedProducts';
+
+const METHOD_ICONS = { CASH: Banknote, CARD: CreditCard, NEQUI: Smartphone, TRANSFER: Landmark, CREDIT: HandCoins };
 
 /** Administrator only: consolidated sales of the selected dates, with each day and a printable receipt. */
 export default function DailySummaryPanel({ dateFrom, dateTo, store }) {
@@ -41,7 +43,6 @@ export default function DailySummaryPanel({ dateFrom, dateTo, store }) {
             <p className="text-xs font-semibold text-ink-soft">
               {formatNumber(data.salesCount)} {Number(data.salesCount) === 1 ? 'venta' : 'ventas'}
               {Number(data.totalReturned) > 0 && ` · devoluciones -${money(data.totalReturned)}`}
-              {methods.map(([method, amount]) => ` · ${paymentLabel(method)} ${money(amount)}`).join('')}
             </p>
           )}
         </div>
@@ -49,6 +50,30 @@ export default function DailySummaryPanel({ dateFrom, dateTo, store }) {
           Imprimir consolidado
         </Button>
       </div>
+
+      {!loading && methods.length > 0 && (
+        <ul aria-label="Vendido por medio de pago" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {methods.map(([method, amount]) => {
+            const Icon = METHOD_ICONS[method] || Wallet;
+            const share = Number(data.totalSold) > 0 ? (Number(amount) / Number(data.totalSold)) * 100 : 0;
+            return (
+              <li key={method} className="rounded-2xl border border-line p-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-9 h-9 rounded-full bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <span className="flex-1 min-w-0 truncate text-xs font-bold text-ink-soft">{paymentLabel(method)}</span>
+                  <span className="text-xs font-black text-ink tabular-nums">{Math.round(share)}%</span>
+                </div>
+                <div className="mt-2 text-xl font-black text-ink tabular-nums">{money(amount)}</div>
+                <div className="mt-2 h-2 rounded-full bg-page overflow-hidden" aria-hidden="true">
+                  <div className="h-full rounded-full bg-brand bar-grow-x" style={{ width: `${share}%` }} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       {error && <p role="alert" className="text-xs font-bold text-red-500">{error}</p>}
 

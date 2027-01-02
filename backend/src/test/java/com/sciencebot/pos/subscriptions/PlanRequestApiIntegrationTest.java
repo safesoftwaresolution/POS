@@ -109,6 +109,29 @@ class PlanRequestApiIntegrationTest {
                 .query(Long.class).single();
     }
 
+    // --- back office: consolidated view ---
+
+    @Test
+    void backOffice_listsEverySubscriptionWithItsPendingRequest() throws Exception {
+        StoreDto withRequest = activeStore("listpending");
+        StoreDto plain = activeStore("listplain");
+        Long requestId = createRequest(withRequest);
+
+        mockMvc.perform(get("/api/v1/backoffice/subscriptions").with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.storeId == " + withRequest.id() + ")].pendingRequest.id")
+                        .value(org.hamcrest.Matchers.contains(requestId.intValue())))
+                .andExpect(jsonPath("$[?(@.storeId == " + plain.id() + ")].status")
+                        .value(org.hamcrest.Matchers.contains("TRIALING")))
+                .andExpect(jsonPath("$[?(@.storeId == " + plain.id() + ")].currentPeriodEnd").isNotEmpty());
+    }
+
+    @Test
+    void backOffice_subscriptionListIsForbiddenToAStoreAdministrator() throws Exception {
+        mockMvc.perform(get("/api/v1/backoffice/subscriptions").with(admin()))
+                .andExpect(status().isForbidden());
+    }
+
     // --- store side ---
 
     @Test

@@ -116,6 +116,21 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     }
 
     @Override
+    public List<StoreSubscriptionDto> listAll() {
+        Map<Long, PlanRequest> pending = new HashMap<>();
+        planRequests.findByStatus(PlanRequestStatus.PENDING)
+                .forEach(request -> pending.put(request.getStoreId(), request));
+        Map<String, String> planNames = planNames();
+        boolean onlinePayment = paymentFacade.isOnlinePaymentEnabled();
+        // Courtesies (no end) go last.
+        Sort earliestEnd = Sort.by(Sort.Order.asc("currentPeriodEnd").nullsLast(), Sort.Order.asc("storeId"));
+        return subscriptions.findAll(earliestEnd).stream()
+                .map(subscription -> toDto(subscription, storeFacade.getById(subscription.getStoreId()),
+                        pending.get(subscription.getStoreId()), planNames, onlinePayment))
+                .toList();
+    }
+
+    @Override
     public StoreSubscriptionDto getMine() {
         Long storeId = TenantContext.getStoreId();
         if (storeId == null) {
@@ -572,21 +587,19 @@ class SubscriptionServiceImpl implements SubscriptionFacade {
     }
 
     private StoreSubscriptionDto toDto(StoreSubscription subscription) {
-        StoreDto store = storeFacade.getById(subscription.getStoreId());
-        PlanRequestDto pending = planRequests
+        PlanRequest pending = planRequests
                 .findFirstByStoreIdAndStatus(subscription.getStoreId(), PlanRequestStatus.PENDING)
-                .map(request -> planRequestMapper.toDto(request, store.name(), planName(request.getPlanCode())))
                 .orElse(null);
-        return subscriptionMapper.toDto(subscription, policy.effectiveStatus(subscription), store.planCode(),
-                policy.graceEndsAt(subscription), pending, paymentFacade.isOnlinePaymentEnabled());
+        return toDto(subscription, storeFacade.getById(subscription.getStoreId()), pending,
+                pending == null ? Map.of() : planNames(), paymentFacade.isOnlinePaymentEnabled());
     }
 
-    /** The catalog name of a plan, or its code when the plan is no longer listed. */
-    private String planName(String planCode) {
-        return storeFacade.listPlans().stream()
-                .filter(plan -> plan.code().equals(planCode))
-                .map(PlanDto::name)
-                .findFirst()
-                .orElse(planCode);
+    /** {@code planNames} resolves the pending request's plan; a plan no longer listed shows its code. */
+    private StoreSubscriptionDto toDto(StoreSubscription subscription, StoreDto store, PlanRequest pending,
+                                       Map<String, String> planNames, boolean onlinePayment) {
+        PlanRequestDto pendingDto = pending == null ? null : planRequestMapper.toDto(pending, store.name(),
+                planNames.getOrDefault(pending.getPlanCode(), pending.getPlanCode()));
+        return subscriptionMapper.toDto(subscription, policy.effectiveStatus(subscription), store.planCode(),
+                policy.graceEndsAt(subscription), pendingDto, onlinePayment);
     }
 }

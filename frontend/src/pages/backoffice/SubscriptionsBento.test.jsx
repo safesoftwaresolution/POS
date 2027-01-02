@@ -77,6 +77,13 @@ it('filters the expiring, the expired and the ones with a pending request', asyn
   expect(storeNames()).toEqual(['Pronta']);
 });
 
+it('says in singular that one day is left', async () => {
+  getSubscriptionsApi.mockResolvedValue([subscription(1, { currentPeriodEnd: inDays(1) })]);
+  open();
+
+  expect(within(await rowOf('Lejana')).getByText('Queda 1 día')).toBeTruthy();
+});
+
 it('approves the pending request from the row of the store', async () => {
   approvePlanRequestApi.mockResolvedValue({});
   open();

@@ -42,6 +42,11 @@ function toRows(usage, subscriptions) {
     }));
 }
 
+function remaining(days) {
+  if (days === 0) return 'Vence hoy';
+  return days === 1 ? 'Queda 1 día' : `Quedan ${days} días`;
+}
+
 function EndDate({ subscription }) {
   if (!subscription) return '—';
   if (!subscription.currentPeriodEnd) return 'Sin vencimiento';
@@ -50,7 +55,7 @@ function EndDate({ subscription }) {
       <p className="font-bold text-ink">{formatLongDate(subscription.currentPeriodEnd)}</p>
       {isExpiring(subscription) && (
         <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
-          {daysLeft(subscription.currentPeriodEnd) === 0 ? 'Vence hoy' : `Quedan ${daysLeft(subscription.currentPeriodEnd)} días`}
+          {remaining(daysLeft(subscription.currentPeriodEnd))}
         </p>
       )}
     </>

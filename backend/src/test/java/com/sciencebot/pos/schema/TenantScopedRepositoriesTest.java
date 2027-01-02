@@ -44,6 +44,9 @@ class TenantScopedRepositoriesTest {
             // Aviso de referencia de pago repetida (SUPER_ADMIN, GET /backoffice/plan-requests/reference-matches y la marca
             // del evento al aprobar): la referencia se compara entre las solicitudes aprobadas de TODOS los locales, porque
             // el mismo pago no debe aprobarse dos veces aunque lo pidan locales distintos.
+            // Vista consolidada del back office (SUPER_ADMIN, GET /backoffice/subscriptions): las solicitudes pendientes
+            // de TODOS los locales, para mostrarlas junto a cada suscripcion.
+            "PlanRequestRepository.findByStatus",
             "PlanRequestRepository.findApprovedByReference",
             "PlanRequestRepository.countApprovedByReference",
             // Job diario de avisos de suscripcion (SubscriptionReminderJob): busca los locales de TODA la plataforma cuyo

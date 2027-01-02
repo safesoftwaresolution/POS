@@ -158,13 +158,14 @@ function EditPlanModal({ plan, onClose, onSaved }) {
   );
 }
 
-export default function PlansBento() {
+/** `embedded`: shown as a tab of the plans section, which already has the title. */
+export default function PlansBento({ embedded = false }) {
   const { data: plans, loading, error, reload } = useLoad(getPlansApi, [], { initial: [] });
   const [editing, setEditing] = useState(null);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Planes" subtitle="Catálogo de planes que ven los locales: nombre, precios, documentos y paquetes" />
+      {!embedded && <PageHeader title="Planes" subtitle="Catálogo de planes que ven los locales: nombre, precios, documentos y paquetes" />}
 
       <Card>
         {loading ? (

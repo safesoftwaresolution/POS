@@ -13,6 +13,9 @@ public interface SubscriptionFacade {
     /** Subscription of a store with its effective status and its pending plan request, if any. */
     Optional<StoreSubscriptionDto> findForStore(Long storeId);
 
+    /** Back office: every subscription with its effective status and pending request, the earliest end first. */
+    List<StoreSubscriptionDto> listAll();
+
     /**
      * Subscription of the store in context ({@code TenantContext}).
      *

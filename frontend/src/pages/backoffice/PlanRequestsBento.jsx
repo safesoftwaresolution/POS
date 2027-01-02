@@ -1,16 +1,12 @@
 import React, { useState } from 'react';
-import { AlertCircle, AlertTriangle, Check, CheckCircle2, ClipboardList, X } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, ClipboardList, X } from 'lucide-react';
 import useLoad from '../../hooks/useLoad';
-import {
-  approvePlanRequestApi,
-  getPlanRequestsApi,
-  getReferenceMatchesApi,
-  rejectPlanRequestApi,
-} from '../../services/backoffice/subscriptionsApi';
-import { Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select } from '../../components/ui';
+import { getPlanRequestsApi } from '../../services/backoffice/subscriptionsApi';
+import { Badge, Button, Card, EmptyState, PageHeader, Select } from '../../components/ui';
 import Pager from '../../components/ui/Pager';
 import PaymentIssues from '../../components/backoffice/PaymentIssues';
-import { formatDateTime, formatDateTimeFull, money } from '../../utils/format';
+import PlanRequestReviewModal from '../../components/backoffice/PlanRequestReviewModal';
+import { formatDateTime, money } from '../../utils/format';
 import { billingCycleLabel, paymentChannelLabel, planRequestStatusLabel, planRequestStatusTone } from '../../utils/subscriptionStatus';
 
 const FILTERS = [
@@ -25,91 +21,9 @@ const FILTERS = [
 const PAGE_SIZE = 20;
 const EMPTY_PAGE = { content: [], totalElements: 0, totalPages: 0, number: 0, size: PAGE_SIZE };
 
-/**
- * Warning shown when the payment reference was already used by approved requests: it never blocks, the person
- * confirms again to approve anyway.
- */
-function RepeatedReferenceWarning({ matches }) {
-  return (
-    <div className="p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 rounded-xl text-xs space-y-1">
-      <p className="font-bold flex items-center gap-2">
-        <AlertTriangle className="w-4 h-4 shrink-0" />
-        <span>
-          Esta referencia ya se usó en {matches.length} {matches.length === 1 ? 'solicitud aprobada' : 'solicitudes aprobadas'}:
-        </span>
-      </p>
-      <ul className="space-y-0.5 pl-6 list-disc font-semibold">
-        {matches.map((m) => (
-          <li key={m.requestId}>
-            {m.storeName} · {m.planName} {billingCycleLabel(m.billingCycle).toLowerCase()} · aprobada el {formatDateTimeFull(m.reviewedAt)}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/**
- * Modal asking for one required text (payment reference or reason); the backend error stays inside.
- * With `findWarnings` (async, receives the text) the first confirmation looks for warnings: if there are any it
- * shows them and waits for a second, explicit confirmation; editing the text clears them.
- */
-function ReviewModal({ title, subtitle, label, confirmText, confirmAnywayText, maxLength = 255, danger = false, findWarnings, onClose, onSubmit }) {
-  const [value, setValue] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [warnings, setWarnings] = useState(null);
-
-  const change = (text) => {
-    setValue(text);
-    setWarnings(null);
-  };
-
-  const submit = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const text = value.trim();
-      if (findWarnings && !warnings) {
-        const found = await findWarnings(text);
-        if (found.length > 0) {
-          setWarnings(found);
-          return;
-        }
-      }
-      await onSubmit(text);
-    } catch (err) {
-      setError(err.message || 'No se pudo completar la acción.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      title={title}
-      subtitle={subtitle}
-      onClose={onClose}
-      size="sm"
-      dismissible={!busy}
-      footer={(
-        <>
-          <Button variant="soft" onClick={onClose} disabled={busy}>Cancelar</Button>
-          <Button variant={danger ? 'danger' : 'solid'} onClick={submit} disabled={!value.trim()} loading={busy}>
-            {warnings ? confirmAnywayText : confirmText}
-          </Button>
-        </>
-      )}
-    >
-      <Input label={label} value={value} onChange={(e) => change(e.target.value)} maxLength={maxLength} autoFocus />
-      {warnings && <RepeatedReferenceWarning matches={warnings} />}
-      {error &&<p className="text-xs font-semibold text-red-500">{error}</p>}
-    </Modal>
-  );
-}
-
-export default function PlanRequestsBento() {
-  const [filterValue, setFilterValue] = useState('PENDING');
+/** `embedded`: shown as a tab of the plans section, which already has the title. */
+export default function PlanRequestsBento({ embedded = false, initialFilter = 'PENDING' }) {
+  const [filterValue, setFilterValue] = useState(initialFilter);
   const filter = FILTERS.find((f) => f.value === filterValue);
   const [page, setPage] = useState(0);
   const { data, loading, error, reload } = useLoad(
@@ -133,20 +47,9 @@ export default function PlanRequestsBento() {
     reload();
   };
 
-  const submitReview = async (text) => {
-    const { kind, request } = reviewing;
-    if (kind === 'approve') {
-      await approvePlanRequestApi(request.id, text);
-      finish(`Solicitud de ${request.storeName} aprobada: el plan ${request.planName} quedó activo.`);
-    } else {
-      await rejectPlanRequestApi(request.id, text);
-      finish(`Solicitud de ${request.storeName} rechazada.`);
-    }
-  };
-
   return (
     <div className="space-y-6">
-      <PageHeader title="Solicitudes de plan" subtitle="Solicitudes de los locales: aprueba una vez confirmado el pago recibido por fuera" />
+      {!embedded && <PageHeader title="Solicitudes de plan" subtitle="Solicitudes de los locales: aprueba una vez confirmado el pago recibido por fuera" />}
 
       <div className="max-w-xs">
         <Select label="Estado" value={filterValue} onChange={(e) => changeFilter(e.target.value)}>
@@ -240,28 +143,8 @@ export default function PlanRequestsBento() {
         <Pager page={page} totalPages={data.totalPages} totalElements={data.totalElements} onChange={setPage} />
       </Card>
 
-      {reviewing?.kind === 'approve' && (
-        <ReviewModal
-          title={`Aprobar solicitud de ${reviewing.request.storeName}`}
-          subtitle={`${reviewing.request.planName} ${billingCycleLabel(reviewing.request.billingCycle).toLowerCase()} por ${money(reviewing.request.amount)}`}
-          label="Referencia del pago"
-          maxLength={200}
-          confirmText="Confirmar aprobación"
-          confirmAnywayText="Aprobar de todos modos"
-          findWarnings={getReferenceMatchesApi}
-          onClose={() => setReviewing(null)}
-          onSubmit={submitReview}
-        />
-      )}
-      {reviewing?.kind === 'reject' && (
-        <ReviewModal
-          title={`Rechazar solicitud de ${reviewing.request.storeName}`}
-          label="Motivo"
-          confirmText="Confirmar rechazo"
-          danger
-          onClose={() => setReviewing(null)}
-          onSubmit={submitReview}
-        />
+      {reviewing && (
+        <PlanRequestReviewModal {...reviewing} onClose={() => setReviewing(null)} onDone={finish} />
       )}
     </div>
   );

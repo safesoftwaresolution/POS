@@ -82,6 +82,13 @@ class BackofficeSubscriptionController {
         return ResponseEntity.ok(subscriptionFacade.rejectRequest(id, command));
     }
 
+    @GetMapping("/subscriptions")
+    @Operation(summary = "Suscripciones de todos los locales",
+            description = "La que vence primero va primero y las cortesías al final; cada una con su solicitud pendiente.")
+    public ResponseEntity<List<StoreSubscriptionDto>> listSubscriptions() {
+        return ResponseEntity.ok(subscriptionFacade.listAll());
+    }
+
     @GetMapping("/stores/{storeId}/subscription")
     @Operation(summary = "Suscripción de un local", description = "404 si el local no tiene suscripción.")
     public ResponseEntity<StoreSubscriptionDto> getSubscription(@PathVariable Long storeId) {

@@ -19,6 +19,8 @@ public interface PlanRequestRepository extends JpaRepository<PlanRequest, Long> 
 
     Optional<PlanRequest> findByIdAndStoreId(Long id, Long storeId);
 
+    List<PlanRequest> findByStatus(PlanRequestStatus status);
+
     Page<PlanRequest> findByStatusInAndPaymentChannelIn(Collection<PlanRequestStatus> statuses,
                                                         Collection<PlanPaymentChannel> channels, Pageable pageable);
 

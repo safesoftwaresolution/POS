@@ -129,7 +129,7 @@ export default function InventoryBento() {
       </div>
 
       {/* Tab Switcher */}
-      <SegmentedControl options={tabs} value={activeTab} onChange={setActiveTab} ariaLabel="Secciones de inventario" pill scrollable equal={false} className="w-fit max-w-full" />
+      <SegmentedControl options={tabs} value={activeTab} onChange={setActiveTab} ariaLabel="Secciones de inventario" pill wrap equal={false} className="sm:w-fit" />
 
       {activeTab === 'movements' && <MovementsPanel />}
       {activeTab === 'returns' && <ReturnsBento />}

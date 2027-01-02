@@ -185,7 +185,17 @@ export default function ProductCatalog({
       )}
       </div>
 
-      <div className="shrink-0 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+      {/* En el telefono las categorias van en un desplegable: como chips obligan a deslizar de lado. */}
+      <select
+        aria-label="Categoría"
+        value={selectedCategory}
+        onChange={(e) => onSelectCategory(e.target.value)}
+        className="md:hidden shrink-0 w-full h-12 px-4 bg-card rounded-2xl border border-line text-xs font-semibold text-ink focus:outline-none focus:border-ink cursor-pointer"
+      >
+        {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+      </select>
+
+      <div className="hidden md:flex shrink-0 items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
         {categories.map(cat => (
           <button
             key={cat}

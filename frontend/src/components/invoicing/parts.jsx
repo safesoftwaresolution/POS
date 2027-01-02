@@ -5,13 +5,13 @@ export function TabButton({ active, onClick, icon: Icon, label, count }) {
     <button
       type="button"
       onClick={onClick}
-      className={`pb-3 text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+      className={`pb-3 text-xs sm:text-sm font-bold flex flex-wrap items-center justify-center content-center gap-1.5 sm:flex-nowrap sm:justify-start sm:gap-2 border-b-2 transition-all cursor-pointer text-center sm:whitespace-nowrap ${
         active
           ? 'border-brand text-brand'
           : 'border-transparent text-ink-soft hover:text-ink'
       }`}
     >
-      <Icon className="w-4 h-4" />
+      <Icon className="hidden sm:block w-4 h-4" />
       <span>{label}</span>
       {count != null && (
         <span className="ml-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-gray-100 dark:bg-white/10 text-ink">

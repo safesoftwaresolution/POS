@@ -146,8 +146,8 @@ export default function BusinessBento() {
                 <h3 className="text-sm font-extrabold text-ink">Comparativo por sucursal</h3>
                 <p className="text-[11px] text-ink-soft font-medium">Ordenadas por venta neta del periodo</p>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+              <div className="px-4 pb-4 md:px-0 md:pb-0 md:overflow-x-auto">
+                <table className="table-cards w-full text-xs">
                   <thead>
                     <tr className="text-left text-[10px] font-extrabold uppercase tracking-wider text-ink-muted border-y border-line">
                       <th className="px-6 py-2.5">Sucursal</th>
@@ -161,20 +161,22 @@ export default function BusinessBento() {
                   <tbody>
                     {branchesStats.branches.map((b) => (
                       <tr key={b.storeId} className="border-b border-line last:border-b-0">
-                        <td className="px-6 py-3">
-                          <div className="font-bold text-ink">{b.name}</div>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[10px] font-semibold text-ink-muted">{b.main ? 'Principal' : 'Sucursal'}</span>
-                            {b.status !== 'ACTIVE' && <Badge tone={branchStatusTone(b.status)}>{branchStatusLabel(b.status)}</Badge>}
+                        <td data-label="" className="px-6 py-3">
+                          <div>
+                            <div className="font-bold text-ink">{b.name}</div>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="text-[10px] font-semibold text-ink-muted">{b.main ? 'Principal' : 'Sucursal'}</span>
+                              {b.status !== 'ACTIVE' && <Badge tone={branchStatusTone(b.status)}>{branchStatusLabel(b.status)}</Badge>}
+                            </div>
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-right font-bold tabular-nums">{formatNumber(b.totals.salesCount)}</td>
-                        <td className="px-3 py-3 text-right font-black tabular-nums">{money(b.totals.netAmount)}</td>
-                        <td className="px-3 py-3 text-right font-semibold tabular-nums text-ink-soft">{money(b.totals.averageTicket)}</td>
-                        <td className="px-3 py-3 text-right font-bold tabular-nums">
+                        <td data-label="Ventas" className="px-3 py-3 text-right font-bold tabular-nums">{formatNumber(b.totals.salesCount)}</td>
+                        <td data-label="Neto" className="px-3 py-3 text-right font-black tabular-nums">{money(b.totals.netAmount)}</td>
+                        <td data-label="Ticket" className="px-3 py-3 text-right font-semibold tabular-nums text-ink-soft">{money(b.totals.averageTicket)}</td>
+                        <td data-label="Stock bajo" className="px-3 py-3 text-right font-bold tabular-nums">
                           {b.lowStockProducts > 0 ? <span className="text-amber-600 dark:text-amber-400">{b.lowStockProducts}</span> : '—'}
                         </td>
-                        <td className="px-6 py-3 text-right">
+                        <td data-label="Acceso" className="px-6 py-3 text-right">
                           {b.storeId === activeStoreId ? (
                             <Badge tone="brand">Aquí estás</Badge>
                           ) : (

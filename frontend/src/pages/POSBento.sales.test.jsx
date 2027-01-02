@@ -103,7 +103,7 @@ describe('POS sale', () => {
 
   it('preselects the general customer even when another one is listed first', async () => {
     await open();
-    await waitFor(() => expect(screen.getByRole('combobox').value).toBe('1'));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Cliente' }).value).toBe('1'));
   });
 
   it('adds the only product matching a name on Enter, and keeps the search when several match', async () => {
@@ -177,8 +177,8 @@ describe('POS held tickets', () => {
 
   it('keeps only the id of the customer and reads the customer again when resumed', async () => {
     const view = await open();
-    await waitFor(() => expect(screen.getByRole('combobox').value).toBe('1'));
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Cliente' }).value).toBe('1'));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Cliente' }), { target: { value: '2' } });
     park();
     expect(localStorage.getItem('pos:1:caja:held')).not.toContain('111');
     view.unmount();
@@ -187,7 +187,7 @@ describe('POS held tickets', () => {
 
     await open();
     fireEvent.click(screen.getByRole('button', { name: /^Venta 1/ }));
-    await waitFor(() => expect(screen.getByRole('combobox').value).toBe('2'));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Cliente' }).value).toBe('2'));
     expect(getCustomerApi).toHaveBeenCalledWith(2);
   });
 

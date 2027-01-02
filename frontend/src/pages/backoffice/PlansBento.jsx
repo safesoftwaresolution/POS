@@ -174,8 +174,8 @@ export default function PlansBento() {
         ) : plans.length === 0 ? (
           <EmptyState title="No hay planes" description="El catálogo de planes está vacío" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="md:overflow-x-auto">
+            <table className="table-cards w-full text-left text-xs">
               <thead>
                 <tr className="text-ink-muted font-bold border-b border-line">
                   <th className="py-2 pr-4">Plan</th>
@@ -194,18 +194,18 @@ export default function PlansBento() {
                   const packs = planExtraPacks(p);
                   return (
                     <tr key={p.code} className="border-b border-line last:border-0 text-ink">
-                      <td className="py-3 pr-4 font-extrabold">{p.name}</td>
-                      <td className="py-3 pr-4 font-mono text-ink-soft">{p.code}</td>
-                      <td className="py-3 pr-4">{p.maxActiveUsers}</td>
-                      <td className="py-3 pr-4">{formatPlanPrice(p.monthlyPrice)}</td>
-                      <td className="py-3 pr-4">{formatPlanPrice(p.yearlyPrice)}</td>
-                      <td className="py-3 pr-4">{planDocumentsLabel(p)}</td>
-                      <td className="py-3 pr-4">
+                      <td data-label="" className="py-3 pr-4 font-extrabold">{p.name}</td>
+                      <td data-label="Código" className="py-3 pr-4 font-mono text-ink-soft">{p.code}</td>
+                      <td data-label="Usuarios activos" className="py-3 pr-4">{p.maxActiveUsers}</td>
+                      <td data-label="Mensual" className="py-3 pr-4">{formatPlanPrice(p.monthlyPrice)}</td>
+                      <td data-label="Anual" className="py-3 pr-4">{formatPlanPrice(p.yearlyPrice)}</td>
+                      <td data-label="Documentos" className="py-3 pr-4">{planDocumentsLabel(p)}</td>
+                      <td data-label="Facturación" className="py-3 pr-4">
                         <Badge tone={p.billingIncluded === true ? 'brand' : undefined}>
                           {p.billingIncluded === true ? 'Incluida' : 'No incluye'}
                         </Badge>
                       </td>
-                      <td className="py-3 pr-4">
+                      <td data-label="Paquetes" className="py-3 pr-4">
                         {packs.length === 0 ? (
                           <span className="text-ink-muted">Sin paquetes</span>
                         ) : (
@@ -214,7 +214,7 @@ export default function PlansBento() {
                           </div>
                         )}
                       </td>
-                      <td className="py-3 text-right">
+                      <td data-label="Acciones" className="py-3 text-right">
                         <Button size="sm" variant="soft" icon={Pencil} onClick={() => setEditing(p)}>Editar</Button>
                       </td>
                     </tr>

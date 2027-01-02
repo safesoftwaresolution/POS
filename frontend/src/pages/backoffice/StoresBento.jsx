@@ -14,7 +14,6 @@ import {
   Clock,
   Building2,
   Users,
-  CreditCard,
   Trash2,
   RotateCcw,
   ScanLine,
@@ -30,7 +29,6 @@ import TemplateChips from '../../components/backoffice/TemplateChips';
 import InvoiceReadingModal from '../../components/backoffice/InvoiceReadingModal';
 import VoiceAssistantModal from '../../components/backoffice/VoiceAssistantModal';
 import CashRegisterModal from '../../components/backoffice/CashRegisterModal';
-import StoreSubscriptionModal from '../../components/backoffice/StoreSubscriptionModal';
 import ResetSalesModal from '../../components/backoffice/ResetSalesModal';
 import {
   getBackofficeMetricsApi,
@@ -131,7 +129,6 @@ export default function StoresBento() {
   const [storeForm, setStoreForm] = useState(EMPTY_STORE_FORM);
   const [formError, setFormError] = useState('');
 
-  const [subscriptionStore, setSubscriptionStore] = useState(null);
   const [docsStore, setDocsStore] = useState(null);
   const [readingStore, setReadingStore] = useState(null);
   const [voiceStore, setVoiceStore] = useState(null);
@@ -534,16 +531,6 @@ export default function StoresBento() {
                         >
                           <Users className="w-4 h-4" />
                         </Link>
-                        {!isBranch && (
-                          <button
-                            onClick={() => setSubscriptionStore(s)}
-                            title="Suscripción"
-                            aria-label="Suscripción"
-                            className="p-1.5 text-ink-muted hover:text-brand dark:hover:text-brand rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 cursor-pointer"
-                          >
-                            <CreditCard className="w-4 h-4" />
-                          </button>
-                        )}
                         <button
                           onClick={() => openDocuments(s)}
                           title="Documentos KYC"
@@ -607,8 +594,6 @@ export default function StoresBento() {
           </div>
         )}
       </div>
-
-      {subscriptionStore && (<StoreSubscriptionModal store={subscriptionStore} onClose={() => setSubscriptionStore(null)} />)}
 
       {resettingStore && (
         <ResetSalesModal store={resettingStore} onClose={() => setResettingStore(null)} onDone={handleSalesReset} />

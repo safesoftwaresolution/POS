@@ -66,8 +66,7 @@ const ActivityBento = lazy(() => import('./pages/backoffice/ActivityBento'));
 const UsersDirectoryBento = lazy(() => import('./pages/backoffice/UsersDirectoryBento'));
 const StatsBento = lazy(() => import('./pages/backoffice/StatsBento'));
 const BusinessesBento = lazy(() => import('./pages/backoffice/BusinessesBento'));
-const PlansBento = lazy(() => import('./pages/backoffice/PlansBento'));
-const PlanRequestsBento = lazy(() => import('./pages/backoffice/PlanRequestsBento'));
+const SubscriptionsBento = lazy(() => import('./pages/backoffice/SubscriptionsBento'));
 
 // Las páginas se cargan bajo demanda: el bundle inicial solo trae login, registro y los layouts.
 function PageFallback() {
@@ -307,7 +306,7 @@ function BackofficeProtectedLayout() {
           <Routes>
             <Route path="/" element={<StoresBento />} />
             <Route path="/billing" element={<BillingBento />} />
-            <Route path="/plans" element={<PlansBento />} />
+            <Route path="/plans" element={<SubscriptionsBento />} />
             <Route path="/categories" element={<CategoriesBento />} />
             <Route path="/product-categories" element={<ProductCategoriesBento />} />
             <Route path="/service-categories" element={<ServiceCategoriesBento />} />
@@ -316,7 +315,7 @@ function BackofficeProtectedLayout() {
             <Route path="/support" element={<SupportTicketsBento />} />
             <Route path="/staff" element={<StaffBento />} />
             <Route path="/onboarding" element={<OnboardingBento />} />
-            <Route path="/plan-requests" element={<PlanRequestsBento />} />
+            <Route path="/plan-requests" element={<Navigate to="/backoffice/plans?tab=requests" replace />} />
             <Route path="/audit" element={<StoreAuditBento />} />
             <Route path="/activity" element={<ActivityBento />} />
             <Route path="/users" element={<UsersDirectoryBento />} />

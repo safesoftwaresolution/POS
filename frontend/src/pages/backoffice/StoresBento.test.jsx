@@ -35,7 +35,6 @@ it('folds the branches under their main store until asked', async () => {
 
   expect(screen.getByText('Norte')).toBeTruthy();
   expect(screen.getByText('Negocio (heredado)')).toBeTruthy();
-  expect(screen.getAllByRole('button', { name: 'Suscripción' })).toHaveLength(1);
 });
 
 it('shows a branch waiting for approval without asking', async () => {

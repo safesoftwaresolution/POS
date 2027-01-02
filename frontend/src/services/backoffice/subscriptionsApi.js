@@ -27,6 +27,11 @@ export async function rejectPlanRequestApi(id, reason) {
   });
 }
 
+/** Every subscription with its pending request, the earliest end first. */
+export async function getSubscriptionsApi() {
+  return await fetchApi('/backoffice/subscriptions');
+}
+
 export async function getStoreSubscriptionApi(storeId) {
   return await fetchApi(`/backoffice/stores/${storeId}/subscription`);
 }

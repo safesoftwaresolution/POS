@@ -216,6 +216,25 @@ export default function StoresBento() {
     setShowStoreModal(true);
   };
 
+  // Only a branch has a main store; the copy is a one-off, saved with the rest of the form.
+  const editingMain = editingStore ? planUsage[editingStore.id] : null;
+
+  const useMainStoreEmail = async () => {
+    setFormError('');
+    try {
+      // Searched on the server: the current list filter may be hiding the main store.
+      const { content } = await getBackofficeStoresApi('ALL', editingMain.mainStoreName, 0, 100);
+      const main = content.find((s) => s.id === editingMain.mainStoreId);
+      if (!main?.email) {
+        setFormError('No se encontró el correo del local principal.');
+        return;
+      }
+      setStoreForm((form) => ({ ...form, email: main.email }));
+    } catch (err) {
+      setFormError(err.message || 'No se pudo consultar el local principal.');
+    }
+  };
+
   const handleSubmitStore = async (e) => {
     e.preventDefault();
     setFormError('');
@@ -694,8 +713,9 @@ export default function StoresBento() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-gray-700 dark:text-gray-300 block mb-1">Correo Electrónico:</label>
+                  <label htmlFor="store-email" className="font-bold text-gray-700 dark:text-gray-300 block mb-1">Correo Electrónico:</label>
                   <input
+                    id="store-email"
                     type="email"
                     value={storeForm.email}
                     onChange={e => setStoreForm({ ...storeForm, email: e.target.value })}
@@ -703,6 +723,15 @@ export default function StoresBento() {
                     className="w-full p-2.5 bg-page border border-line rounded-2xl text-xs text-ink focus:outline-none focus:border-ink dark:focus:border-brand"
                     required
                   />
+                  {editingMain?.mainStoreId && (
+                    <button
+                      type="button"
+                      onClick={useMainStoreEmail}
+                      className="mt-1 text-[11px] font-semibold text-brand underline cursor-pointer"
+                    >
+                      Usar el correo del local principal
+                    </button>
+                  )}
                 </div>
                 <div>
                   <label className="font-bold text-gray-700 dark:text-gray-300 block mb-1">Teléfono:</label>

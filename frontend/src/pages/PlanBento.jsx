@@ -95,7 +95,8 @@ export default function PlanBento() {
       };
     },
     [],
-    { initial: { currentPlanCode: null, plans: [], quota: null, subscription: null, documentQuota: null } },
+    // The request is approved from the back office: refresh so the store sees it without reloading.
+    { initial: { currentPlanCode: null, plans: [], quota: null, subscription: null, documentQuota: null }, autoRefresh: true },
   );
     const { currentPlanCode, plans, quota, subscription, documentQuota } = data;
   const current = plans.find((p) => p.code === currentPlanCode);

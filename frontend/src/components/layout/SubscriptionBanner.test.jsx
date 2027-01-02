@@ -74,3 +74,19 @@ it('reloads silently when the read-only event fires', async () => {
   expect(await screen.findByText(/Tu local está en solo lectura/)).toBeTruthy();
   expect(getMySubscriptionApi).toHaveBeenCalledTimes(2);
 });
+
+it('drops the notice within a minute of the plan being approved', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    getMySubscriptionApi.mockResolvedValue({ status: 'READ_ONLY' });
+    renderBanner();
+    expect(await screen.findByText(/Tu local está en solo lectura/)).toBeTruthy();
+
+    getMySubscriptionApi.mockResolvedValue({ status: 'ACTIVE' });
+    await act(() => vi.advanceTimersByTimeAsync(60000));
+
+    expect(screen.queryByText(/Tu local está en solo lectura/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

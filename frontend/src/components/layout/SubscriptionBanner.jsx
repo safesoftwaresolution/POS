@@ -9,7 +9,7 @@ import { SUBSCRIPTION_READ_ONLY_EVENT } from '../../services/http';
 import { subscriptionBanner } from '../../utils/subscriptionStatus';
 import { Badge, cx } from '../ui';
 
-const REFRESH_MS = 5 * 60 * 1000;
+const REFRESH_MS = 60 * 1000;
 
 const TONES = {
   warning: 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20 text-amber-800 dark:text-amber-300',

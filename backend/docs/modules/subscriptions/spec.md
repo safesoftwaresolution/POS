@@ -99,6 +99,7 @@ La referencia del pago es texto libre y obligatoria (RN-SUB-010), y nada la vali
 
 | Método | Descripción |
 |---|---|
+| `List<StoreSubscriptionDto> listAll()` | Back office: todas las suscripciones con su solicitud pendiente, la que vence primero primero |
 | `Optional<StoreSubscriptionDto> findForStore(Long storeId)` | Suscripción del local con su estado efectivo y su solicitud pendiente |
 | `StoreSubscriptionDto getMine()` | La del local de `TenantContext`; `EntityNotFoundException` (404) sin local en contexto o sin suscripción |
 | `boolean isReadOnly(Long storeId)` | `true` solo si el estado efectivo es `READ_ONLY`; una sola lectura por clave primaria, sin cargas perezosas (pensado para el filtro, en cada petición no GET) |
@@ -129,12 +130,16 @@ DTOs, comandos y enums públicos en la raíz del módulo: `StoreSubscriptionDto`
 | `GET /api/v1/backoffice/plan-requests/reference-matches?reference=` | `SUPER_ADMIN` | Lista de `ReferenceMatchDto` (`requestId`, `storeId`, `storeName`, `planCode`, `planName`, `billingCycle`, `reviewedAt`): las solicitudes `APPROVED` con esa referencia (RN-SUB-015); `[]` si no hay; 400 si `reference` falta o está en blanco |
 | `POST /api/v1/backoffice/plan-requests/{id}/approve` | `SUPER_ADMIN` | Cuerpo `{ paymentReference }` → 200 `PlanRequestDto`; 400 referencia vacía o > 200; 404; 409 no pendiente o se paga en línea (RN-SUB-020) |
 | `POST /api/v1/backoffice/plan-requests/{id}/reject` | `SUPER_ADMIN` | Cuerpo `{ reason }` → 200 `PlanRequestDto`; 400 motivo vacío o > 500; 404; 409 no pendiente o se paga en línea (RN-SUB-020) |
+| `GET /api/v1/backoffice/subscriptions` | `SUPER_ADMIN` | Lista de `StoreSubscriptionDto` de todos los locales, la que vence primero primero y las cortesías al final, cada una con su solicitud pendiente (`SubscriptionFacade.listAll`) |
 | `GET /api/v1/backoffice/stores/{storeId}/subscription` | `SUPER_ADMIN` | `StoreSubscriptionDto`; 404 si el local no tiene suscripción |
 | `PUT /api/v1/backoffice/stores/{storeId}/subscription` | `SUPER_ADMIN` | Cuerpo `{ currentPeriodEnd: "2027-01-31" o null, reason }` → 200 `StoreSubscriptionDto`; 400 motivo vacío o fecha inválida; 404 local desconocido |
 
 `PlanRequestDto`: `id`, `storeId`, `storeName`, `planCode`, `planName`, `billingCycle`, `amount`, `status`, `requestedBy`, `createdAt`, `reviewedBy`, `reviewedAt`, `paymentReference`, `rejectionReason`. `storeName` y `planName` los resuelve `StoreFacade` (el nombre del plan es el código si el plan ya no está en el catálogo). La lista se devuelve con los campos de paginación en la raíz (`PlanRequestPageDto`) porque la aplicación serializa un `Page` de Spring anidándolos bajo `page` (`VIA_DTO`) y la pantalla del back office lee `totalPages`/`totalElements` de la raíz.
 
 Las consultas `PlanRequestRepository.findByStatus` (bandeja del `SUPER_ADMIN`), `findApprovedByReference` y `countApprovedByReference` (RN-SUB-015) son multi-local a propósito y están en `PLATFORM_WIDE` de `TenantScopedRepositoriesTest`; las consultas del local (crear, cancelar, `me`) siempre filtran por `store_id`.
+
+## Pantalla del back office
+`/backoffice/plans` ("Planes y suscripciones") reúne todo en tres pestañas (`?tab=`): **Locales** (una fila por local dueño de un plan con plan, tipo, estado, vencimiento, usuarios y solicitud pendiente; permite cambiar el plan, fijar el vencimiento y aprobar o rechazar; filtros "Por vencer" (7 días o menos), "Vencidos" y "Con solicitud"), **Historial de solicitudes** (`tab=requests`, incluye los pagos en línea sin terminar o por revisar) y **Catálogo de planes** (`tab=catalog`). La ruta anterior `/backoffice/plan-requests` redirige a `tab=requests`.
 
 ## Modelo de Datos
 Ver `_database-schema.md` ("Tablas `store_subscriptions`, `subscription_events` y `plan_requests`"). Entidades `StoreSubscription`, `SubscriptionEvent`, `PlanRequest` en `internal/entities`; mapeo en `internal/mappers` (`StoreSubscriptionMapper`, `PlanRequestMapper`); la regla de tiempo vive en `SubscriptionPolicy` (`Clock`, días de prueba y de gracia).

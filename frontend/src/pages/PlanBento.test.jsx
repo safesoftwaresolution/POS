@@ -454,3 +454,20 @@ it('stops polling when the page unmounts', async () => {
     vi.useRealTimers();
   }
 });
+
+it('shows an approval made elsewhere without reloading the page', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    getMySubscriptionApi.mockResolvedValue({ ...trial, pendingRequest: pending });
+    renderPage();
+    expect(await screen.findByText('En prueba')).toBeTruthy();
+
+    getMySubscriptionApi.mockResolvedValue({ ...trial, status: 'ACTIVE', kind: 'PAID', pendingRequest: null });
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+
+    expect(await screen.findByText('Activa')).toBeTruthy();
+    expect(screen.queryByText('En prueba')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

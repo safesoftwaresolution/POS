@@ -50,7 +50,7 @@ export default function InsightsPanel({ loading, sales, topProducts, profitabili
           <h3 className="text-sm font-extrabold text-ink">Lo que más mueve tu negocio</h3>
           <p className="text-[11px] text-ink-soft font-medium">{subtitles[tab]}</p>
         </div>
-        <SegmentedControl options={TABS} value={tab} onChange={setTab} ariaLabel="Analíticas del período" scrollable equal={false} className="sm:w-fit" />
+        <SegmentedControl options={TABS} value={tab} onChange={setTab} ariaLabel="Analíticas del período" wrap equal={false} className="sm:w-fit" />
       </div>
       {content}
     </div>

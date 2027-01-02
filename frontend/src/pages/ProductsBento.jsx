@@ -23,7 +23,7 @@ import DeleteCatalogModal from '../components/products/DeleteCatalogModal';
 import SubcategoriesPanel from '../components/products/SubcategoriesPanel';
 import SubcategoryModal from '../components/products/SubcategoryModal';
 import PromotionsPanel from '../components/products/PromotionsPanel';
-import { Button, Card, PageHeader } from '../components/ui';
+import { Button, Card, PageHeader, SegmentedControl } from '../components/ui';
 import useLoad from '../hooks/useLoad';
 import asList from '../utils/asList';
 import { prepareProductPhoto } from '../utils/image';
@@ -375,22 +375,8 @@ export default function ProductsBento() {
         }
       />
 
-      <div className="flex bg-gray-100 dark:bg-line rounded-full p-1 border border-line w-fit max-w-full overflow-x-auto no-scrollbar">
-        {TABS.filter((tab) => !tab.adminOnly || isAdmin).map(tab => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`shrink-0 px-2.5 sm:px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                activeTab === tab.id ? 'bg-solid text-solid-ink shadow-xs' : 'text-ink-soft hover:text-brand'
-              }`}
-            >
-              <Icon className="w-4 h-4" /> {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl options={TABS.filter((tab) => !tab.adminOnly || isAdmin)} value={activeTab} onChange={setActiveTab}
+        ariaLabel="Secciones de productos" pill wrap equal={false} className="sm:w-fit" />
 
       {activeTab === 'catalog' && (
         <Card className="space-y-4">

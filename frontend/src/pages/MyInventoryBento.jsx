@@ -75,8 +75,8 @@ export default function MyInventoryBento() {
         <div className="py-16 text-center text-xs font-bold text-ink-muted">Cargando...</div>
       ) : (
         <div className="bento-card hover:transform-none overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+          <div className="p-4 md:p-0 md:overflow-x-auto">
+            <table className="table-cards w-full text-xs">
               <thead>
                 <tr className="text-left text-[10px] font-extrabold uppercase tracking-wider text-ink-muted border-b border-line">
                   <th className="px-6 py-3">Producto</th>
@@ -89,24 +89,28 @@ export default function MyInventoryBento() {
               <tbody>
                 {items.map((p) => (
                   <tr key={p.productId} className="border-b border-line last:border-b-0">
-                    <td className="px-6 py-3">
-                      <div className="font-bold text-ink">{p.name}</div>
-                      <div className="text-[10px] font-mono text-ink-muted">{p.internalCode}</div>
+                    <td data-label="" className="px-6 py-3">
+                      <div>
+                        <div className="font-bold text-ink">{p.name}</div>
+                        <div className="text-[10px] font-mono text-ink-muted">{p.internalCode}</div>
+                      </div>
                     </td>
-                    <td className="px-3 py-3 font-semibold text-ink-soft">{p.storeName}</td>
-                    <td className="px-3 py-3 text-right font-black tabular-nums">
+                    <td data-label="Sucursal" className="px-3 py-3 font-semibold text-ink-soft">{p.storeName}</td>
+                    <td data-label="Stock" className="px-3 py-3 text-right font-black tabular-nums">
                       {p.quantityAvailable <= p.minStock
                         ? <span className="text-amber-600 dark:text-amber-400">{`${formatNumber(p.quantityAvailable)} · bajo`}</span>
                         : formatNumber(p.quantityAvailable)}
                     </td>
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(p.salePrice)}</td>
-                    <td className="px-6 py-3 text-right whitespace-nowrap space-x-2">
-                      <Button variant="outline" size="sm" disabled={inactive.has(p.storeId)} onClick={() => setPricing(p)}>
-                        Precio
-                      </Button>
-                      <Button variant="outline" size="sm" disabled={inactive.has(p.storeId)} onClick={() => setEditing(p)}>
-                        Ajustar
-                      </Button>
+                    <td data-label="Precio" className="px-3 py-3 text-right font-semibold tabular-nums">{money(p.salePrice)}</td>
+                    <td data-label="Acciones" className="px-6 py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex gap-2">
+                        <Button variant="outline" size="sm" disabled={inactive.has(p.storeId)} onClick={() => setPricing(p)}>
+                          Precio
+                        </Button>
+                        <Button variant="outline" size="sm" disabled={inactive.has(p.storeId)} onClick={() => setEditing(p)}>
+                          Ajustar
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}

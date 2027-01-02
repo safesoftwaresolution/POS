@@ -130,7 +130,7 @@ export default function InvoicingBento() {
         )}
       </div>
 
-      <div className="border-b border-line flex flex-wrap items-center gap-x-4 sm:gap-x-6">
+      <div className="border-b border-line grid grid-flow-col auto-cols-fr gap-x-2 sm:flex sm:flex-wrap sm:items-center sm:gap-x-6">
           <TabButton active={tab === 'invoices'} onClick={() => setTab('invoices')} icon={FileText} label="Facturas emitidas" count={totalsLoaded ? totalInvoices : null} />
           <TabButton active={tab === 'notes'} onClick={() => setTab('notes')} icon={FileText} label="Notas crédito y débito" />
           {canSeeActivation && <TabButton active={tab === 'activation'} onClick={() => setTab('activation')} icon={Building2} label="Habilitación y rangos" count={ranges.length || null} />}

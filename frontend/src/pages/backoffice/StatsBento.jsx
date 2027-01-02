@@ -245,7 +245,7 @@ export default function StatsBento() {
                   <p className="text-xs text-ink-soft font-semibold">{subtitles[tab]}</p>
                 </div>
               </div>
-              <SegmentedControl options={TABS} value={tab} onChange={setTab} ariaLabel="Detalle de la plataforma" scrollable equal={false} className="sm:w-fit" />
+              <SegmentedControl options={TABS} value={tab} onChange={setTab} ariaLabel="Detalle de la plataforma" wrap equal={false} className="sm:w-fit" />
             </div>
             {insights[tab]}
           </div>

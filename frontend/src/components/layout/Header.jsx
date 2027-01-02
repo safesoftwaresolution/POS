@@ -188,7 +188,7 @@ export default function Header({ onToggleMobileMenu, unreadCount, setUnreadCount
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto bg-card border border-line rounded-2xl shadow-xl z-50">
+            <div className="fixed left-3 right-3 top-[4.5rem] mt-2 max-h-[70vh] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:w-80 sm:max-h-96 overflow-y-auto bg-card border border-line rounded-2xl shadow-xl z-50">
               <div className="flex items-center justify-between px-4 py-3 border-b border-line">
                 <span className="font-extrabold text-xs text-ink">Notificaciones</span>
                 {notifications.some(n => !n.read) && (

@@ -92,6 +92,7 @@ export default function CartPanel({
           </div>
           {onCustomerQuery && <CustomerSearch value={customerQuery} onChange={onCustomerQuery} />}
           <select
+            aria-label="Cliente"
             value={selectedCustomer?.id || ''}
             onChange={(e) => onSelectCustomer(customers.find(c => c.id === parseInt(e.target.value)) ?? null)}
             className="w-full bg-card border border-line rounded-xl p-2 text-xs font-bold text-ink focus:outline-none focus:border-ink"

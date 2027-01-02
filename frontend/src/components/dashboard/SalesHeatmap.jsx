@@ -17,8 +17,13 @@ const MIN_TO = 20;
 const hourLabel = (hour) => `${hour % 12 === 0 ? 12 : hour % 12} ${hour < 12 ? 'am' : 'pm'}`;
 const slotLabel = (day, hour) => `${DAYS[day - 1].name} ${hourLabel(hour)}`;
 
+// Posicion de una celda (fila = dia, columna = hora; 0 es el encabezado). Desde `sm` se usa tal cual; en el
+// telefono se intercambian fila y columna.
+const PLACE = '[grid-row:var(--col)] [grid-column:var(--row)] sm:[grid-row:var(--row)] sm:[grid-column:var(--col)]';
+const place = (row, col) => ({ '--row': row + 1, '--col': col + 1 });
+
 /**
- * Mapa de calor de ventas: una fila por día de la semana y una columna por hora; cuanto más oscuro, más se vendió.
+ * Mapa de calor de ventas: días de la semana contra horas (en el teléfono, girado); cuanto más oscuro, más se vendió.
  * `cells`: `[{ dayOfWeek, hourOfDay, transactionCount, totalSold }]` (solo franjas con ventas).
  */
 export default function SalesHeatmap({ cells }) {
@@ -51,41 +56,42 @@ export default function SalesHeatmap({ cells }) {
         <span className="text-ink-soft font-semibold"> · {formatNumber(shown.transactionCount)} {shown.transactionCount === 1 ? 'venta' : 'ventas'} · {money(shown.totalSold)}</span>
       </div>
 
-      <div className="overflow-x-auto -mx-1 px-1 pb-1">
-        <div className="min-w-[420px]">
-          <div className="grid gap-1" style={{ gridTemplateColumns: `1.25rem repeat(${hours.length}, minmax(0, 1fr))` }}>
-            <span />
-            {hours.map((h) => (
-              <span key={h} className="text-[9px] font-bold text-ink-muted text-center">{h % 2 === 0 ? hourLabel(h).replace(' ', '') : ''}</span>
-            ))}
-            {DAYS.map((day) => (
-              <React.Fragment key={day.id}>
-                <span className="text-[10px] font-extrabold text-ink-soft flex items-center">{day.short}</span>
-                {hours.map((h) => {
-                  const cell = grid.get(`${day.id}-${h}`);
-                  const intensity = cell && max > 0 ? cell.totalSold / max : 0;
-                  const isBest = best && cell === best;
-                  return (
-                    <button
-                      key={h}
-                      type="button"
-                      aria-label={cell ? `${slotLabel(day.id, h)}: ${cell.transactionCount} ventas, ${money(cell.totalSold)}` : `${slotLabel(day.id, h)}: sin ventas`}
-                      onMouseEnter={() => cell && setHovered(cell)}
-                      onMouseLeave={() => setHovered(null)}
-                      onFocus={() => cell && setHovered(cell)}
-                      onBlur={() => setHovered(null)}
-                      onClick={() => cell && setHovered(cell)}
-                      className={`aspect-square rounded-md transition-transform hover:scale-125 focus-visible:scale-125 focus:outline-none ${
-                        cell ? 'bg-brand cursor-pointer' : 'bg-page cursor-default'
-                      } ${isBest ? 'ring-2 ring-ink ring-offset-1 ring-offset-card' : ''}`}
-                      style={cell ? { opacity: 0.18 + intensity * 0.82 } : undefined}
-                    />
-                  );
-                })}
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
+      {/* En el telefono la rejilla se gira (dias en columnas, horas en filas) para no tener scroll horizontal. */}
+      <div
+        className="grid gap-1 [grid-template-columns:2.25rem_repeat(7,minmax(0,1fr))] sm:[grid-template-columns:1.25rem_repeat(var(--hours),minmax(0,1fr))]"
+        style={{ '--hours': hours.length }}
+      >
+        {hours.map((h, col) => (
+          <span key={h} className={`${PLACE} flex items-center sm:justify-center text-[9px] font-bold text-ink-muted`} style={place(0, col + 1)}>
+            <span className={h % 2 === 0 ? '' : 'sm:hidden'}>{hourLabel(h).replace(' ', '')}</span>
+          </span>
+        ))}
+        {DAYS.map((day, row) => (
+          <React.Fragment key={day.id}>
+            <span className={`${PLACE} flex items-center justify-center sm:justify-start text-[10px] font-extrabold text-ink-soft`} style={place(row + 1, 0)}>{day.short}</span>
+            {hours.map((h, col) => {
+              const cell = grid.get(`${day.id}-${h}`);
+              const intensity = cell && max > 0 ? cell.totalSold / max : 0;
+              const isBest = best && cell === best;
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  aria-label={cell ? `${slotLabel(day.id, h)}: ${cell.transactionCount} ventas, ${money(cell.totalSold)}` : `${slotLabel(day.id, h)}: sin ventas`}
+                  onMouseEnter={() => cell && setHovered(cell)}
+                  onMouseLeave={() => setHovered(null)}
+                  onFocus={() => cell && setHovered(cell)}
+                  onBlur={() => setHovered(null)}
+                  onClick={() => cell && setHovered(cell)}
+                  className={`${PLACE} h-7 sm:h-auto sm:aspect-square rounded-md transition-transform sm:hover:scale-125 sm:focus-visible:scale-125 focus:outline-none ${
+                    cell ? 'bg-brand cursor-pointer' : 'bg-page cursor-default'
+                  } ${isBest ? 'ring-2 ring-ink ring-offset-1 ring-offset-card' : ''}`}
+                  style={{ ...place(row + 1, col + 1), ...(cell && { opacity: 0.18 + intensity * 0.82 }) }}
+                />
+              );
+            })}
+          </React.Fragment>
+        ))}
       </div>
 
       <div className="flex items-center justify-end gap-2 text-[10px] font-semibold text-ink-muted">

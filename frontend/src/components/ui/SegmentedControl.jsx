@@ -5,13 +5,16 @@ const DRAG_THRESHOLD_PX = 6;
 
 /**
  * Selector de una opcion entre varias, con una pastilla que se desliza hacia la opcion elegida.
- * Con `swipe` (por defecto) tambien se elige arrastrando el dedo o el mouse por encima de las opciones; si el
- * contenedor puede desplazarse (`scrollable`) el arrastre se deja al scroll nativo.
+ * Con `swipe` (por defecto) tambien se elige arrastrando el dedo o el mouse por encima de las opciones.
+ * Con `wrap`, en el telefono las opciones se reparten en varias filas (nunca hay scroll horizontal) y no hay
+ * arrastre, que solo entiende una fila.
  * En modo oscuro la pastilla es clara: `bg-solid` se confunde con el fondo del contenedor.
  */
 export default function SegmentedControl({
-  options, value, onChange, ariaLabel, pill = false, swipe = true, scrollable = false, equal = true, className,
+  options, value, onChange, ariaLabel, pill = false, swipe = true, wrap = false, equal = true, className,
 }) {
+  // Filas de dos si las opciones son pares, de tres si son impares; la ultima fila se estira hasta llenar.
+  const wrapBasis = options.length % 2 === 0 ? 'basis-[45%]' : 'basis-[30%]';
   const containerRef = useRef(null);
   const indicatorRef = useRef(null);
   const itemRefs = useRef({});
@@ -26,11 +29,6 @@ export default function SegmentedControl({
     indicator.style.width = `${el.offsetWidth}px`;
     indicator.style.height = `${el.offsetHeight}px`;
     indicator.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`;
-    if (scrollable && containerRef.current) {
-      const box = containerRef.current;
-      const left = el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2;
-      box.scrollTo({ left: Math.max(0, left), behavior: placed.current ? 'smooth' : 'auto' });
-    }
   };
 
   useLayoutEffect(() => {
@@ -64,7 +62,7 @@ export default function SegmentedControl({
   };
 
   const onPointerDown = (e) => {
-    if (!swipe || scrollable || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (!swipe || wrap || (e.pointerType === 'mouse' && e.button !== 0)) return;
     drag.current = { startX: e.clientX, active: true, moved: false };
   };
 
@@ -109,8 +107,7 @@ export default function SegmentedControl({
       onKeyDown={onKeyDown}
       className={cx(
         'relative flex p-1 bg-gray-100 dark:bg-line border border-gray-200 dark:border-gray-700 max-w-full select-none',
-        pill ? 'rounded-full' : 'rounded-2xl',
-        scrollable ? 'overflow-x-auto' : 'touch-pan-y',
+        wrap ? cx('flex-wrap sm:flex-nowrap rounded-2xl', pill && 'sm:rounded-full') : cx('touch-pan-y', pill ? 'rounded-full' : 'rounded-2xl'),
         className,
       )}
     >
@@ -138,7 +135,8 @@ export default function SegmentedControl({
             className={cx(
               'relative z-10 px-2 sm:px-3 py-2 text-xs font-bold cursor-pointer transition-colors duration-200 flex items-center justify-center gap-1.5',
               shape,
-              equal ? 'flex-1 basis-0 text-center' : 'shrink-0',
+              wrap ? cx('grow text-center', wrapBasis, equal ? 'sm:flex-1 sm:basis-0' : 'sm:grow-0 sm:basis-auto sm:shrink-0')
+                : equal ? 'flex-1 basis-0 text-center' : 'shrink-0',
               selected ? 'text-white dark:text-gray-950' : 'text-ink-soft hover:text-ink',
             )}
           >

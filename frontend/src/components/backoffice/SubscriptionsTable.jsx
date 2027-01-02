@@ -127,15 +127,13 @@ export default function SubscriptionsTable() {
           !error && <EmptyState icon={CreditCard} title="No hay locales" description="Ningún local cumple este filtro" />
         ) : (
           <div className="md:overflow-x-auto md:-mx-2">
-            <table className="table-cards w-full text-xs md:min-w-[920px]">
+            <table className="table-cards w-full text-xs md:min-w-[640px]">
               <thead>
                 <tr className="text-left text-[10px] font-extrabold text-ink-muted uppercase">
                   <th className="px-2 py-2">Local</th>
                   <th className="px-2 py-2">Plan</th>
-                  <th className="px-2 py-2">Tipo</th>
                   <th className="px-2 py-2">Estado</th>
                   <th className="px-2 py-2">Vence</th>
-                  <th className="px-2 py-2">Usuarios</th>
                   <th className="px-2 py-2">Solicitud</th>
                   <th className="px-2 py-2 text-right">Acciones</th>
                 </tr>
@@ -157,25 +155,29 @@ export default function SubscriptionsTable() {
                         </div>
                       </td>
                       <td data-label="Plan" className="px-2 py-3">
-                        <select
-                          value={row.planCode}
-                          onChange={(e) => changePlan(row, e.target.value)}
-                          aria-label={`Plan de ${row.storeName}`}
-                          className="text-[10px] font-extrabold px-2 py-1 rounded-full border border-line bg-card text-ink cursor-pointer"
-                        >
-                          {data.plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
-                        </select>
+                        <div>
+                          <select
+                            value={row.planCode}
+                            onChange={(e) => changePlan(row, e.target.value)}
+                            aria-label={`Plan de ${row.storeName}`}
+                            className="text-[10px] font-extrabold px-2 py-1 rounded-full border border-line bg-card text-ink cursor-pointer"
+                          >
+                            {data.plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+                          </select>
+                          <p className="mt-1 text-[10px] font-bold text-ink-muted tabular-nums">
+                            {row.activeUsers}/{row.maxActiveUsers} usuarios
+                          </p>
+                        </div>
                       </td>
-                      <td data-label="Tipo" className="px-2 py-3 text-ink-soft">{subscriptionKindLabel(s?.kind)}</td>
                       <td data-label="Estado" className="px-2 py-3">
-                        <Badge tone={subscriptionStatusTone(s?.status)}>
-                          {s ? subscriptionStatusLabel(s.status) : 'Sin suscripción'}
-                        </Badge>
+                        <div>
+                          <Badge tone={subscriptionStatusTone(s?.status)}>
+                            {s ? subscriptionStatusLabel(s.status) : 'Sin suscripción'}
+                          </Badge>
+                          {s && <p className="mt-1 text-[10px] font-bold text-ink-muted">{subscriptionKindLabel(s.kind)}</p>}
+                        </div>
                       </td>
                       <td data-label="Vence" className="px-2 py-3 text-ink-soft"><div><EndDate subscription={s} /></div></td>
-                      <td data-label="Usuarios" className="px-2 py-3 text-ink-soft tabular-nums">
-                        {row.activeUsers}/{row.maxActiveUsers}
-                      </td>
                       <td data-label="Solicitud" className="px-2 py-3 text-ink-soft">
                         {request ? (
                           <div className="space-y-1">

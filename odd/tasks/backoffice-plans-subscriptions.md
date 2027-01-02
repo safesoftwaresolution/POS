@@ -20,7 +20,7 @@ S2–S6 are the proposal the user approved ("Sí, impleméntalo").
 | T1 | S6 | `GET /api/v1/backoffice/subscriptions`, `storeName` in plan usage | done | 9b08e7d8; full suite 2262 tests, only failure was the tenant guard, fixed and rerun |
 | T2 | S1–S4 | consolidated page | done | 125b7d8c |
 | T3 | S5 | menu, routes, Locales | done | 125b7d8c; 740 frontend tests, lint and build ok |
-| T4 | | docs and final checks | pending | |
+| T4 | | docs and final checks | done | e369f029; checked in the browser on dev data, columns compacted to avoid horizontal scroll |
 
 ## Log
 
